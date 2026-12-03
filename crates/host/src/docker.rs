@@ -31,10 +31,10 @@ pub fn access_denied(error: &anyhow::Error) -> bool {
 pub fn permission_hint() -> String {
     if in_docker_users() {
         "O Docker está a correr, e a conta já pertence ao grupo docker-users, mas este \
-         processo não consegue abrir o pipe (Access is denied). É o que acontece quando a \
-         pasta de onde a aplicação foi lançada, ou a sessão, aplica uma política ao \
-         processo. Copia a aplicação para fora dessa pasta (por exemplo, \
-         %LOCALAPPDATA%\\Programs\\vn-personal) e abre-a a partir daí."
+         processo não consegue abrir o pipe (Access is denied). Isto não é falta de \
+         administrador: a pasta de onde a janela foi aberta, ou a sessão, impõe uma \
+         política ao processo. Abre a aplicação a partir de outra pasta — uma cópia no \
+         Ambiente de Trabalho serve — e o pipe volta a responder."
             .to_owned()
     } else {
         "O Docker está a correr, mas este processo não pode abrir o pipe do Docker \
