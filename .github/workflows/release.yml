@@ -146,6 +146,7 @@ jobs:
           # shallow checkout may not have kept.
           git archive HEAD | tar -x -C "dist/${ROOT}"
           (cd dist && zip -qr "${NAME}.zip" "${ROOT}")
+          cp "dist/${NAME}.zip" .
           echo "ASSET=${NAME}.zip" >> "$GITHUB_ENV"
       - name: Upload
         env:
