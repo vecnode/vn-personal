@@ -2,10 +2,10 @@
 setlocal EnableExtensions
 rem  vn-personal - build and run the CLI, in a double-click.
 rem
-rem  The window is the interface: run `vn gui`, or double-click run_cli.bat once and then
+rem  The window is the interface: run `vn gui`, or double-click scripts\run_cli.bat once and then
 rem  `vn gui`. The CLI is built from the same workspace as the window.
 
-pushd "%~dp0" >nul 2>nul
+pushd "%~dp0.." >nul 2>nul
 if errorlevel 1 (
 	echo [ERROR] Unable to enter the repository folder.
 	pause
