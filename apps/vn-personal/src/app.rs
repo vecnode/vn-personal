@@ -161,6 +161,8 @@ impl App {
                 self.world.net.checking = false;
                 self.world.net.internet = Some(report);
             }
+            Event::Dependencies(found) => self.world.dependencies = Some(found),
+            Event::Peripherals(devices) => self.world.peripherals = Some(devices),
             Event::Mcp(state) => self.world.mcp = state,
             Event::ClearOutput => self.world.output.clear(),
         }
