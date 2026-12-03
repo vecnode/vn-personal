@@ -17,7 +17,10 @@ use vnp_core::apps::AppId;
 use vnp_core::output::LogEntry;
 use vnp_core::state::BibState;
 use vnp_core::system::format_bytes;
-use vnp_host::{apps, bib, connectivity, docker, git, net, ollama, paths::Paths, scripts, store, sys};
+use vnp_host::{
+    apps, bib, connectivity, dependencies, docker, git, github, net, ollama, paths::Paths, peripherals,
+    scripts, store, sys,
+};
 
 #[derive(Parser, Debug)]
 #[command(name = "vn", version, about = "vn-personal's command line")]
@@ -58,6 +61,8 @@ enum CliCommand {
     Mcp(McpArgs),
     /// The Windows tray agent.
     Tray,
+    /// The GitHub backup.
+    Github(GithubArgs),
 }
 
 #[derive(clap::Args, Debug)]
@@ -118,6 +123,10 @@ struct SysArgs {
 enum SysCommand {
     /// Host facts.
     Info,
+    /// The programs the window runs, and their versions.
+    Deps,
+    /// The peripherals this machine has connected.
+    Peripherals,
 }
 
 #[derive(clap::Args, Debug)]
@@ -152,6 +161,25 @@ enum NetCommand {
     Scan { target: Option<String> },
     /// Is this machine on the internet? Interfaces, name lookup, reachability.
     Check,
+}
+
+#[derive(clap::Args, Debug)]
+struct GithubArgs {
+    #[command(subcommand)]
+    command: GithubCommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum GithubCommand {
+    /// The public repositories of an account or organisation (nothing is cloned).
+    List { owner: String },
+    /// Clone or update every public repository of these accounts.
+    Sync {
+        owners: Vec<String>,
+        /// Where to put them; the Desktop by default.
+        #[arg(long)]
+        target: Option<PathBuf>,
+    },
 }
 
 #[derive(clap::Args, Debug)]
@@ -309,6 +337,26 @@ fn main() -> Result<()> {
                 println!("Disk Total: {}", format_bytes(facts.disk_total));
                 println!("Disk Available: {}", format_bytes(facts.disk_available));
             }
+            SysCommand::Deps => {
+                let mut missing = Vec::new();
+                for dependency in dependencies::check() {
+                    println!("{}", dependency.line());
+                    if dependency.is_problem() {
+                        missing.push(dependency.program);
+                    }
+                }
+                if !missing.is_empty() {
+                    anyhow::bail!("em falta: {}", missing.join(", "));
+                }
+            }
+            SysCommand::Peripherals => match peripherals::check() {
+                Ok(devices) => {
+                    for (kind, names) in vnp_core::peripherals::grouped(&devices) {
+                        println!("{:<14} {}", format!("{}:", kind.label()), names.join(", "));
+                    }
+                }
+                Err(error) => println!("[ERROR] {error}"),
+            },
         },
         Some(CliCommand::Git(args)) => match args.command {
             GitCommand::Status { root } => {
@@ -401,6 +449,25 @@ fn main() -> Result<()> {
                     println!("[INFO] The stdio MCP server arrives with the window's engine release.");
                 }
                 println!("[INFO] The tool contract is listed in the window's MCP page.");
+            }
+        },
+        Some(CliCommand::Github(args)) => match args.command {
+            GithubCommand::List { owner } => {
+                for repository in github::repositories(&owner)? {
+                    println!("{:<40} {}", repository.name, repository.clone_url);
+                }
+            }
+            GithubCommand::Sync { owners, target } => {
+                let target =
+                    target.unwrap_or_else(|| paths.desktop.join(format!("git-backup-{}", store::now_unix())));
+                let summary = github::sync(&owners, &target, &cancel, &mut reporter())?;
+                println!(
+                    "[OK] {} clonado(s), {} actualizado(s), {} falha(s) em {}",
+                    summary.cloned,
+                    summary.pulled,
+                    summary.failed,
+                    target.display()
+                );
             }
         },
         Some(CliCommand::Tray) => {

@@ -95,7 +95,7 @@ impl Page {
             Self::Bibliography => "O Zotero e o ficheiro de referências do repositório.",
             Self::Network => "Portas abertas na rede local, com RustScan.",
             Self::System => "A máquina e os repositórios git que lhe pertencem.",
-            Self::Tasks => "Os scripts do sistema, com o nome e o caminho à vista.",
+            Self::Tasks => "As verificações nativas e os scripts do sistema, com o que corre e onde.",
             Self::Mcp => "As ferramentas que esta aplicação expõe a um agente.",
             Self::Settings => "A aparência, o Ollama e os caminhos.",
             Self::About => "O que esta aplicação faz, e o que nunca fará.",
@@ -220,6 +220,10 @@ pub enum Action {
     GitStatus,
     /// Run one of the allow-listed scripts.
     RunTask(String),
+    /// Run a task that lives in the process rather than in a script.
+    RunNative(vnp_core::scripts::NativeTask),
+    /// Clone or update every public repository of these GitHub accounts.
+    GithubSync(String),
     /// Cancel a job.
     CancelJob(JobId),
     /// Quit.

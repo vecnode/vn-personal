@@ -520,7 +520,7 @@ fn traffic_summary(report: &vnp_core::net::Connectivity) -> String {
 }
 
 /// The machine and its git repositories.
-pub fn system(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
+pub fn system(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     match &world.system {
         Load::Unknown | Load::Loading => {
@@ -563,6 +563,31 @@ pub fn system(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         }
         Load::Ready(report) => git_table(ui, report),
     }
+
+    ui.add_space(18.0);
+    widgets::section(
+        ui,
+        "Backup do GitHub",
+        None,
+        Some(
+            "Clona ou actualiza todos os repositórios públicos de uma conta ou organização. \
+             Guarda em <Ambiente de Trabalho>/git-backup-<…>; precisa de git e de curl.",
+        ),
+    );
+    widgets::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut window.github_owners)
+                    .hint_text("conta ou organização, separadas por espaços")
+                    .desired_width(340.0)
+                    .margin(egui::Margin::symmetric(9, 5)),
+            );
+            let enabled = !window.github_owners.trim().is_empty() && !world.busy();
+            if widgets::primary_button_enabled(ui, "Descarregar repositórios", enabled).clicked() {
+                actions.push(Action::GithubSync(window.github_owners.trim().to_owned()));
+            }
+        });
+    });
     actions
 }
 
@@ -658,14 +683,15 @@ fn git_table(ui: &mut Ui, report: &GitReport) {
     );
 }
 
-/// The allow-listed scripts.
+/// The tasks: the scripts that remain, and the ones that live in the process.
 pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     let windows = cfg!(windows);
     widgets::footnote(
         ui,
-        "Cada linha é um nome fixo que resolve para um ficheiro dentro de scripts/ ou dotfiles/. \
-         Não há caminhos arbitrários nem strings de shell.",
+        "Cada linha é um nome fixo. As tarefas nativas correm dentro da janela, sem script; \
+         as restantes resolvem para um ficheiro dentro de scripts/ ou dotfiles/. Não há \
+         caminhos arbitrários nem strings de shell.",
     );
     ui.add_space(10.0);
     let mut groups: Vec<&'static str> = Vec::new();
@@ -692,20 +718,33 @@ pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                                 .strong()
                                 .color(theme::palette(ui.ctx()).text),
                         );
-                        let path = vnp_core::scripts::resolve(task.script)
-                            .and_then(|spec| spec.path_for(windows))
-                            .unwrap_or("—");
-                        widgets::path(ui, path);
+                        match task.native {
+                            Some(native) => widgets::caption(ui, native.description()),
+                            None => {
+                                let path = vnp_core::scripts::resolve(task.script)
+                                    .and_then(|spec| spec.path_for(windows))
+                                    .unwrap_or("—");
+                                widgets::path(ui, path);
+                            }
+                        }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if widgets::primary_button(ui, "Executar").clicked() {
-                            if task.confirm {
-                                window.confirm = Some(Confirm::Task(task.script.to_owned()));
-                            } else {
-                                actions.push(Action::RunTask(task.script.to_owned()));
+                            match task.native {
+                                Some(native) => actions.push(Action::RunNative(native)),
+                                None => {
+                                    if task.confirm {
+                                        window.confirm = Some(Confirm::Task(task.script.to_owned()));
+                                    } else {
+                                        actions.push(Action::RunTask(task.script.to_owned()));
+                                    }
+                                }
                             }
                         }
-                        widgets::badge(ui, task.script, Tone::Slate);
+                        match task.native {
+                            Some(_) => widgets::badge(ui, "nativo", Tone::Slate),
+                            None => widgets::badge(ui, task.script, Tone::Slate),
+                        };
                     });
                 });
             });

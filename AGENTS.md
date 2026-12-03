@@ -17,7 +17,7 @@ It is also the `vn` command line, built from the same engine:
 vn app open library
 vn docker ps
 vn sys info
-vn run win11-check-dependencies
+vn sys deps
 vn ai chat "what is running?"
 vn gui
 ```
@@ -148,6 +148,10 @@ applies the security posture; no page sees it.
 **A new task script:** drop the file in `scripts/` (and its pair in the other OS folder),
 add a `ScriptSpec` to `SCRIPTS`, a `Task` to `TASKS`, and a test that the task names a
 script. `vn run <name>` and the Tarefas page both pick it up.
+
+**A new native task:** a `NativeTask` arm, a `native_task` row in `TASKS`, and a case in
+the worker. The module that does the work lives in `vnp-core` for the data and the parsing
+and in `vnp-host` for the machine; the page shows "nativo" instead of a script path.
 
 ## Docker posture
 

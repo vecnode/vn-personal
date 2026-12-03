@@ -18,7 +18,8 @@ use vnp_core::state::{
 };
 
 use vnp_host::{
-    apps, bib, browser, docker, downloads, git, library, net, ollama, paths, scripts, store, sys,
+    apps, bib, browser, dependencies, docker, downloads, git, github, library, net, ollama, paths,
+    peripherals, scripts, store, sys,
 };
 use vnp_ui::Action;
 
@@ -220,7 +221,9 @@ impl State {
         });
         let events = self.events.clone();
         let config = self.config.clone();
-        thread::spawn(move || fetch_ai(events, config));
+        thread::spawn(move || {
+            let _ = fetch_ai(events, config);
+        });
     }
 
     fn refresh_docker(&self) {
@@ -412,6 +415,8 @@ impl State {
             Action::GitSync => self.git_sync(),
             Action::GitStatus => self.git_status(),
             Action::RunTask(name) => self.run_task(name),
+            Action::RunNative(task) => self.run_native(task),
+            Action::GithubSync(owners) => self.github_sync(&owners),
             Action::CancelJob(id) => {
                 if let Some(cancel) = self.cancels.lock().ok().and_then(|map| map.get(&id).cloned()) {
                     cancel.store(true, Ordering::Relaxed);
@@ -537,7 +542,9 @@ impl State {
     fn refresh_ai(&mut self) {
         let events = self.events.clone();
         let config = self.config.clone();
-        thread::spawn(move || fetch_ai(events, config));
+        thread::spawn(move || {
+            let _ = fetch_ai(events, config);
+        });
     }
 
     fn pull_model(&mut self, name: String) {
@@ -652,6 +659,146 @@ impl State {
         });
     }
 
+    /// Run a task that lives in the process rather than in a script.
+    fn run_native(&mut self, task: vnp_core::scripts::NativeTask) {
+        use vnp_core::scripts::NativeTask;
+        match task {
+            NativeTask::Dependencies => self.check_dependencies(),
+            NativeTask::Peripherals => self.check_peripherals(),
+            NativeTask::OllamaCheck => self.check_ollama(),
+            NativeTask::OllamaOpen => self.start_ollama(),
+            NativeTask::DockerOpen => self.start_docker(),
+        }
+    }
+
+    fn check_dependencies(&mut self) {
+        let events = self.events.clone();
+        self.spawn_job("Dependências".to_owned(), move |_cancel, report| {
+            let found = dependencies::check();
+            let mut missing = Vec::new();
+            for dependency in &found {
+                report(LogEntry::Info(dependency.line()));
+                if dependency.is_problem() {
+                    missing.push(dependency.program);
+                }
+            }
+            if missing.is_empty() {
+                let _ = events.send(Event::Notice(
+                    "Todas as dependências estão instaladas.".to_owned(),
+                    NoticeTone::Ok,
+                ));
+            } else {
+                let _ = events.send(Event::Notice(
+                    format!(
+                        "Em falta: {}. Instala com `winget install` ou o gestor do sistema.",
+                        missing.join(", ")
+                    ),
+                    NoticeTone::Danger,
+                ));
+            }
+        });
+    }
+
+    fn check_peripherals(&mut self) {
+        self.spawn_job(
+            "Periféricos".to_owned(),
+            move |_cancel, report| match peripherals::check() {
+                Ok(devices) if devices.is_empty() => {
+                    report(LogEntry::Info("[PERIPH] nenhum periférico ligado".to_owned()));
+                }
+                Ok(devices) => {
+                    for (kind, names) in vnp_core::peripherals::grouped(&devices) {
+                        report(LogEntry::Info(format!(
+                            "[PERIPH] {}: {}",
+                            kind.label(),
+                            names.join(", ")
+                        )));
+                    }
+                }
+                Err(error) => report(LogEntry::Error(format!("[PERIPH] {error}"))),
+            },
+        );
+    }
+
+    fn check_ollama(&self) {
+        let events = self.events.clone();
+        let config = self.config.clone();
+        thread::spawn(move || {
+            let status = fetch_ai(events.clone(), config);
+            let (text, tone) = match &status {
+                AiStatus::Ready { host, models } => (
+                    format!("Ollama está a responder em {host} · {} modelo(s).", models.len()),
+                    NoticeTone::Ok,
+                ),
+                AiStatus::Off { reason } => (
+                    format!("Ollama não está a responder: {reason}"),
+                    NoticeTone::Danger,
+                ),
+                AiStatus::Unknown => ("Ollama não respondeu.".to_owned(), NoticeTone::Info),
+            };
+            let _ = events.send(Event::Notice(text, tone));
+        });
+    }
+
+    fn github_sync(&mut self, owners: &str) {
+        let names: Vec<String> = owners
+            .split(|character: char| character == ',' || character.is_whitespace())
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if names.is_empty() {
+            self.notice(
+                "Escreve a conta ou a organização do GitHub.".to_owned(),
+                NoticeTone::Danger,
+            );
+            return;
+        }
+        let target = self
+            .paths
+            .desktop
+            .join(format!("git-backup-{}", store::now_unix()));
+        let label = format!("GitHub: {}", names.join(", "));
+        let target_for_job = target.clone();
+        let events = self.events.clone();
+        self.spawn_job(label, move |cancel, report| {
+            if let Err(error) = std::fs::create_dir_all(&target_for_job) {
+                report(LogEntry::Error(format!(
+                    "[GIT] não consegui criar {}: {error}",
+                    target_for_job.display()
+                )));
+                return;
+            }
+            match github::sync(&names, &target_for_job, cancel, &mut *report) {
+                Ok(summary) => {
+                    report(LogEntry::Info(format!(
+                        "[GIT] {} clonado(s), {} actualizado(s), {} falha(s) em {}",
+                        summary.cloned,
+                        summary.pulled,
+                        summary.failed,
+                        target_for_job.display()
+                    )));
+                    let _ = events.send(Event::Notice(
+                        format!(
+                            "GitHub: {} clonado(s), {} actualizado(s) em {}.",
+                            summary.cloned,
+                            summary.pulled,
+                            target_for_job.display()
+                        ),
+                        if summary.failed == 0 {
+                            NoticeTone::Ok
+                        } else {
+                            NoticeTone::Danger
+                        },
+                    ));
+                }
+                Err(error) => {
+                    report(LogEntry::Error(format!("[GIT] {error}")));
+                    let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+                }
+            }
+        });
+    }
+
     fn scan(&mut self, target: String) {
         let target = target.trim().to_owned();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -757,7 +904,7 @@ fn fetch_docker(events: mpsc::Sender<Event>) {
 }
 
 /// Read Ollama and tell the window what it found.
-fn fetch_ai(events: mpsc::Sender<Event>, config: AppConfig) {
+fn fetch_ai(events: mpsc::Sender<Event>, config: AppConfig) -> AiStatus {
     let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
         .and_then(|client| client.status())
         .unwrap_or_else(|error| AiStatus::Off {
@@ -775,5 +922,6 @@ fn fetch_ai(events: mpsc::Sender<Event>, config: AppConfig) {
         }
         AiStatus::Unknown => {}
     }
-    let _ = events.send(Event::Ai(status));
+    let _ = events.send(Event::Ai(status.clone()));
+    status
 }

@@ -118,6 +118,8 @@ pub struct Window {
     pub net_target: String,
     /// Whether the network page shows RustScan's raw output.
     pub net_raw: bool,
+    /// The accounts the GitHub backup asks for.
+    pub github_owners: String,
     /// Whether the activity page follows new lines.
     pub follow: bool,
     /// The configuration being edited on the settings page.
@@ -153,6 +155,7 @@ impl Window {
             pull_input: String::new(),
             net_target: String::new(),
             net_raw: false,
+            github_owners: String::new(),
             follow: true,
             settings: world.settings.clone(),
             settings_loaded: true,
