@@ -139,7 +139,9 @@ jobs:
           NAME="${STEM}-${VERSION}-source"
           ROOT="${STEM}-${VERSION}"
           mkdir -p "dist/${ROOT}"
-          git archive "$TAG" | tar -x -C "dist/${ROOT}"
+          # The checkout is the tag; archive the checked-out tree, not a tag ref the
+          # shallow checkout may not have kept.
+          git archive HEAD | tar -x -C "dist/${ROOT}"
           (cd dist && zip -qr "${NAME}.zip" "${ROOT}")
           echo "ASSET=${NAME}.zip" >> "$GITHUB_ENV"
       - name: Upload
