@@ -21,13 +21,34 @@ pub fn access_denied(error: &anyhow::Error) -> bool {
     text.contains("access is denied") || text.contains("permission denied") || text.contains("acesso negado")
 }
 
-/// What to tell a person whose account cannot open the Docker pipe.
+/// What to tell a person whose process cannot open the Docker pipe.
+///
+/// The two causes read differently: an account that is not yet in `docker-users`, and an
+/// account that is — and whose *process* is restricted by the folder or the session it
+/// was launched from. The token the process carries is what the pipe checks, so the
+/// second case is not cured by a re-login.
 #[must_use]
-pub fn permission_hint() -> &'static str {
-    "O Docker está a correr, mas este processo não pode abrir o pipe do Docker \
-     (Access is denied). A conta tem de pertencer ao grupo docker-users e a sessão tem de \
-     ser iniciada de novo depois de a adicionar. Uma janela aberta pelo Explorer herda a \
-     conta completa; uma janela lançada por um terminal restrito pode não herdar."
+pub fn permission_hint() -> String {
+    if in_docker_users() {
+        "O Docker está a correr, e a conta já pertence ao grupo docker-users, mas este \
+         processo não consegue abrir o pipe (Access is denied). É o que acontece quando a \
+         pasta de onde a aplicação foi lançada, ou a sessão, aplica uma política ao \
+         processo. Copia a aplicação para fora dessa pasta (por exemplo, \
+         %LOCALAPPDATA%\\Programs\\vn-personal) e abre-a a partir daí."
+            .to_owned()
+    } else {
+        "O Docker está a correr, mas este processo não pode abrir o pipe do Docker \
+         (Access is denied). A conta tem de pertencer ao grupo docker-users, e a sessão \
+         tem de ser iniciada de novo depois de a adicionar."
+            .to_owned()
+    }
+}
+
+/// Whether this account is in `docker-users`, as the process's own token reports it.
+fn in_docker_users() -> bool {
+    runner::capture("whoami", &["/groups".to_owned()])
+        .map(|groups| groups.to_lowercase().contains("docker-users"))
+        .unwrap_or(false)
 }
 
 /// Ask the daemon to answer.
@@ -44,6 +65,9 @@ pub fn daemon_up() -> anyhow::Result<()> {
     }
     match runner::capture("docker", &["info".to_owned()]) {
         Ok(_) => Ok(()),
+        // A pipe this process may not open is not a stopped daemon: hand the error over
+        // as it is, so the page can say "access denied" and name the right cure.
+        Err(error) if access_denied(&error) => Err(error),
         Err(error) => Err(anyhow::anyhow!(
             "O daemon do Docker não está a responder. Usa «Iniciar Docker» e espera que o \
              Docker Desktop arranque o motor. Detalhe: {error}"

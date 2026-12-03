@@ -694,7 +694,7 @@ impl State {
 fn fetch_docker(events: mpsc::Sender<Event>) {
     let state = match docker::daemon_up() {
         Err(error) if docker::access_denied(&error) => DockerState::Denied {
-            reason: docker::permission_hint().to_owned(),
+            reason: docker::permission_hint(),
         },
         Err(error) => DockerState::Down {
             reason: error.to_string(),
@@ -717,7 +717,7 @@ fn fetch_docker(events: mpsc::Sender<Event>) {
                 }
             }
             Err(error) if docker::access_denied(&error) => DockerState::Denied {
-                reason: docker::permission_hint().to_owned(),
+                reason: docker::permission_hint(),
             },
             Err(error) => DockerState::Down {
                 reason: error.to_string(),
