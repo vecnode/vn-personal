@@ -45,7 +45,10 @@ jobs:
             exit 0
           fi
           cat > notes.md <<EOF
-          A personal window for documents, downloads and the machine they live on.
+          **vn-personal: OSS document management app in pure Rust**
+
+          A document management and processor for computer use that launches and controls
+          Docker.
 
           Download the archive, check it against \`SHA256SUMS.txt\`, and run
           \`vn-personal.exe\`. There is no installer and no administrator consent: the data
@@ -55,7 +58,7 @@ jobs:
           | System | File |
           | --- | --- |
           | Windows 10/11, 64 bits | \`${STEM}-${VERSION}-windows-x86_64.zip\` |
-          | Linux (from source) | \`${STEM}-${VERSION}-source.zip\` |
+          | Any platform, from source with cargo | \`${STEM}-${VERSION}-source.zip\` |
 
           The source of this archive is the tag \`${TAG}\`, under the GNU AGPL v3.
           EOF

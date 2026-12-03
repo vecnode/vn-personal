@@ -18,7 +18,7 @@
 
 </div>
 
-vn-personal is a document management and processor for desktop use that launches and
+vn-personal is a document management and processor for computer use that launches and
 controls Docker containers. It keeps the things a working machine accumulates — the PDFs
 in your library, the files a downloader leaves on the Desktop, the containers that serve
 them — and it says plainly what it is doing. It is the fourth application in the vecnode/vn
