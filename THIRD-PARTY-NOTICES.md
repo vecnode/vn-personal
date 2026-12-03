@@ -1,7 +1,7 @@
 # Third-party notices
 
 Every crate the build resolves, with the licence it keeps. Generated from
-`cargo metadata` at version 0.1.1. The build gate keeps the tree inside the licence
+`cargo metadata` at version 0.1.2. The build gate keeps the tree inside the licence
 policy in `AGENTS.md`.
 
 | Crate | Version | Licence |

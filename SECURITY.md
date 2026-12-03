@@ -1,6 +1,6 @@
 # Security
 
-**Last updated:** December 2026 · version 0.1.1
+**Last updated:** December 2026 · version 0.1.2
 
 This is the promise vn-personal makes to the person running it, and the things it does not
 claim. It describes the code in this repository, not a future release.
@@ -53,7 +53,7 @@ The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
 - **Ollama:** plain HTTP/1.1 over `std::net::TcpStream` to `http://127.0.0.1:11434` by
   default. `https://` is refused with a sentence. A non-loopback host is refused unless
   `ollama.allow_remote = true` is set, and the AI page says so.
-- **MCP:** loopback only, `127.0.0.1:7332` by default. The server is not in 0.1.1; the
+- **MCP:** loopback only, `127.0.0.1:7332` by default. The server is not in 0.1.2; the
   contract is.
 - **No other socket.** There is no HTTP client for the internet, no telemetry, no update
   check, no crash reporter.

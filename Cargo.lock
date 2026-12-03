@@ -3435,7 +3435,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vn"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -3445,7 +3445,7 @@ dependencies = [
 
 [[package]]
 name = "vn-personal"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "eframe",
@@ -3457,7 +3457,7 @@ dependencies = [
 
 [[package]]
 name = "vnp-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3466,7 +3466,7 @@ dependencies = [
 
 [[package]]
 name = "vnp-host"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "command-group",
@@ -3480,7 +3480,7 @@ dependencies = [
 
 [[package]]
 name = "vnp-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "egui",
  "egui_extras",
@@ -4295,7 +4295,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "sha2",
  "toml",
