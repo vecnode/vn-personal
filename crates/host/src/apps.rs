@@ -291,47 +291,69 @@ pub fn http_probe(port: u16) -> bool {
 
 /// Start Docker Desktop where this platform has one, or say the command.
 ///
+/// Both install shapes are tried: the machine-wide one under `Program Files`, and the
+/// per-user one Docker Desktop offers under `%LOCALAPPDATA%`, which is not where the
+/// machine-wide path points.
+///
 /// # Errors
 ///
-/// No Docker installation was found.
+/// No Docker installation was found, or it could not be started.
 pub fn start_docker() -> anyhow::Result<String> {
     #[cfg(target_os = "windows")]
     {
-        let candidates = [
-            std::env::var("ProgramFiles").ok().map(|root| {
-                std::path::PathBuf::from(root)
-                    .join("Docker")
-                    .join("Docker")
-                    .join("Docker Desktop.exe")
-            }),
-            std::env::var("LOCALAPPDATA").ok().map(|root| {
-                std::path::PathBuf::from(root)
-                    .join("Docker")
-                    .join("Docker Desktop.exe")
-            }),
-        ];
-        for candidate in candidates.into_iter().flatten() {
+        for candidate in docker_desktop_candidates() {
             if candidate.exists() {
-                std::process::Command::new(candidate)
-                    .spawn()
-                    .context("could not start Docker Desktop")?;
-                return Ok("Docker Desktop is starting. Give it a moment, then refresh.".to_owned());
+                runner::spawn_detached(&candidate.display().to_string(), &[])?;
+                return Ok(
+                    "O Docker Desktop está a iniciar. O motor pode levar um minuto a responder.".to_owned(),
+                );
             }
         }
-        bail!("Docker Desktop was not found in its usual folders. Start it from the Start menu.")
+        bail!(
+            "Não encontrei o Docker Desktop nas pastas habituais. Instala-o a partir de \
+             https://www.docker.com/products/docker-desktop/ ou inicia-o pelo menu Iniciar."
+        )
     }
     #[cfg(target_os = "linux")]
     {
-        let status = std::process::Command::new("systemctl")
-            .args(["--user", "start", "docker"])
-            .status();
-        match status {
-            Ok(status) if status.success() => Ok("Docker is starting.".to_owned()),
-            _ => Ok("Start the daemon with: sudo systemctl start docker".to_owned()),
+        match runner::capture(
+            "systemctl",
+            &["--user".to_owned(), "start".to_owned(), "docker".to_owned()],
+        ) {
+            Ok(_) => Ok("O Docker está a iniciar.".to_owned()),
+            Err(_) => Ok("Inicia o daemon com: sudo systemctl start docker".to_owned()),
         }
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         bail!("starting Docker is not supported on this platform; start it yourself")
     }
+}
+
+/// The folders Docker Desktop installs itself into on Windows.
+#[cfg(target_os = "windows")]
+fn docker_desktop_candidates() -> Vec<std::path::PathBuf> {
+    let executable = "Docker Desktop.exe";
+    let mut candidates = Vec::new();
+    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Ok(root) = std::env::var(variable) {
+            candidates.push(
+                std::path::PathBuf::from(root)
+                    .join("Docker")
+                    .join("Docker")
+                    .join(executable),
+            );
+        }
+    }
+    if let Ok(root) = std::env::var("LOCALAPPDATA") {
+        candidates.push(
+            std::path::PathBuf::from(&root)
+                .join("Programs")
+                .join("Docker")
+                .join("Docker")
+                .join(executable),
+        );
+        candidates.push(std::path::PathBuf::from(root).join("Docker").join(executable));
+    }
+    candidates
 }

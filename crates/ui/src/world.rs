@@ -41,6 +41,8 @@ pub struct AiView {
     pub busy: bool,
     /// The model being downloaded, when one is.
     pub pulling: Option<String>,
+    /// Ollama was started and has not answered yet.
+    pub starting: bool,
 }
 
 /// The activity log.
@@ -106,6 +108,8 @@ pub struct NetView {
 pub struct World {
     /// Docker.
     pub docker: DockerState,
+    /// Docker Desktop was started and the engine has not answered yet.
+    pub docker_starting: bool,
     /// The six applications.
     pub apps: Vec<AppCard>,
     /// The running and finished jobs.
@@ -152,6 +156,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             docker: DockerState::default(),
+            docker_starting: false,
             apps: apps::AppId::ALL
                 .into_iter()
                 .map(|id| AppCard {

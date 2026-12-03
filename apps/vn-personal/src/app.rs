@@ -86,8 +86,12 @@ impl App {
                         })
                         .collect();
                 }
+                if state.is_up() {
+                    self.world.docker_starting = false;
+                }
                 self.world.docker = state;
             }
+            Event::DockerStarting(starting) => self.world.docker_starting = starting,
             Event::Apps(cards) => self.world.apps = cards,
             Event::Sys(load) => self.world.system = load,
             Event::Git(load) => self.world.git = load,
@@ -104,8 +108,12 @@ impl App {
                         .or_else(|| models.first())
                         .map(|model| model.name.clone());
                 }
+                if matches!(status, vnp_core::state::AiStatus::Ready { .. }) {
+                    self.world.ai.starting = false;
+                }
                 self.world.ai.status = status;
             }
+            Event::AiStarting(starting) => self.world.ai.starting = starting,
             Event::AiSelected(model) => self.world.ai.selected = model,
             Event::AiPulling(model) => self.world.ai.pulling = model,
             Event::ChatAppend(turn) => self.world.ai.turns.push(turn),

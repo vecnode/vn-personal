@@ -25,11 +25,43 @@ pub fn open_url(url: &str, preference: BrowserPreference) -> anyhow::Result<()> 
 
 /// Open a file or a folder with the OS handler.
 ///
+/// A folder goes to Explorer itself rather than through `start`: `start` resolves a
+/// folder through the shell's file association, and a machine whose association is
+/// missing — or owned by another file manager — reports success and opens nothing.
+///
 /// # Errors
 ///
 /// No handler could be started.
 pub fn open_path(path: &Path) -> anyhow::Result<()> {
+    if !path.exists() {
+        anyhow::bail!("Não encontrei {}.", path.display());
+    }
+    if path.is_dir() {
+        return open_folder(path);
+    }
     open_default(&path.display().to_string())
+}
+
+/// Open a folder in the system file manager.
+fn open_folder(path: &Path) -> anyhow::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        spawn(explorer(), &[&path.display().to_string()])
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        open_default(&path.display().to_string())
+    }
+}
+
+/// The shell's own executable, by full path where Windows keeps it.
+#[cfg(target_os = "windows")]
+fn explorer() -> PathBuf {
+    std::env::var("SystemRoot")
+        .map(|root| PathBuf::from(root).join("explorer.exe"))
+        .ok()
+        .filter(|path| path.exists())
+        .unwrap_or_else(|| PathBuf::from("explorer.exe"))
 }
 
 /// Reveal a file in the OS file manager.
@@ -40,7 +72,7 @@ pub fn open_path(path: &Path) -> anyhow::Result<()> {
 pub fn reveal(path: &Path) -> anyhow::Result<()> {
     #[cfg(target_os = "windows")]
     {
-        spawn("explorer", &[&format!("/select,{}", path.display())])
+        spawn(explorer(), &[&format!("/select,{}", path.display())])
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -124,11 +156,14 @@ fn open_default(target: &str) -> anyhow::Result<()> {
 fn spawn(program: impl AsRef<Path>, args: &[&str]) -> anyhow::Result<()> {
     let program = program.as_ref();
     let program_text = program.display().to_string();
-    Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    crate::runner::hide_console(&mut command);
+    command
         .spawn()
         .map(|_| ())
         .map_err(|error| anyhow::anyhow!("could not start {program_text}: {error}"))

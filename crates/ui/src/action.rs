@@ -194,6 +194,8 @@ pub enum Action {
     CopyText(String),
     /// Ask Ollama again.
     AiRefresh,
+    /// Start the local Ollama app or server.
+    StartOllama,
     /// Choose a model.
     AiSelectModel(String),
     /// Download a model.

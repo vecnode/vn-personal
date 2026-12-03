@@ -25,15 +25,20 @@ pub fn scan(
     };
     if !runner::available("rustscan") {
         bail!(
-            "rustscan is not installed. Install it with: cargo install rustscan (the launchers do this for you)"
+            "O RustScan não está instalado. Instala-o com: cargo install rustscan (os \
+             lançadores fazem-no por ti)."
         );
     }
     let args = vnp_core::net::rustscan_args(&addresses, is_subnet);
-    report(LogEntry::Info("[NET] Open port scan".to_owned()));
-    report(LogEntry::Info(format!("[NET] Target: {addresses}")));
+    report(LogEntry::Info("[NET] Digitalização de portos".to_owned()));
+    report(LogEntry::Info(format!("[NET] Alvo: {addresses}")));
     if is_subnet {
         report(LogEntry::Info(
-            "[NET] Scope: the common ports only, for a fast subnet sweep.".to_owned(),
+            "[NET] Âmbito: os portos comuns, para uma varredura rápida da rede.".to_owned(),
+        ));
+    } else {
+        report(LogEntry::Info(
+            "[NET] Âmbito: as 65535 portas deste host.".to_owned(),
         ));
     }
     report(LogEntry::Info(format!("[NET] rustscan {}", args.join(" "))));

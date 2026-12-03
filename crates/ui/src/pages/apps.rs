@@ -27,7 +27,12 @@ pub fn applications(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
             );
             widgets::caption(ui, reason);
             ui.add_space(6.0);
-            if widgets::primary_button(ui, "Iniciar Docker").clicked() {
+            if world.docker_starting {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    widgets::caption(ui, "A iniciar o Docker Desktop… o motor pode levar um minuto.");
+                });
+            } else if widgets::primary_button(ui, "Iniciar Docker").clicked() {
                 window.confirm = Some(Confirm::StartDocker);
             }
         });
@@ -154,7 +159,10 @@ pub fn docker(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                 widgets::caption(ui, reason);
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if widgets::primary_button(ui, "Iniciar Docker").clicked() {
+                    if world.docker_starting {
+                        ui.spinner();
+                        widgets::caption(ui, "A iniciar o Docker Desktop…");
+                    } else if widgets::primary_button(ui, "Iniciar Docker").clicked() {
                         window.confirm = Some(Confirm::StartDocker);
                     }
                     if widgets::button(ui, "Tentar outra vez").clicked() {
