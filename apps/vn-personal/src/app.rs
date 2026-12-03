@@ -156,6 +156,11 @@ impl App {
                     self.world.net.lines.drain(0..500);
                 }
             }
+            Event::NetChecking(checking) => self.world.net.checking = checking,
+            Event::NetCheck(report) => {
+                self.world.net.checking = false;
+                self.world.net.internet = Some(report);
+            }
             Event::Mcp(state) => self.world.mcp = state,
             Event::ClearOutput => self.world.output.clear(),
         }

@@ -210,6 +210,8 @@ pub enum Action {
     BibSync,
     /// Scan the network.
     NetScan(String),
+    /// Check whether this machine is on the internet.
+    NetCheck,
     /// Stop the scan.
     NetCancel,
     /// Pull every repository under the default root.
