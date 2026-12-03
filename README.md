@@ -23,8 +23,8 @@ data, no account. It keeps the things a working machine accumulates — the PDFs
 library, the files a downloader leaves on the Desktop, the containers that serve them —
 and it says plainly what it is doing.
 
-It is also the application the old `vn` CLI became. The command line is still here, with
-the same grammar, and it is built from the same engine as the window:
+It is also what the old `vn` CLI became. The command line is still here, with the same
+grammar, and it is built from the same engine as the window:
 
 ```bash
 vn app open library      # build, start, wait and open in the browser
@@ -35,26 +35,6 @@ vn ai chat "what is running?"
 
 There is no telemetry, no account and no cloud. The only sockets are the Ollama endpoint
 on this machine and the loopback MCP server.
-
-## The window
-
-![vn-personal, the overview](assets/screenshots/overview.png)
-
-| | |
-|---|---|
-| ![Applications](assets/screenshots/apps.png) | ![Docker](assets/screenshots/docker.png) |
-| **Applications** — the six local apps, with their port, build and state. | **Docker** — every container, not only this application's. |
-| ![Documents](assets/screenshots/documents.png) | ![AI](assets/screenshots/ai.png) |
-| **Documents** — the library's PDFs with the sidecar's titles and tags. | **IA** — the local Ollama, its models and the conversation. |
-
-The rail has fourteen pages: Resumo, Atividade, Aplicações, Docker, Documentos,
-Transferências, IA, Bibliografia, Rede, Sistema, Tarefas, MCP, Definições and Sobre. Each
-one draws four states — unavailable, empty, busy and populated — because a page that shows
-zeros when Docker is down is showing data it does not have.
-
-The same window in the dark palette:
-
-![vn-personal in the dark palette](assets/screenshots/overview-dark.png)
 
 ## Install
 

@@ -88,6 +88,11 @@ its handle clears 3:1 against both the page and a card.
 The header is a page title and one sentence saying what the page is for. A filter field
 sits on the right of the pages that have a list (Atividade, Documentos).
 
+A page's figures are a strip of compact tiles, three to five across, not a stack of
+full-width rows: the number leads the tile, the sentence under it says what it counts, and
+the page below it starts where a person expects. `widgets::kpi_tiles` is the strip;
+`kpi_rows` remains for a page whose figures are the argument rather than a status line.
+
 ## The four states
 
 Every page draws four, and the review checks each one:
