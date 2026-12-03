@@ -88,8 +88,13 @@ fn run(program: &str, arguments: &[&str]) -> Result<(), String> {
     println!("$ {program} {}", arguments.join(" "));
     // Give the compiler and the linker a temporary directory inside the repository. A
     // sandboxed shell on Windows can refuse the system temp folder to a grandchild
-    // process, and a release gate that only works outside the sandbox is not a gate.
-    let temp = Path::new("target").join("tmp");
+    // process, and a release gate that only works outside the sandbox is not a gate. The
+    // path must be absolute: a relative TEMP is resolved by each child against its own
+    // working directory, which is how a linker once tried to write inside a registry crate.
+    let temp = std::env::current_dir().map_or_else(
+        |_| PathBuf::from("target").join("tmp"),
+        |cwd| cwd.join("target").join("tmp"),
+    );
     let _ = std::fs::create_dir_all(&temp);
     let status = Command::new(program)
         .args(arguments)
