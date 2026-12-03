@@ -237,6 +237,9 @@ impl State {
         let events = self.events.clone();
         thread::spawn(move || {
             let state = match docker::daemon_up() {
+                Err(error) if docker::access_denied(&error) => DockerState::Denied {
+                    reason: docker::permission_hint().to_owned(),
+                },
                 Err(error) => DockerState::Down {
                     reason: error.to_string(),
                 },
@@ -257,13 +260,19 @@ impl State {
                             disk,
                         }
                     }
+                    Err(error) if docker::access_denied(&error) => DockerState::Denied {
+                        reason: docker::permission_hint().to_owned(),
+                    },
                     Err(error) => DockerState::Down {
                         reason: error.to_string(),
                     },
                 },
             };
-            if let DockerState::Down { reason } = &state {
-                let _ = events.send(Event::Line(LogEntry::Error(format!("[DOCKER] {reason}"))));
+            match &state {
+                DockerState::Down { reason } | DockerState::Denied { reason } => {
+                    let _ = events.send(Event::Line(LogEntry::Error(format!("[DOCKER] {reason}"))));
+                }
+                DockerState::Up { .. } | DockerState::Unknown => {}
             }
             let _ = events.send(Event::Docker(state));
         });

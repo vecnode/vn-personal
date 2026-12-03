@@ -283,10 +283,10 @@ impl Window {
                             ui,
                             "Docker",
                             world.docker.is_up(),
-                            if world.docker.is_up() {
-                                "ligado"
-                            } else {
-                                "desligado"
+                            match &world.docker {
+                                vnp_core::state::DockerState::Denied { .. } => "sem acesso",
+                                _ if world.docker.is_up() => "ligado",
+                                _ => "desligado",
                             },
                         );
                     });

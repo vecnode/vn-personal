@@ -76,7 +76,7 @@ impl App {
     fn apply(&mut self, event: Event) {
         match event {
             Event::Docker(state) => {
-                if matches!(state, DockerState::Down { .. }) {
+                if matches!(state, DockerState::Down { .. } | DockerState::Denied { .. }) {
                     self.world.apps = vnp_core::apps::AppId::ALL
                         .into_iter()
                         .map(|id| vnp_core::state::AppCard {

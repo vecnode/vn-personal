@@ -37,6 +37,25 @@ pub fn overview(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
         ui.add_space(14.0);
     }
 
+    if let DockerState::Denied { reason } = &world.docker {
+        widgets::accented_card(ui, Tone::Warn, |ui| {
+            ui.horizontal(|ui| {
+                widgets::severity(ui, "docker", Tone::Warn);
+                ui.label(
+                    RichText::new("Docker está a correr, mas o acesso foi recusado")
+                        .size(theme::BODY)
+                        .strong(),
+                );
+            });
+            widgets::caption(ui, reason);
+            ui.add_space(6.0);
+            if widgets::button(ui, "Tentar outra vez").clicked() {
+                actions.push(Action::RefreshDocker);
+            }
+        });
+        ui.add_space(14.0);
+    }
+
     if world.paths.repo.is_none() {
         widgets::accented_card(ui, Tone::Warn, |ui| {
             ui.label(

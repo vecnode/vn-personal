@@ -100,6 +100,11 @@ pub enum DockerState {
         /// Why, and what to do.
         reason: String,
     },
+    /// Docker is running, but this process may not open its named pipe.
+    Denied {
+        /// Why, and what to do.
+        reason: String,
+    },
     /// The daemon answered.
     Up {
         /// Every container docker knows.
