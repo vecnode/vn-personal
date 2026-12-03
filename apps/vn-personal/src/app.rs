@@ -1,5 +1,6 @@
 //! The eframe shell: it owns the world, the worker and the one window.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use vnp_core::settings::AppConfig;
@@ -20,6 +21,7 @@ pub struct App {
     guard: Option<InstanceGuard>,
     started: Instant,
     config_error: Option<String>,
+    data_dir: PathBuf,
 }
 
 impl App {
@@ -52,6 +54,7 @@ impl App {
         if let Some(page) = page {
             window.set_page(page);
         }
+        let data_dir = paths.data_dir.clone();
         let worker = Worker::spawn(paths, config);
         Self {
             window,
@@ -60,6 +63,7 @@ impl App {
             guard,
             started: Instant::now(),
             config_error,
+            data_dir,
         }
     }
 
@@ -153,6 +157,12 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.drain();
+        // A second launch cannot show a second window. It leaves a wake file; the first
+        // window sees it here and comes forward. Without this the second process exits
+        // silently, which looks exactly like "the application does not start".
+        if vnp_host::instance::take_wake(&self.data_dir) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
         if let Some(notice) = &self.world.notice {
             let _ = notice;
         }

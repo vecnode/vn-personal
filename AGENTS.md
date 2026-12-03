@@ -1,7 +1,7 @@
 # AGENTS.md — vn-personal
 
-Guidance for contributors and AI agents. `CLAUDE.md` points here so both toolchains read
-the same instructions.
+Guidance for contributors and AI agents. This is the single source of truth for both
+toolchains.
 
 ## What this is
 
@@ -39,7 +39,7 @@ xtask/                     cargo xtask ci | fmt-fix | lint | test | audit
 assets/
   logo/                    the crystal in verdigris, BRAND.md, MANIFEST.toml
   fonts/                   Inter and JetBrains Mono (OFL)
-  screenshots/             the pictures the README uses
+  screenshots/             reference captures for the release notes and docs
 docs/                      ARCHITECTURE, UI, MCP-FUNCTIONS, PORT-PLAN
 scripts/                   the OS task scripts (unchanged from the CLI era)
 dotfiles/                  the two matched dotfile setups
@@ -137,9 +137,9 @@ Every page returns `Vec<Action>`; `apps/vn-personal/src/worker.rs` executes them
 never writes, never spawns and never knows a docker flag.
 
 **A new page:** an arm in `Page` (`crates/ui/src/action.rs`), a branch in `pages::show`,
-the page function in one of the four page modules, and a screenshot if it changes the
-README. If it needs a fact the world does not carry, the fact belongs in `World` and in the
-worker's reduction, not in the page.
+the page function in one of the four page modules, and a capture in `assets/screenshots/`
+when the change should be shown in the release notes. If it needs a fact the world does not
+carry, the fact belongs in `World` and in the worker's reduction, not in the page.
 
 **A new application:** one arm in `AppId`, one in `plan()`, one in `AppId::ALL`. The plan
 carries image, build, lifecycle, hardening, ports, mounts, readiness and URL. `run_args`

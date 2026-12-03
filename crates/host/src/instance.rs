@@ -13,23 +13,48 @@ pub struct InstanceGuard {
     path: PathBuf,
 }
 
+/// Why a window could not take the lock.
+#[derive(Debug)]
+pub enum LockError {
+    /// Another window holds it.
+    Held,
+    /// The data folder could not be created or opened.
+    Io(std::io::Error),
+}
+
+impl std::fmt::Display for LockError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Held => write!(
+                f,
+                "another vn-personal window is already open for this data folder"
+            ),
+            Self::Io(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for LockError {}
+
 impl InstanceGuard {
     /// Take the lock, or explain who holds it.
     ///
     /// # Errors
     ///
-    /// The folder cannot be created or the lock is held by another window.
-    pub fn acquire(data_dir: &Path) -> anyhow::Result<Self> {
-        fs::create_dir_all(data_dir)?;
+    /// [`LockError::Held`] when another window holds it, [`LockError::Io`] when the folder
+    /// cannot be created or the lock file cannot be opened.
+    pub fn acquire(data_dir: &Path) -> Result<Self, LockError> {
+        fs::create_dir_all(data_dir).map_err(LockError::Io)?;
         let path = data_dir.join("window.lock");
         let file = OpenOptions::new()
             .create(true)
             .read(true)
             .write(true)
             .truncate(false)
-            .open(&path)?;
+            .open(&path)
+            .map_err(LockError::Io)?;
         if file.try_lock_exclusive().is_err() {
-            anyhow::bail!("another vn-personal window is already open for this data folder");
+            return Err(LockError::Held);
         }
         let mut file = file;
         let _ = file.set_len(0);

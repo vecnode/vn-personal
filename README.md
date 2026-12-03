@@ -7,7 +7,7 @@
 
 # vn-personal
 
-**A personal window for documents, downloads and the machine they live on.**
+**vn-personal: OSS document management app in pure Rust**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-3fb950.svg)](LICENSE)
 [![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-dea584.svg?logo=rust&logoColor=white)](#build)
@@ -18,10 +18,11 @@
 
 </div>
 
-vn-personal is the fourth application in the vecnode/vn suite: one window, one folder of
-data, no account. It keeps the things a working machine accumulates — the PDFs in your
-library, the files a downloader leaves on the Desktop, the containers that serve them —
-and it says plainly what it is doing.
+vn-personal is a document management and processor for computer use that launches and
+controls Docker containers. It keeps the things a working machine accumulates — the PDFs
+in your library, the files a downloader leaves on the Desktop, the containers that serve
+them — and it says plainly what it is doing. It is the fourth application in the vecnode/vn
+suite: one window, one folder of data, no account.
 
 It is also what the old `vn` CLI became. The command line is still here, with the same
 grammar, and it is built from the same engine as the window:
