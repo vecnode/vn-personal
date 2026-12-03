@@ -780,42 +780,108 @@ pub fn chip(ui: &mut Ui, selected: bool, text: &str) -> egui::Response {
             Stroke::new(1.0, palette.border),
         )
     };
-    ui.add(
-        egui::Button::new(RichText::new(text).size(theme::MICRO).color(colour))
-            .fill(fill)
-            .stroke(stroke)
-            .corner_radius(theme::radius_small())
-            .min_size(Vec2::new(0.0, 24.0)),
-    )
+    ui.scope(|ui| {
+        let widgets = &mut ui.style_mut().visuals.widgets;
+        widgets.inactive.weak_bg_fill = fill;
+        widgets.hovered.weak_bg_fill = if selected {
+            palette.accent_border
+        } else {
+            palette.surface_2
+        };
+        widgets.active.weak_bg_fill = palette.surface_3;
+        widgets.inactive.bg_stroke = stroke;
+        widgets.hovered.bg_stroke = Stroke::new(
+            1.0,
+            if selected {
+                palette.accent
+            } else {
+                palette.accent_border
+            },
+        );
+        widgets.active.bg_stroke = Stroke::new(1.0, palette.accent_border);
+        ui.add(
+            egui::Button::new(RichText::new(text).size(theme::MICRO).color(colour))
+                .corner_radius(theme::radius_small())
+                .min_size(Vec2::new(0.0, 24.0)),
+        )
+    })
+    .inner
 }
 
 /// A secondary button, sized like the ones in the design.
+///
+/// The fill lives in the widget's *visuals* rather than in a `Button::fill`, which is
+/// what gives it the same hover step as a rail row: surface, then the quieter surface,
+/// then the quiet fill while pressed.
 pub fn button(ui: &mut Ui, text: &str) -> egui::Response {
-    let palette = palette(ui.ctx());
-    ui.add(
-        egui::Button::new(RichText::new(text).size(theme::BODY_SMALL).color(palette.text_2))
-            .fill(palette.surface)
-            .stroke(Stroke::new(1.0, palette.border_2))
+    button_enabled(ui, text, true)
+}
+
+/// A secondary button that may be disabled.
+pub fn button_enabled(ui: &mut Ui, text: &str, enabled: bool) -> egui::Response {
+    ui.scope(|ui| {
+        button_style(ui, false);
+        ui.add_enabled(
+            enabled,
+            egui::Button::new(
+                RichText::new(text)
+                    .size(theme::BODY_SMALL)
+                    .color(palette(ui.ctx()).text_2),
+            )
             .corner_radius(theme::radius())
             .min_size(Vec2::new(0.0, 28.0)),
-    )
+        )
+    })
+    .inner
 }
 
 /// A primary button.
 pub fn primary_button(ui: &mut Ui, text: &str) -> egui::Response {
-    let palette = palette(ui.ctx());
-    ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .size(theme::BODY_SMALL)
-                .strong()
-                .color(palette.accent_fg),
+    primary_button_enabled(ui, text, true)
+}
+
+/// A primary button that may be disabled.
+pub fn primary_button_enabled(ui: &mut Ui, text: &str, enabled: bool) -> egui::Response {
+    ui.scope(|ui| {
+        button_style(ui, true);
+        ui.add_enabled(
+            enabled,
+            egui::Button::new(
+                RichText::new(text)
+                    .size(theme::BODY_SMALL)
+                    .strong()
+                    .color(palette(ui.ctx()).accent_fg),
+            )
+            .corner_radius(theme::radius())
+            .min_size(Vec2::new(0.0, 28.0)),
         )
-        .fill(palette.accent)
-        .stroke(Stroke::new(1.0, palette.accent))
-        .corner_radius(theme::radius())
-        .min_size(Vec2::new(0.0, 28.0)),
-    )
+    })
+    .inner
+}
+
+/// Put the button colours in this `Ui`'s widget visuals for the next add.
+///
+/// A `Button::fill` wins over every state, so a button with an explicit fill is the same
+/// colour under the pointer as away from it. These are the three states egui asks for,
+/// and they mirror the rail's own hover step.
+fn button_style(ui: &mut Ui, primary: bool) {
+    let palette = palette(ui.ctx());
+    let widgets = &mut ui.style_mut().visuals.widgets;
+    if primary {
+        widgets.inactive.weak_bg_fill = palette.accent;
+        widgets.hovered.weak_bg_fill = palette.accent_2;
+        widgets.active.weak_bg_fill = palette.accent_2;
+        widgets.inactive.bg_stroke = Stroke::new(1.0, palette.accent);
+        widgets.hovered.bg_stroke = Stroke::new(1.0, palette.accent_2);
+        widgets.active.bg_stroke = Stroke::new(1.0, palette.accent_2);
+    } else {
+        widgets.inactive.weak_bg_fill = palette.surface;
+        widgets.hovered.weak_bg_fill = palette.surface_2;
+        widgets.active.weak_bg_fill = palette.surface_3;
+        widgets.inactive.bg_stroke = Stroke::new(1.0, palette.border_2);
+        widgets.hovered.bg_stroke = Stroke::new(1.0, palette.accent_border);
+        widgets.active.bg_stroke = Stroke::new(1.0, palette.accent_border);
+    }
 }
 
 /// A labelled text field, for the forms.

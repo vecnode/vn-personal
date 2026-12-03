@@ -102,10 +102,7 @@ fn application_card(window: &mut Window, ui: &mut Ui, world: &World, id: AppId, 
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             ui.horizontal(|ui| {
                 let enabled = !matches!(state, AppRunState::Unknown | AppRunState::Building);
-                if ui
-                    .add_enabled(enabled, egui::Button::new("Abrir").fill(palette.accent))
-                    .clicked()
-                {
+                if widgets::primary_button_enabled(ui, "Abrir", enabled).clicked() {
                     actions.push(Action::OpenApp(id));
                 }
                 if matches!(state, AppRunState::Running | AppRunState::Ready)

@@ -93,10 +93,7 @@ pub fn ai(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                             .margin(egui::Margin::symmetric(9, 5)),
                     );
                     let enabled = !window.pull_input.trim().is_empty();
-                    if ui
-                        .add_enabled(enabled, egui::Button::new("Descarregar"))
-                        .clicked()
-                    {
+                    if widgets::button_enabled(ui, "Descarregar", enabled).clicked() {
                         actions.push(Action::AiPull(window.pull_input.trim().to_owned()));
                         window.pull_input.clear();
                     }
@@ -147,7 +144,7 @@ pub fn ai(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         ui.horizontal(|ui| {
             let enabled =
                 !window.chat_input.trim().is_empty() && !world.ai.busy && world.active_model().is_some();
-            if ui.add_enabled(enabled, egui::Button::new("Enviar")).clicked() {
+            if widgets::primary_button_enabled(ui, "Enviar", enabled).clicked() {
                 actions.push(Action::AiChat(window.chat_input.trim().to_owned()));
                 window.chat_input.clear();
             }

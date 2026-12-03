@@ -523,7 +523,7 @@ impl Window {
                         close = true;
                     }
                     let enabled = !confirm.needs_word() || self.confirm_word.trim() == "yes";
-                    if ui.add_enabled(enabled, egui::Button::new("Continue")).clicked() {
+                    if widgets::button_enabled(ui, "Continue", enabled).clicked() {
                         run = true;
                     }
                 });
