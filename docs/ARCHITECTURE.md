@@ -102,7 +102,7 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 | Scripts | `host::scripts` | static allow-list; `.bat` via `cmd`, `.sh` via `bash`/`wsl bash` |
 | Library | `host::library` | read-only; the portal owns the writes |
 | Downloads | `host::downloads` | read-only; the downloader writes the Desktop |
-| Bibliography | `host::bib` | status only in 0.1.1; the writer is the next engine release |
+| Bibliography | `host::bib` | status only in 0.1.2; the writer is the next engine release |
 | Instance | `host::instance` | advisory lock; a second launch wakes the first |
 
 ## What is tested
@@ -115,7 +115,7 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 - `cargo xtask ci`: fmt, clippy `-D warnings`, the tests, the unsafe audit, the layer
   audit, the dependency audit and the logo manifest.
 
-## What 0.1.1 does not do yet
+## What 0.1.2 does not do yet
 
 The Zotero writer (the pure-Rust SQLite reader) and the embedded MCP server. The pages say
 so instead of pretending; `docs/PORT-PLAN.md` has the order they arrive in.

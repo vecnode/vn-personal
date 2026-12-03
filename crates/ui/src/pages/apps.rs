@@ -33,6 +33,21 @@ pub fn applications(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
         });
         ui.add_space(12.0);
     }
+    if let DockerState::Denied { reason } = &world.docker {
+        widgets::accented_card(ui, Tone::Warn, |ui| {
+            ui.label(
+                RichText::new("Docker está a correr, mas o acesso foi recusado")
+                    .size(theme::BODY)
+                    .strong(),
+            );
+            widgets::caption(ui, reason);
+            ui.add_space(6.0);
+            if widgets::button(ui, "Tentar outra vez").clicked() {
+                actions.push(Action::RefreshDocker);
+            }
+        });
+        ui.add_space(12.0);
+    }
     widgets::footnote(
         ui,
         "Cada aplicação publica a sua porta em 127.0.0.1, corre sem privilégios e é parada com \
@@ -142,6 +157,22 @@ pub fn docker(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                     if widgets::primary_button(ui, "Iniciar Docker").clicked() {
                         window.confirm = Some(Confirm::StartDocker);
                     }
+                    if widgets::button(ui, "Tentar outra vez").clicked() {
+                        actions.push(Action::RefreshDocker);
+                    }
+                });
+            });
+        }
+        DockerState::Denied { reason } => {
+            widgets::accented_card(ui, Tone::Warn, |ui| {
+                ui.label(
+                    RichText::new("Acesso ao Docker recusado")
+                        .size(theme::BODY)
+                        .strong(),
+                );
+                widgets::caption(ui, reason);
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
                     if widgets::button(ui, "Tentar outra vez").clicked() {
                         actions.push(Action::RefreshDocker);
                     }

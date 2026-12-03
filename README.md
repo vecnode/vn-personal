@@ -90,7 +90,7 @@ and for I/O outside the two layers that may have it, and the dependency audit.
 
 ## Status
 
-`0.1.1` is the interface release: the window, the six Docker apps, the library and
+`0.1.2` is the interface release: the window, the six Docker apps, the library and
 Downloads views, Ollama chat, the system and task pages, the CLI and the package. The
 Zotero writer (the pure-Rust SQLite reader) and the embedded MCP server are the next
 engine work; the Bibliografia and MCP pages state that plainly rather than pretending.

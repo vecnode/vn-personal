@@ -14,6 +14,22 @@ pub fn available() -> bool {
     runner::available("docker")
 }
 
+/// Whether an error is Windows refusing the Docker named pipe rather than a dead daemon.
+#[must_use]
+pub fn access_denied(error: &anyhow::Error) -> bool {
+    let text = error.to_string().to_lowercase();
+    text.contains("access is denied") || text.contains("permission denied") || text.contains("acesso negado")
+}
+
+/// What to tell a person whose account cannot open the Docker pipe.
+#[must_use]
+pub fn permission_hint() -> &'static str {
+    "O Docker está a correr, mas este processo não pode abrir o pipe do Docker \
+     (Access is denied). A conta tem de pertencer ao grupo docker-users e a sessão tem de \
+     ser iniciada de novo depois de a adicionar. Uma janela aberta pelo Explorer herda a \
+     conta completa; uma janela lançada por um terminal restrito pode não herdar."
+}
+
 /// Ask the daemon to answer.
 ///
 /// # Errors

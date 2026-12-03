@@ -1,6 +1,6 @@
 # vn-personal — the port plan
 
-**Status:** proposal, written before the port; 0.1.1 implements the window, the CLI and the
+**Status:** proposal, written before the port; 0.1.2 implements the window, the CLI and the
 engine described here. The Zotero writer and the embedded MCP server remain.
 **Goal:** turn this repository from a CLI + TUI (`vncli`, binary `vn`) into a suite
 application shaped like `vn-finance` and `vn-ranger`: a windowed, pure-Rust app
