@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
+use std::time::Duration;
 
 use vnp_core::apps::AppId;
 use vnp_core::output::LogEntry;
@@ -26,6 +27,8 @@ use vnp_ui::Action;
 pub enum Event {
     /// Docker and its containers.
     Docker(DockerState),
+    /// Docker Desktop is being started and the engine has not answered yet.
+    DockerStarting(bool),
     /// The six cards.
     Apps(Vec<AppCard>),
     /// The machine.
@@ -40,6 +43,8 @@ pub enum Event {
     Bib(BibState),
     /// Ollama.
     Ai(AiStatus),
+    /// Ollama is being started and has not answered yet.
+    AiStarting(bool),
     /// The chosen model.
     AiSelected(Option<String>),
     /// A model is downloading.
@@ -211,70 +216,88 @@ impl State {
         });
         let events = self.events.clone();
         let config = self.config.clone();
-        thread::spawn(move || {
-            let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
-                .and_then(|client| client.status())
-                .unwrap_or_else(|error| AiStatus::Off {
-                    reason: error.to_string(),
-                });
-            match &status {
-                AiStatus::Ready { host, models } => {
-                    let _ = events.send(Event::Line(LogEntry::Info(format!(
-                        "[AI] Ollama em {host} · {} modelo(s)",
-                        models.len()
-                    ))));
-                }
-                AiStatus::Off { reason } => {
-                    let _ = events.send(Event::Line(LogEntry::Error(format!("[AI] {reason}"))));
-                }
-                AiStatus::Unknown => {}
-            }
-            let _ = events.send(Event::Ai(status));
-        });
+        thread::spawn(move || fetch_ai(events, config));
     }
 
     fn refresh_docker(&self) {
         let events = self.events.clone();
-        thread::spawn(move || {
-            let state = match docker::daemon_up() {
-                Err(error) if docker::access_denied(&error) => DockerState::Denied {
-                    reason: docker::permission_hint().to_owned(),
-                },
-                Err(error) => DockerState::Down {
-                    reason: error.to_string(),
-                },
-                Ok(()) => match docker::ps_all() {
-                    Ok(containers) => {
-                        let images = docker::image_count().unwrap_or(0);
-                        let disk = docker::disk_usage().ok();
-                        let apps = apps::cards(Some(&containers));
-                        let _ = events.send(Event::Apps(apps));
-                        let _ = events.send(Event::Line(LogEntry::Info(format!(
-                            "[DOCKER] [OK] daemon a responder · {} contentor(es) · {} imagem(ns)",
-                            containers.len(),
-                            images
-                        ))));
-                        DockerState::Up {
-                            containers,
-                            images,
-                            disk,
-                        }
-                    }
-                    Err(error) if docker::access_denied(&error) => DockerState::Denied {
-                        reason: docker::permission_hint().to_owned(),
-                    },
-                    Err(error) => DockerState::Down {
-                        reason: error.to_string(),
-                    },
-                },
-            };
-            match &state {
-                DockerState::Down { reason } | DockerState::Denied { reason } => {
-                    let _ = events.send(Event::Line(LogEntry::Error(format!("[DOCKER] {reason}"))));
-                }
-                DockerState::Up { .. } | DockerState::Unknown => {}
+        thread::spawn(move || fetch_docker(events));
+    }
+
+    /// Open Docker Desktop and wait for the engine, so the click ends in a state rather
+    /// than in a two-second guess.
+    fn start_docker(&self) {
+        let _ = self.events.send(Event::DockerStarting(true));
+        match apps::start_docker() {
+            Ok(message) => self.notice(message, NoticeTone::Info),
+            Err(error) => {
+                let _ = self.events.send(Event::DockerStarting(false));
+                self.notice(error.to_string(), NoticeTone::Danger);
+                return;
             }
-            let _ = events.send(Event::Docker(state));
+        }
+        let events = self.events.clone();
+        thread::spawn(move || {
+            // A cold Docker Desktop takes tens of seconds before the engine answers;
+            // on a slow machine it is closer to two minutes.
+            let mut up = false;
+            for _ in 0..60 {
+                thread::sleep(Duration::from_secs(2));
+                if docker::daemon_up().is_ok() {
+                    up = true;
+                    break;
+                }
+            }
+            let _ = events.send(Event::DockerStarting(false));
+            let _ = events.send(Event::Notice(
+                if up {
+                    "Docker está a responder.".to_owned()
+                } else {
+                    "O Docker Desktop ainda não respondeu. Abre a janela dele e confirma que o \
+                     motor arrancou, ou volta a tentar."
+                        .to_owned()
+                },
+                if up { NoticeTone::Ok } else { NoticeTone::Danger },
+            ));
+            fetch_docker(events);
+        });
+    }
+
+    /// Open the Ollama app and wait until it answers, so the page moves off "off" by
+    /// itself instead of needing a second click.
+    fn start_ollama(&self) {
+        let _ = self.events.send(Event::AiStarting(true));
+        match ollama::launch() {
+            Ok(message) => self.notice(message, NoticeTone::Info),
+            Err(error) => {
+                let _ = self.events.send(Event::AiStarting(false));
+                self.notice(error.to_string(), NoticeTone::Danger);
+                return;
+            }
+        }
+        let events = self.events.clone();
+        let config = self.config.clone();
+        thread::spawn(move || {
+            let mut ready = false;
+            for _ in 0..45 {
+                thread::sleep(Duration::from_secs(2));
+                let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
+                    .and_then(|client| client.status());
+                if matches!(status, Ok(AiStatus::Ready { .. })) {
+                    ready = true;
+                    break;
+                }
+            }
+            let _ = events.send(Event::AiStarting(false));
+            let _ = events.send(Event::Notice(
+                if ready {
+                    "O Ollama está a responder.".to_owned()
+                } else {
+                    "O Ollama ainda não respondeu. Abre a aplicação e confirma que arrancou.".to_owned()
+                },
+                if ready { NoticeTone::Ok } else { NoticeTone::Danger },
+            ));
+            fetch_ai(events, config);
         });
     }
 
@@ -298,14 +321,7 @@ impl State {
                 self.refresh_async();
             }
             Action::RefreshDocker => self.refresh_docker(),
-            Action::StartDocker => {
-                match apps::start_docker() {
-                    Ok(message) => self.notice(message, NoticeTone::Info),
-                    Err(error) => self.notice(error.to_string(), NoticeTone::Danger),
-                }
-                std::thread::sleep(std::time::Duration::from_secs(2));
-                self.refresh_docker();
-            }
+            Action::StartDocker => self.start_docker(),
             Action::OpenApp(id) => self.open_app(id, false),
             Action::StopApp(id) => self.stop_app(id),
             Action::RestartApp(id) => {
@@ -360,6 +376,7 @@ impl State {
                 }
             }
             Action::AiRefresh => self.refresh_ai(),
+            Action::StartOllama => self.start_ollama(),
             Action::AiSelectModel(model) => {
                 self.selected_model = Some(model.clone());
                 let _ = self.events.send(Event::AiSelected(Some(model)));
@@ -502,19 +519,7 @@ impl State {
     fn refresh_ai(&mut self) {
         let events = self.events.clone();
         let config = self.config.clone();
-        thread::spawn(move || {
-            let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
-                .and_then(|client| client.status())
-                .unwrap_or_else(|error| AiStatus::Off {
-                    reason: error.to_string(),
-                });
-            if let AiStatus::Ready { models, .. } = &status
-                && models.iter().all(|model| !model.tools)
-            {
-                // Keep the list; the chat will still be usable without tools.
-            }
-            let _ = events.send(Event::Ai(status));
-        });
+        thread::spawn(move || fetch_ai(events, config));
     }
 
     fn pull_model(&mut self, name: String) {
@@ -639,20 +644,8 @@ impl State {
             running: true,
         });
         let events = self.events.clone();
-        let _ = self.events.send(Event::NetLine(format!(
-            "[NET] Scanning {}",
-            if target.is_empty() {
-                "the local /24"
-            } else {
-                &target
-            }
-        )));
         let scan_target = (!target.is_empty()).then_some(target);
         self.spawn_job("RustScan".to_owned(), move |cancel, report| {
-            let _ = events.send(Event::Net {
-                lines: Vec::new(),
-                running: true,
-            });
             let mut lines = Vec::new();
             let result = net::scan(
                 scan_target,
@@ -679,4 +672,72 @@ impl State {
             self.notice(error.to_string(), NoticeTone::Danger);
         }
     }
+}
+
+/// Read Docker and tell the window what it found.
+///
+/// A free function rather than a method: the wait after `Iniciar Docker` runs on its own
+/// thread with no `State` to borrow, and it still has to finish with a real snapshot.
+fn fetch_docker(events: mpsc::Sender<Event>) {
+    let state = match docker::daemon_up() {
+        Err(error) if docker::access_denied(&error) => DockerState::Denied {
+            reason: docker::permission_hint().to_owned(),
+        },
+        Err(error) => DockerState::Down {
+            reason: error.to_string(),
+        },
+        Ok(()) => match docker::ps_all() {
+            Ok(containers) => {
+                let images = docker::image_count().unwrap_or(0);
+                let disk = docker::disk_usage().ok();
+                let apps = apps::cards(Some(&containers));
+                let _ = events.send(Event::Apps(apps));
+                let _ = events.send(Event::Line(LogEntry::Info(format!(
+                    "[DOCKER] [OK] daemon a responder · {} contentor(es) · {} imagem(ns)",
+                    containers.len(),
+                    images
+                ))));
+                DockerState::Up {
+                    containers,
+                    images,
+                    disk,
+                }
+            }
+            Err(error) if docker::access_denied(&error) => DockerState::Denied {
+                reason: docker::permission_hint().to_owned(),
+            },
+            Err(error) => DockerState::Down {
+                reason: error.to_string(),
+            },
+        },
+    };
+    match &state {
+        DockerState::Down { reason } | DockerState::Denied { reason } => {
+            let _ = events.send(Event::Line(LogEntry::Error(format!("[DOCKER] {reason}"))));
+        }
+        DockerState::Up { .. } | DockerState::Unknown => {}
+    }
+    let _ = events.send(Event::Docker(state));
+}
+
+/// Read Ollama and tell the window what it found.
+fn fetch_ai(events: mpsc::Sender<Event>, config: AppConfig) {
+    let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
+        .and_then(|client| client.status())
+        .unwrap_or_else(|error| AiStatus::Off {
+            reason: error.to_string(),
+        });
+    match &status {
+        AiStatus::Ready { host, models } => {
+            let _ = events.send(Event::Line(LogEntry::Info(format!(
+                "[AI] Ollama em {host} · {} modelo(s)",
+                models.len()
+            ))));
+        }
+        AiStatus::Off { reason } => {
+            let _ = events.send(Event::Line(LogEntry::Error(format!("[AI] {reason}"))));
+        }
+        AiStatus::Unknown => {}
+    }
+    let _ = events.send(Event::Ai(status));
 }

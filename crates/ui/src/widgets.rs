@@ -420,6 +420,13 @@ pub fn kpi_rows(ui: &mut Ui, items: &[Kpi<'_>]) {
         });
 }
 
+/// The height of one figure tile, margins excluded.
+///
+/// Fixed rather than measured: `ui.columns` gives each column the height of its own
+/// content, so a tile whose `foot` is `None` used to be one line shorter than the tile
+/// beside it and the strip's bottom edge came out ragged.
+const KPI_TILE_HEIGHT: f32 = 92.0;
+
 /// The figures at the top of a page, as compact tiles: one to five across.
 ///
 /// [`kpi_rows`] gives every figure a full-width row with room for a sentence under it.
@@ -443,6 +450,8 @@ pub fn kpi_tiles(ui: &mut Ui, items: &[Kpi<'_>], columns: usize) {
                 .inner_margin(egui::Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
+                    ui.set_min_height(KPI_TILE_HEIGHT);
+                    ui.set_max_height(KPI_TILE_HEIGHT);
                     // A tile is one fact: the label, the number and a line under it. The
                     // window's paragraph gap would turn three lines into a column.
                     ui.spacing_mut().item_spacing.y = 2.0;

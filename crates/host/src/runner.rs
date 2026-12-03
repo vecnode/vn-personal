@@ -11,9 +11,63 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use command_group::builder::CommandGroupBuilder;
 use command_group::{CommandGroup, GroupChild};
 use vnp_core::output::{LogEntry, Stream, classify, strip_ansi};
 use vnp_core::state::JobOutcome;
+
+/// Windows' `CREATE_NO_WINDOW`, which keeps a console child from being given a console.
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Stop a console child from opening a console window.
+///
+/// The window is a GUI-subsystem program and owns no console, so Windows gives every
+/// console child one of its own: a black window that appears while `docker info`, `git
+/// status` or a script runs. A GUI child — Docker Desktop, Explorer, the Ollama app — is
+/// unaffected by the flag.
+#[cfg(target_os = "windows")]
+pub fn hide_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+/// Nothing to hide: this platform has no separate console window for a child.
+#[cfg(not(target_os = "windows"))]
+pub fn hide_console(_command: &mut Command) {}
+
+fn hide_group_console(builder: &mut CommandGroupBuilder<'_, Command>) {
+    #[cfg(target_os = "windows")]
+    {
+        builder.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = builder;
+    }
+}
+
+/// Start a program without waiting for it and without a console window.
+///
+/// Used for the things a person asked to open — Docker Desktop, the Ollama app — so the
+/// launcher leaves no window of its own behind.
+///
+/// # Errors
+///
+/// The program could not be started.
+pub fn spawn_detached(program: &str, args: &[String]) -> anyhow::Result<()> {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    hide_console(&mut command);
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| anyhow::anyhow!("could not start {program}: {error}"))
+}
 
 /// Run a program and stream each line through `report`.
 ///
@@ -40,7 +94,9 @@ pub fn run_streaming(
         command.env(key, value);
     }
 
-    let mut child = match command.group_spawn() {
+    let mut group = command.group();
+    hide_group_console(&mut group);
+    let mut child = match group.spawn() {
         Ok(child) => child,
         Err(error) => {
             let message = format!("could not start {program}: {error}");
@@ -120,9 +176,10 @@ fn read_lines(
 /// The program cannot be started, or it exits unsuccessfully; the message carries its
 /// standard error.
 pub fn capture(program: &str, args: &[String]) -> anyhow::Result<String> {
-    let output = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null());
+    hide_console(&mut command);
+    let output = command
         .output()
         .map_err(|error| anyhow::anyhow!("could not run {program}: {error}"))?;
     if output.status.success() {
@@ -140,14 +197,14 @@ pub fn capture(program: &str, args: &[String]) -> anyhow::Result<String> {
 /// Whether a program answers `--version`.
 #[must_use]
 pub fn available(program: &str) -> bool {
-    Command::new(program)
+    let mut command = Command::new(program);
+    command
         .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+        .stderr(Stdio::null());
+    hide_console(&mut command);
+    command.status().map(|status| status.success()).unwrap_or(false)
 }
 
 /// Kill a group child, ignoring the error of a process that already ended.

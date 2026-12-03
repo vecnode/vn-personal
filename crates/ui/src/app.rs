@@ -116,6 +116,8 @@ pub struct Window {
     pub pull_input: String,
     /// The network target field.
     pub net_target: String,
+    /// Whether the network page shows RustScan's raw output.
+    pub net_raw: bool,
     /// Whether the activity page follows new lines.
     pub follow: bool,
     /// The configuration being edited on the settings page.
@@ -150,6 +152,7 @@ impl Window {
             chat_input: String::new(),
             pull_input: String::new(),
             net_target: String::new(),
+            net_raw: false,
             follow: true,
             settings: world.settings.clone(),
             settings_loaded: true,

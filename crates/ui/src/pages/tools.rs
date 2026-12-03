@@ -18,7 +18,14 @@ pub fn ai(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     match &world.ai.status {
         AiStatus::Unknown => {
-            widgets::caption(ui, "A perguntar ao Ollama…");
+            if world.ai.starting {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    widgets::caption(ui, "A iniciar o Ollama…");
+                });
+            } else {
+                widgets::caption(ui, "A perguntar ao Ollama…");
+            }
         }
         AiStatus::Off { reason } => {
             widgets::accented_card(ui, Tone::Warn, |ui| {
@@ -29,14 +36,24 @@ pub fn ai(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                 );
                 widgets::caption(ui, reason);
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if widgets::primary_button(ui, "Tentar outra vez").clicked() {
-                        actions.push(Action::AiRefresh);
-                    }
-                    if widgets::button(ui, "Abrir Ollama").clicked() {
-                        actions.push(Action::RunTask("open-ollama".to_owned()));
-                    }
-                });
+                if world.ai.starting {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        widgets::caption(
+                            ui,
+                            "A iniciar o Ollama… a primeira resposta pode demorar alguns segundos.",
+                        );
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        if widgets::primary_button(ui, "Abrir Ollama").clicked() {
+                            actions.push(Action::StartOllama);
+                        }
+                        if widgets::button(ui, "Tentar outra vez").clicked() {
+                            actions.push(Action::AiRefresh);
+                        }
+                    });
+                }
             });
         }
         AiStatus::Ready { host, models } => {
@@ -278,46 +295,108 @@ pub fn bibliography(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
 }
 
 /// The local network.
+///
+/// One page, two questions: what answers on this network, and what answers on this
+/// machine. Each is one click; the text field is only for a third host.
 pub fn network(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
+    let palette = theme::palette(ui.ctx());
+
     widgets::card(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut window.net_target)
-                    .hint_text("IP, CIDR ou host — vazio para a rede local")
-                    .desired_width(360.0)
-                    .margin(egui::Margin::symmetric(9, 5)),
-            );
             if world.net.running {
+                ui.spinner();
+                widgets::caption(ui, "O RustScan está a correr…");
                 if widgets::button(ui, "Parar").clicked() {
                     actions.push(Action::NetCancel);
                 }
-                ui.spinner();
-            } else if widgets::primary_button(ui, "Digitalizar").clicked() {
-                actions.push(Action::NetScan(window.net_target.trim().to_owned()));
+            } else {
+                if widgets::primary_button(ui, "Digitalizar a rede").clicked() {
+                    actions.push(Action::NetScan(String::new()));
+                }
+                if widgets::button(ui, "Este computador · todas as portas").clicked() {
+                    actions.push(Action::NetScan("127.0.0.1".to_owned()));
+                }
             }
         });
-        ui.add_space(4.0);
+        ui.add_space(6.0);
         widgets::caption(
             ui,
-            "Sem alvo, o RustScan varre os portos comuns na tua /24. Com um alvo explícito, varre os 65535 portos desse host.",
+            "Um clique varre os portos comuns de toda a rede local em segundos. «Este \
+             computador» varre as 65535 portas da própria máquina.",
         );
     });
-    ui.add_space(12.0);
+
+    ui.add_space(10.0);
+    widgets::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            widgets::micro_label(ui, "Outro alvo", palette.text_4);
+            ui.add(
+                egui::TextEdit::singleline(&mut window.net_target)
+                    .hint_text("IP, CIDR ou host")
+                    .desired_width(260.0)
+                    .margin(egui::Margin::symmetric(9, 5)),
+            );
+            let target = window.net_target.trim().to_owned();
+            let enabled = !target.is_empty() && !world.net.running;
+            if widgets::button_enabled(ui, "65535 portas", enabled).clicked() {
+                actions.push(Action::NetScan(target));
+            }
+        });
+    });
+
+    ui.add_space(14.0);
     if world.net.lines.is_empty() {
         widgets::empty(
             ui,
             "Ainda não há resultados",
-            "A saída do RustScan aparece aqui linha a linha, com o host e as portas que responderam.",
+            "Escolhe um dos botões acima. Os hosts que responderem aparecem aqui com as \
+             portas abertas, e a saída completa do RustScan fica em «ver saída».",
         );
+        return actions;
+    }
+
+    let hosts = vnp_core::net::parse_greppable(&world.net.lines);
+    if hosts.is_empty() {
+        widgets::caption(ui, "O RustScan ainda não encontrou portas abertas.");
     } else {
+        widgets::section(
+            ui,
+            "Portas abertas",
+            Some(&format!("{} host(s)", hosts.len())),
+            None,
+        );
+        let columns = [
+            Column::new("Host"),
+            Column::new("Portas"),
+            Column::at("Abertas", 90.0).right(),
+        ];
+        widgets::table(
+            ui,
+            &columns,
+            &hosts,
+            |_| false,
+            |cells, host| {
+                cells.strong(&host.host);
+                cells.mono(&host.port_list());
+                cells.total(&host.ports.len().to_string());
+            },
+        );
+        ui.add_space(10.0);
+    }
+
+    if widgets::chip(ui, window.net_raw, "ver saída").clicked() {
+        window.net_raw = !window.net_raw;
+    }
+    if window.net_raw {
+        ui.add_space(6.0);
         widgets::card(ui, |ui| {
             ui.add(
                 egui::Label::new(
                     RichText::new(world.net.lines.join("\n"))
                         .size(theme::MONO)
                         .monospace()
-                        .color(theme::palette(ui.ctx()).text_2),
+                        .color(palette.text_2),
                 )
                 .wrap()
                 .selectable(true),

@@ -38,12 +38,17 @@ pub fn permission_hint() -> &'static str {
 pub fn daemon_up() -> anyhow::Result<()> {
     if !available() {
         anyhow::bail!(
-            "Docker is not installed or not on PATH. Install it from https://docs.docker.com/engine/install/"
+            "O Docker não está instalado, ou o cliente `docker` não está no PATH. \
+             Instala-o a partir de https://docs.docker.com/engine/install/"
         );
     }
-    let output = runner::capture("docker", &["info".to_owned()])?;
-    let _ = output;
-    Ok(())
+    match runner::capture("docker", &["info".to_owned()]) {
+        Ok(_) => Ok(()),
+        Err(error) => Err(anyhow::anyhow!(
+            "O daemon do Docker não está a responder. Usa «Iniciar Docker» e espera que o \
+             Docker Desktop arranque o motor. Detalhe: {error}"
+        )),
+    }
 }
 
 /// Every container docker knows.
