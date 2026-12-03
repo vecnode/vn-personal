@@ -71,6 +71,10 @@ pub enum Event {
     Net { lines: Vec<String>, running: bool },
     /// One network line.
     NetLine(String),
+    /// The internet check is running.
+    NetChecking(bool),
+    /// The internet check's answer.
+    NetCheck(vnp_core::net::Connectivity),
     /// The MCP server's state.
     Mcp(McpState),
     /// Forget the activity log.
@@ -399,6 +403,7 @@ impl State {
                 );
             }
             Action::NetScan(target) => self.scan(target),
+            Action::NetCheck => self.check_internet(),
             Action::NetCancel => {
                 if let Some(cancel) = &self.net_cancel {
                     cancel.store(true, Ordering::Relaxed);
@@ -684,6 +689,24 @@ impl State {
         if let Err(error) = browser::open_path(std::path::Path::new(path)) {
             self.notice(error.to_string(), NoticeTone::Danger);
         }
+    }
+
+    /// Run the internet check off the frame: the name lookup and the probes block.
+    fn check_internet(&self) {
+        let _ = self.events.send(Event::NetChecking(true));
+        let events = self.events.clone();
+        thread::spawn(move || {
+            let report = vnp_host::connectivity::check();
+            let reach = report.probes.iter().find(|probe| probe.ok).map_or_else(
+                || "sem alcance".to_owned(),
+                |probe| format!("{} em {} ms", probe.target, probe.milliseconds),
+            );
+            let _ = events.send(Event::Line(LogEntry::Info(format!(
+                "[NET] Internet: {} · {reach}",
+                report.verdict().sentence()
+            ))));
+            let _ = events.send(Event::NetCheck(report));
+        });
     }
 }
 

@@ -89,6 +89,119 @@ pub fn rustscan_args(target: &str, is_subnet: bool) -> Vec<String> {
     args
 }
 
+/// One network interface, as the connectivity check reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adapter {
+    /// The name the system gives the interface.
+    pub name: String,
+    /// The first non-loopback address it holds, when it has one.
+    pub address: Option<String>,
+}
+
+/// A name the connectivity check resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DnsAnswer {
+    /// The name that was asked for.
+    pub host: String,
+    /// The addresses that came back, as text, sorted and without repeats.
+    pub addresses: Vec<String>,
+    /// How long the lookup took, in milliseconds.
+    pub milliseconds: u64,
+}
+
+/// One TCP probe to a public endpoint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    /// The endpoint, as `1.1.1.1:443`.
+    pub target: String,
+    /// Whether the connection was made before the timeout.
+    pub ok: bool,
+    /// How long it took, in milliseconds — the timeout when it did not answer.
+    pub milliseconds: u64,
+}
+
+/// What the connectivity check concluded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Verdict {
+    /// Nothing answered and no name resolved.
+    #[default]
+    Offline,
+    /// Names resolve, but no endpoint answered: a firewall or a route problem.
+    DnsOnly,
+    /// An endpoint answered, but names do not resolve: a DNS problem.
+    ReachOnly,
+    /// Both signals are healthy.
+    Online,
+}
+
+impl Verdict {
+    /// The sentence a person reads.
+    #[must_use]
+    pub fn sentence(self) -> &'static str {
+        match self {
+            Self::Online => "Ligado à internet.",
+            Self::DnsOnly => "Os nomes resolvem, mas nada responde: firewall ou encaminhamento.",
+            Self::ReachOnly => "A rede responde, mas os nomes não resolvem: DNS.",
+            Self::Offline => "Sem ligação à internet.",
+        }
+    }
+
+    /// Whether the connection is fully usable.
+    #[must_use]
+    pub fn is_online(self) -> bool {
+        matches!(self, Self::Online)
+    }
+}
+
+/// The whole answer the internet check reports.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Connectivity {
+    /// Every interface worth naming.
+    pub adapters: Vec<Adapter>,
+    /// The name lookup, when one succeeded.
+    pub dns: Option<DnsAnswer>,
+    /// The probes, whether they answered or not.
+    pub probes: Vec<Probe>,
+    /// Bytes received on every interface since the system started.
+    pub received: u64,
+    /// Bytes transmitted on every interface since the system started.
+    pub transmitted: u64,
+}
+
+impl Connectivity {
+    /// Whether any probe answered.
+    #[must_use]
+    pub fn reachable(&self) -> bool {
+        self.probes.iter().any(|probe| probe.ok)
+    }
+
+    /// The interfaces that hold an address.
+    #[must_use]
+    pub fn connected_adapters(&self) -> usize {
+        self.adapters
+            .iter()
+            .filter(|adapter| adapter.address.is_some())
+            .count()
+    }
+
+    /// Whether a person could use this connection.
+    #[must_use]
+    pub fn verdict(&self) -> Verdict {
+        classify(self.dns.is_some(), self.reachable())
+    }
+}
+
+/// The verdict from the two signals: a name resolved, an endpoint answered.
+#[must_use]
+pub fn classify(dns_ok: bool, reach_ok: bool) -> Verdict {
+    match (dns_ok, reach_ok) {
+        (true, true) => Verdict::Online,
+        (true, false) => Verdict::DnsOnly,
+        (false, true) => Verdict::ReachOnly,
+        (false, false) => Verdict::Offline,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +248,42 @@ mod tests {
             "host -> [not-a-port]".to_owned(),
         ];
         assert!(parse_greppable(&lines).is_empty());
+    }
+
+    #[test]
+    fn the_two_signals_name_the_four_verdicts() {
+        assert_eq!(classify(true, true), Verdict::Online);
+        assert_eq!(classify(true, false), Verdict::DnsOnly);
+        assert_eq!(classify(false, true), Verdict::ReachOnly);
+        assert_eq!(classify(false, false), Verdict::Offline);
+        assert!(Verdict::Online.is_online());
+        assert!(!Verdict::DnsOnly.is_online());
+    }
+
+    #[test]
+    fn a_report_reaches_its_verdict_from_what_it_holds() {
+        let probe = Probe {
+            target: "1.1.1.1:443".to_owned(),
+            ok: true,
+            milliseconds: 12,
+        };
+        let answer = DnsAnswer {
+            host: "www.microsoft.com".to_owned(),
+            addresses: vec!["20.76.201.171".to_owned()],
+            milliseconds: 6,
+        };
+        let mut report = Connectivity {
+            probes: vec![probe],
+            dns: Some(answer),
+            ..Connectivity::default()
+        };
+        assert!(report.reachable());
+        assert_eq!(report.verdict(), Verdict::Online);
+
+        report.dns = None;
+        assert_eq!(report.verdict(), Verdict::ReachOnly);
+
+        report.probes[0].ok = false;
+        assert_eq!(report.verdict(), Verdict::Offline);
     }
 }

@@ -17,7 +17,7 @@ use vnp_core::apps::AppId;
 use vnp_core::output::LogEntry;
 use vnp_core::state::BibState;
 use vnp_core::system::format_bytes;
-use vnp_host::{apps, bib, docker, git, net, ollama, paths::Paths, scripts, store, sys};
+use vnp_host::{apps, bib, connectivity, docker, git, net, ollama, paths::Paths, scripts, store, sys};
 
 #[derive(Parser, Debug)]
 #[command(name = "vn", version, about = "vn-personal's command line")]
@@ -150,6 +150,8 @@ struct NetArgs {
 enum NetCommand {
     /// RustScan; no target means the local /24.
     Scan { target: Option<String> },
+    /// Is this machine on the internet? Interfaces, name lookup, reachability.
+    Check,
 }
 
 #[derive(clap::Args, Debug)]
@@ -330,6 +332,9 @@ fn main() -> Result<()> {
             NetCommand::Scan { target } => {
                 net::scan(target, &mut reporter(), &cancel)?;
             }
+            NetCommand::Check => {
+                print_connectivity(&connectivity::check());
+            }
         },
         Some(CliCommand::Run(args)) => {
             scripts::run(&args.name, &paths, &cancel, &mut reporter())?;
@@ -420,6 +425,77 @@ fn app_id(name: &str) -> Result<AppId> {
 
 fn reporter() -> impl FnMut(LogEntry) {
     |entry: LogEntry| println!("{}", entry.text())
+}
+
+/// Print the connectivity check in the shape a person reads.
+fn print_connectivity(report: &vnp_core::net::Connectivity) {
+    use vnp_core::net::Verdict;
+    let verdict = report.verdict();
+    println!("[Internet Connection Check]");
+    println!();
+    println!(
+        "  ==> {}",
+        match verdict {
+            Verdict::Online => "YES - you are connected to the internet.",
+            Verdict::DnsOnly => {
+                "PARTIAL - names resolve, but the internet is not reachable (firewall or route)."
+            }
+            Verdict::ReachOnly => {
+                "PARTIAL - the internet is reachable, but names do not resolve (DNS)."
+            }
+            Verdict::Offline => "NO - you are not connected to the internet.",
+        }
+    );
+    println!();
+    println!("  What was checked:");
+    println!("    - Network connection : {}", adapters_sentence(report));
+    println!("    - Reach the internet : {}", reach_sentence(report));
+    println!("    - Look up websites   : {}", dns_sentence(report));
+    println!();
+    println!("  Data used since the system started (all adapters combined):");
+    println!("    - Downloaded : {}", format_bytes(report.received));
+    println!("    - Uploaded   : {}", format_bytes(report.transmitted));
+    println!();
+}
+
+fn adapters_sentence(report: &vnp_core::net::Connectivity) -> String {
+    let up: Vec<String> = report
+        .adapters
+        .iter()
+        .filter_map(|adapter| {
+            adapter
+                .address
+                .as_ref()
+                .map(|address| format!("{} ({address})", adapter.name))
+        })
+        .collect();
+    if up.is_empty() {
+        "No active network adapter found".to_owned()
+    } else {
+        format!("Active ({})", up.join(", "))
+    }
+}
+
+fn reach_sentence(report: &vnp_core::net::Connectivity) -> String {
+    match report.probes.iter().find(|probe| probe.ok) {
+        Some(probe) => format!("Yes ({} answered in {} ms)", probe.target, probe.milliseconds),
+        None => {
+            let tried: Vec<&str> = report.probes.iter().map(|probe| probe.target.as_str()).collect();
+            format!("No (nothing answered on {})", tried.join(", "))
+        }
+    }
+}
+
+fn dns_sentence(report: &vnp_core::net::Connectivity) -> String {
+    match &report.dns {
+        Some(answer) => format!(
+            "Yes ({} resolved to {} address(es) in {} ms)",
+            answer.host,
+            answer.addresses.len(),
+            answer.milliseconds
+        ),
+        None => "No (no name resolved)".to_owned(),
+    }
 }
 
 fn open_window() -> Result<()> {

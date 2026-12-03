@@ -101,6 +101,10 @@ pub struct NetView {
     pub lines: Vec<String>,
     /// Whether a scan is running.
     pub running: bool,
+    /// Whether the internet check is running.
+    pub checking: bool,
+    /// The last internet check, when one has run.
+    pub internet: Option<vnp_core::net::Connectivity>,
 }
 
 /// The whole window's data.

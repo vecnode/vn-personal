@@ -76,13 +76,6 @@ const fn spec(
 pub const SCRIPTS: &[ScriptSpec] = &[
     spec("ubuntu22", "scripts/ubuntu22/main.sh", "", Hosts::Unix, false),
     spec(
-        "ubuntu22-check-internet",
-        "scripts/ubuntu22/check_internet.sh",
-        "",
-        Hosts::Unix,
-        false,
-    ),
-    spec(
         "ubuntu22-check-dependencies",
         "scripts/ubuntu22/check_dependencies.sh",
         "",
@@ -154,13 +147,6 @@ pub const SCRIPTS: &[ScriptSpec] = &[
     ),
     spec("win11", "", "scripts/win11/main.bat", Hosts::Windows, false),
     spec(
-        "win11-check-internet",
-        "",
-        "scripts/win11/check_internet.bat",
-        Hosts::Windows,
-        false,
-    ),
-    spec(
         "win11-check-dependencies",
         "",
         "scripts/win11/check_dependencies.bat",
@@ -222,14 +208,6 @@ pub const SCRIPTS: &[ScriptSpec] = &[
         "dotfiles/win11/setup_dotfiles.bat",
         Hosts::Windows,
         true,
-    ),
-    // Generic names: the same task with the host's own file.
-    spec(
-        "check-internet",
-        "scripts/ubuntu22/check_internet.sh",
-        "scripts/win11/check_internet.bat",
-        Hosts::Any,
-        false,
     ),
     spec(
         "check-dependencies",
@@ -385,14 +363,11 @@ const fn task(
 }
 
 /// The Tasks page's catalogue, in drawing order.
+///
+/// The internet check is not here: it is a native module now (`vnp_host::connectivity`,
+/// the Rede page and `vn net check`), because a connectivity answer should not depend on
+/// a `.bat` the process may not be allowed to run.
 pub const TASKS: &[Task] = &[
-    task(
-        "check-internet",
-        "Verificar a internet",
-        "Rede",
-        Hosts::Any,
-        false,
-    ),
     task(
         "check-peripherals",
         "Verificar os periféricos",
@@ -474,12 +449,21 @@ mod tests {
 
     #[test]
     fn a_generic_name_picks_the_host_path() {
-        let spec = resolve("check-internet").unwrap();
-        assert_eq!(spec.path_for(true).unwrap(), "scripts/win11/check_internet.bat");
+        let spec = resolve("check-dependencies").unwrap();
+        assert_eq!(
+            spec.path_for(true).unwrap(),
+            "scripts/win11/check_dependencies.bat"
+        );
         assert_eq!(
             spec.path_for(false).unwrap(),
-            "scripts/ubuntu22/check_internet.sh"
+            "scripts/ubuntu22/check_dependencies.sh"
         );
+    }
+
+    #[test]
+    fn the_internet_check_is_not_a_script_any_more() {
+        assert!(resolve("check-internet").is_none());
+        assert!(TASKS.iter().all(|task| task.script != "check-internet"));
     }
 
     #[test]

@@ -12,6 +12,7 @@
 pub mod apps;
 pub mod bib;
 pub mod browser;
+pub mod connectivity;
 pub mod docker;
 pub mod downloads;
 pub mod git;

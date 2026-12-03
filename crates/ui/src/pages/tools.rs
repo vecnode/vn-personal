@@ -299,12 +299,52 @@ pub fn bibliography(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
 
 /// The local network.
 ///
-/// One page, two questions: what answers on this network, and what answers on this
-/// machine. Each is one click; the text field is only for a third host.
+/// Two questions: is this machine on the internet, and what answers on this network. The
+/// first is a button and four facts read in the process — no script and no shell; the
+/// second is RustScan.
 pub fn network(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     let palette = theme::palette(ui.ctx());
 
+    widgets::section(ui, "Internet", None, None);
+    widgets::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            if world.net.checking {
+                ui.spinner();
+                widgets::caption(ui, "A verificar a ligação…");
+            } else if widgets::button(ui, "Verificar a internet").clicked() {
+                actions.push(Action::NetCheck);
+            }
+            if let Some(report) = &world.net.internet {
+                let (label, tone) = verdict_pill(report.verdict());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    widgets::pill(ui, label, tone);
+                });
+            }
+        });
+        match &world.net.internet {
+            Some(report) => {
+                ui.add_space(4.0);
+                widgets::caption(ui, report.verdict().sentence());
+                ui.add_space(6.0);
+                fact(ui, "Adaptadores", &adapters_summary(report));
+                fact(ui, "Alcance", &reach_summary(report));
+                fact(ui, "Nomes", &dns_summary(report));
+                fact(ui, "Tráfego", &traffic_summary(report));
+            }
+            None => {
+                ui.add_space(4.0);
+                widgets::caption(
+                    ui,
+                    "Liga-se a 1.1.1.1 e a 8.8.8.8 para ver se há internet e se os nomes \
+                     resolvem. Não envia dados nem usa um script.",
+                );
+            }
+        }
+    });
+
+    ui.add_space(16.0);
+    widgets::section(ui, "Rede local", None, None);
     widgets::card(ui, |ui| {
         ui.horizontal(|ui| {
             if world.net.running {
@@ -407,6 +447,76 @@ pub fn network(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         });
     }
     actions
+}
+
+/// The pill the connectivity verdict reads as.
+fn verdict_pill(verdict: vnp_core::net::Verdict) -> (&'static str, Tone) {
+    use vnp_core::net::Verdict;
+    match verdict {
+        Verdict::Online => ("ligado", Tone::Ok),
+        Verdict::DnsOnly => ("só nomes", Tone::Warn),
+        Verdict::ReachOnly => ("sem nomes", Tone::Warn),
+        Verdict::Offline => ("sem ligação", Tone::Danger),
+    }
+}
+
+/// One labelled fact under the verdict, wrapping rather than overflowing.
+fn fact(ui: &mut Ui, label: &str, value: &str) {
+    let palette = theme::palette(ui.ctx());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new(label)
+                .size(theme::BODY_SMALL)
+                .strong()
+                .color(palette.text_3),
+        );
+        ui.label(RichText::new(value).size(theme::BODY_SMALL).color(palette.text_2));
+    });
+}
+
+fn adapters_summary(report: &vnp_core::net::Connectivity) -> String {
+    let up: Vec<String> = report
+        .adapters
+        .iter()
+        .filter_map(|adapter| {
+            adapter
+                .address
+                .as_ref()
+                .map(|address| format!("{} · {address}", adapter.name))
+        })
+        .collect();
+    if up.is_empty() {
+        "nenhum com endereço".to_owned()
+    } else {
+        up.join("  ·  ")
+    }
+}
+
+fn reach_summary(report: &vnp_core::net::Connectivity) -> String {
+    match report.probes.iter().find(|probe| probe.ok) {
+        Some(probe) => format!("{} respondeu em {} ms", probe.target, probe.milliseconds),
+        None => "nada respondeu em 1.1.1.1:443, 8.8.8.8:53 ou 1.1.1.1:53".to_owned(),
+    }
+}
+
+fn dns_summary(report: &vnp_core::net::Connectivity) -> String {
+    match &report.dns {
+        Some(answer) => format!(
+            "{} → {} endereço(s) em {} ms",
+            answer.host,
+            answer.addresses.len(),
+            answer.milliseconds
+        ),
+        None => "nenhum nome resolveu".to_owned(),
+    }
+}
+
+fn traffic_summary(report: &vnp_core::net::Connectivity) -> String {
+    format!(
+        "{} recebidos · {} enviados desde o arranque",
+        format_bytes(report.received),
+        format_bytes(report.transmitted)
+    )
 }
 
 /// The machine and its git repositories.
@@ -618,5 +728,65 @@ impl TaskHosts for vnp_core::scripts::Task {
             vnp_core::scripts::Hosts::Windows => windows,
             vnp_core::scripts::Hosts::Unix => !windows,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vnp_core::net::{Adapter, Connectivity, DnsAnswer, Probe, Verdict};
+
+    fn report() -> Connectivity {
+        Connectivity {
+            adapters: vec![Adapter {
+                name: "Ethernet".to_owned(),
+                address: Some("192.168.1.92".to_owned()),
+            }],
+            dns: Some(DnsAnswer {
+                host: "www.microsoft.com".to_owned(),
+                addresses: vec!["20.76.201.171".to_owned(), "20.76.201.172".to_owned()],
+                milliseconds: 12,
+            }),
+            probes: vec![
+                Probe {
+                    target: "1.1.1.1:443".to_owned(),
+                    ok: true,
+                    milliseconds: 18,
+                },
+                Probe {
+                    target: "8.8.8.8:53".to_owned(),
+                    ok: false,
+                    milliseconds: 1500,
+                },
+            ],
+            received: 1_500_000,
+            transmitted: 300_000,
+        }
+    }
+
+    #[test]
+    fn the_facts_name_what_answered_and_what_did_not() {
+        let report = report();
+        assert_eq!(adapters_summary(&report), "Ethernet · 192.168.1.92");
+        assert_eq!(reach_summary(&report), "1.1.1.1:443 respondeu em 18 ms");
+        assert_eq!(dns_summary(&report), "www.microsoft.com → 2 endereço(s) em 12 ms");
+        assert!(traffic_summary(&report).contains("recebidos"));
+        assert!(traffic_summary(&report).contains("enviados desde o arranque"));
+    }
+
+    #[test]
+    fn a_silent_network_says_so_instead_of_showing_zero() {
+        let report = Connectivity::default();
+        assert_eq!(adapters_summary(&report), "nenhum com endereço");
+        assert!(reach_summary(&report).contains("nada respondeu"));
+        assert_eq!(dns_summary(&report), "nenhum nome resolveu");
+    }
+
+    #[test]
+    fn every_verdict_has_a_pill_with_a_meaning() {
+        assert_eq!(verdict_pill(Verdict::Online), ("ligado", Tone::Ok));
+        assert_eq!(verdict_pill(Verdict::DnsOnly), ("só nomes", Tone::Warn));
+        assert_eq!(verdict_pill(Verdict::ReachOnly), ("sem nomes", Tone::Warn));
+        assert_eq!(verdict_pill(Verdict::Offline), ("sem ligação", Tone::Danger));
     }
 }
