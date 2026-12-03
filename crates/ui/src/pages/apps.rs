@@ -49,10 +49,15 @@ pub fn applications(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
     actions
 }
 
+/// Every application card is one size, so a two-line summary cannot shift the next row.
+const APPLICATION_CARD_HEIGHT: f32 = 124.0;
+
 fn application_card(window: &mut Window, ui: &mut Ui, world: &World, id: AppId, actions: &mut Vec<Action>) {
     let palette = theme::palette(ui.ctx());
     let state = world.app(id).map_or(AppRunState::Unknown, |card| card.state);
     widgets::card(ui, |ui| {
+        ui.set_min_height(APPLICATION_CARD_HEIGHT);
+        ui.set_max_height(APPLICATION_CARD_HEIGHT);
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(id.title())
@@ -64,12 +69,22 @@ fn application_card(window: &mut Window, ui: &mut Ui, world: &World, id: AppId, 
                 app_state_pill(ui, state);
             });
         });
-        ui.label(
-            RichText::new(id.summary())
-                .size(theme::CAPTION)
-                .color(palette.text_3),
+        // Two lines of summary are reserved whatever the sentence is; the buttons below
+        // sit on one line because the text above cannot grow into their space.
+        ui.allocate_ui_with_layout(
+            egui::Vec2::new(ui.available_width(), 34.0),
+            egui::Layout::top_down(egui::Align::LEFT),
+            |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(id.summary())
+                            .size(theme::CAPTION)
+                            .color(palette.text_3),
+                    )
+                    .wrap(),
+                );
+            },
         );
-        ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(format!("localhost:{}", id.port()))
@@ -84,31 +99,32 @@ fn application_card(window: &mut Window, ui: &mut Ui, world: &World, id: AppId, 
             );
             widgets::badge(ui, if id.recreates() { "recreate" } else { "reuse" }, Tone::Slate);
         });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            let enabled = !matches!(state, AppRunState::Unknown | AppRunState::Building);
-            if ui
-                .add_enabled(enabled, egui::Button::new("Abrir").fill(palette.accent))
-                .clicked()
-            {
-                actions.push(Action::OpenApp(id));
-            }
-            if matches!(state, AppRunState::Running | AppRunState::Ready)
-                && widgets::button(ui, "Parar").clicked()
-            {
-                window.confirm = Some(Confirm::StopApp(id));
-            }
-            if matches!(
-                state,
-                AppRunState::Running | AppRunState::Ready | AppRunState::Stopped
-            ) && widgets::button(ui, "Reiniciar").clicked()
-            {
-                window.confirm = Some(Confirm::RestartApp(id));
-            }
-            if widgets::button(ui, "Logs").clicked() {
-                window.logs_for = Some(id.container_name().to_owned());
-                actions.push(Action::DockerLogs(id.container_name().to_owned()));
-            }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            ui.horizontal(|ui| {
+                let enabled = !matches!(state, AppRunState::Unknown | AppRunState::Building);
+                if ui
+                    .add_enabled(enabled, egui::Button::new("Abrir").fill(palette.accent))
+                    .clicked()
+                {
+                    actions.push(Action::OpenApp(id));
+                }
+                if matches!(state, AppRunState::Running | AppRunState::Ready)
+                    && widgets::button(ui, "Parar").clicked()
+                {
+                    window.confirm = Some(Confirm::StopApp(id));
+                }
+                if matches!(
+                    state,
+                    AppRunState::Running | AppRunState::Ready | AppRunState::Stopped
+                ) && widgets::button(ui, "Reiniciar").clicked()
+                {
+                    window.confirm = Some(Confirm::RestartApp(id));
+                }
+                if widgets::button(ui, "Logs").clicked() {
+                    window.logs_for = Some(id.container_name().to_owned());
+                    actions.push(Action::DockerLogs(id.container_name().to_owned()));
+                }
+            });
         });
     });
 }

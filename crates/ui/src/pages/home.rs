@@ -141,11 +141,16 @@ pub fn overview(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
     actions
 }
 
+/// The overview's application cards are one size, so the second row starts on one line.
+const QUICK_CARD_HEIGHT: f32 = 120.0;
+
 fn app_quick(ui: &mut Ui, world: &World, id: AppId, actions: &mut Vec<Action>) {
     let state = world
         .app(id)
         .map_or(vnp_core::state::AppRunState::Unknown, |card| card.state);
     widgets::card(ui, |ui| {
+        ui.set_min_height(QUICK_CARD_HEIGHT);
+        ui.set_max_height(QUICK_CARD_HEIGHT);
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(id.title())
@@ -157,23 +162,35 @@ fn app_quick(ui: &mut Ui, world: &World, id: AppId, actions: &mut Vec<Action>) {
                 app_state_pill(ui, state);
             });
         });
-        ui.label(
-            RichText::new(id.summary())
-                .size(theme::CAPTION)
-                .color(theme::palette(ui.ctx()).text_3),
+        // The sentence gets a fixed two-line window: a longer summary must not move the
+        // buttons of one card below the buttons of the card beside it.
+        ui.allocate_ui_with_layout(
+            egui::Vec2::new(ui.available_width(), 34.0),
+            egui::Layout::top_down(egui::Align::LEFT),
+            |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(id.summary())
+                            .size(theme::CAPTION)
+                            .color(theme::palette(ui.ctx()).text_3),
+                    )
+                    .wrap(),
+                );
+            },
         );
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            if widgets::button(ui, "Abrir").clicked() {
-                actions.push(Action::OpenApp(id));
-            }
-            if matches!(
-                state,
-                vnp_core::state::AppRunState::Running | vnp_core::state::AppRunState::Ready
-            ) && widgets::button(ui, "Parar").clicked()
-            {
-                window_confirm_stop(actions, id);
-            }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            ui.horizontal(|ui| {
+                if widgets::button(ui, "Abrir").clicked() {
+                    actions.push(Action::OpenApp(id));
+                }
+                if matches!(
+                    state,
+                    vnp_core::state::AppRunState::Running | vnp_core::state::AppRunState::Ready
+                ) && widgets::button(ui, "Parar").clicked()
+                {
+                    window_confirm_stop(actions, id);
+                }
+            });
         });
     });
 }
