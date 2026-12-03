@@ -76,20 +76,6 @@ const fn spec(
 pub const SCRIPTS: &[ScriptSpec] = &[
     spec("ubuntu22", "scripts/ubuntu22/main.sh", "", Hosts::Unix, false),
     spec(
-        "ubuntu22-check-dependencies",
-        "scripts/ubuntu22/check_dependencies.sh",
-        "",
-        Hosts::Unix,
-        false,
-    ),
-    spec(
-        "ubuntu22-check-peripherals",
-        "scripts/ubuntu22/check_peripherals.sh",
-        "",
-        Hosts::Unix,
-        false,
-    ),
-    spec(
         "ubuntu22-download-all-repos",
         "scripts/ubuntu22/download_all_repos.sh",
         "",
@@ -104,29 +90,8 @@ pub const SCRIPTS: &[ScriptSpec] = &[
         false,
     ),
     spec(
-        "ubuntu22-open-docker",
-        "scripts/ubuntu22/open_docker.sh",
-        "",
-        Hosts::Unix,
-        false,
-    ),
-    spec(
         "ubuntu22-run-cli-container",
         "scripts/ubuntu22/run_cli_container.sh",
-        "",
-        Hosts::Unix,
-        false,
-    ),
-    spec(
-        "ubuntu22-check-ollama",
-        "scripts/ubuntu22/check_ollama.sh",
-        "",
-        Hosts::Unix,
-        false,
-    ),
-    spec(
-        "ubuntu22-open-ollama",
-        "scripts/ubuntu22/open_ollama.sh",
         "",
         Hosts::Unix,
         false,
@@ -147,20 +112,6 @@ pub const SCRIPTS: &[ScriptSpec] = &[
     ),
     spec("win11", "", "scripts/win11/main.bat", Hosts::Windows, false),
     spec(
-        "win11-check-dependencies",
-        "",
-        "scripts/win11/check_dependencies.bat",
-        Hosts::Windows,
-        false,
-    ),
-    spec(
-        "win11-check-peripherals",
-        "",
-        "scripts/win11/check_peripherals.bat",
-        Hosts::Windows,
-        false,
-    ),
-    spec(
         "win11-download-all-repos",
         "",
         "scripts/win11/download_all_repos.bat",
@@ -175,30 +126,9 @@ pub const SCRIPTS: &[ScriptSpec] = &[
         false,
     ),
     spec(
-        "win11-open-docker",
-        "",
-        "scripts/win11/open_docker.bat",
-        Hosts::Windows,
-        false,
-    ),
-    spec(
         "win11-run-cli-container",
         "",
         "scripts/win11/run_cli_container.bat",
-        Hosts::Windows,
-        false,
-    ),
-    spec(
-        "win11-check-ollama",
-        "",
-        "scripts/win11/check_ollama.bat",
-        Hosts::Windows,
-        false,
-    ),
-    spec(
-        "win11-open-ollama",
-        "",
-        "scripts/win11/open_ollama.bat",
         Hosts::Windows,
         false,
     ),
@@ -208,27 +138,6 @@ pub const SCRIPTS: &[ScriptSpec] = &[
         "dotfiles/win11/setup_dotfiles.bat",
         Hosts::Windows,
         true,
-    ),
-    spec(
-        "check-dependencies",
-        "scripts/ubuntu22/check_dependencies.sh",
-        "scripts/win11/check_dependencies.bat",
-        Hosts::Any,
-        false,
-    ),
-    spec(
-        "check-peripherals",
-        "scripts/ubuntu22/check_peripherals.sh",
-        "scripts/win11/check_peripherals.bat",
-        Hosts::Any,
-        false,
-    ),
-    spec(
-        "open-docker",
-        "scripts/ubuntu22/open_docker.sh",
-        "scripts/win11/open_docker.bat",
-        Hosts::Any,
-        false,
     ),
     spec(
         "run-cli-container",
@@ -252,20 +161,6 @@ pub const SCRIPTS: &[ScriptSpec] = &[
         false,
     ),
     spec(
-        "check-ollama",
-        "scripts/ubuntu22/check_ollama.sh",
-        "scripts/win11/check_ollama.bat",
-        Hosts::Any,
-        false,
-    ),
-    spec(
-        "open-ollama",
-        "scripts/ubuntu22/open_ollama.sh",
-        "scripts/win11/open_ollama.bat",
-        Hosts::Any,
-        false,
-    ),
-    spec(
         "setup-dotfiles",
         "dotfiles/ubuntu/setup_dotfiles.sh",
         "dotfiles/win11/setup_dotfiles.bat",
@@ -285,6 +180,39 @@ pub const SCRIPTS: &[ScriptSpec] = &[
 #[must_use]
 pub fn resolve(name: &str) -> Option<&'static ScriptSpec> {
     SCRIPTS.iter().find(|spec| spec.name.eq_ignore_ascii_case(name))
+}
+
+/// A task that lives in the process rather than in a script.
+///
+/// These are the checks and launches that used to be `.bat`/`.sh` files: a shell is a
+/// poor door for a question the window can answer with its own modules, and on a machine
+/// that refuses `cmd` it answers "Access is denied" instead of the truth.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeTask {
+    /// Probe every program the window runs.
+    Dependencies,
+    /// List the connected peripherals.
+    Peripherals,
+    /// Ask the local Ollama whether it is answering.
+    OllamaCheck,
+    /// Start the local Ollama.
+    OllamaOpen,
+    /// Start Docker Desktop.
+    DockerOpen,
+}
+
+impl NativeTask {
+    /// The line the page prints instead of a script path.
+    #[must_use]
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Dependencies => "Na janela, sem script: consulta os programas que a aplicação usa.",
+            Self::Peripherals => "Na janela, sem script: lê os dispositivos ligados.",
+            Self::OllamaCheck => "Na janela, sem script: pergunta ao Ollama local.",
+            Self::OllamaOpen => "Na janela, sem script: abre a aplicação do Ollama.",
+            Self::DockerOpen => "Na janela, sem script: abre o Docker Desktop.",
+        }
+    }
 }
 
 /// An operation the old script names route to natively.
@@ -334,7 +262,7 @@ pub fn native_alias(name: &str) -> Option<NativeOp> {
 /// A task the Tasks page lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Task {
-    /// The script name to run.
+    /// The script name to run, or the id the native task is known by.
     pub script: &'static str,
     /// The label the page shows.
     pub label: &'static str,
@@ -344,6 +272,8 @@ pub struct Task {
     pub hosts: Hosts,
     /// Whether it asks for a typed confirmation.
     pub confirm: bool,
+    /// The native operation, when this task does not run a script.
+    pub native: Option<NativeTask>,
 }
 
 const fn task(
@@ -359,6 +289,24 @@ const fn task(
         group,
         hosts,
         confirm,
+        native: None,
+    }
+}
+
+const fn native_task(
+    id: &'static str,
+    label: &'static str,
+    group: &'static str,
+    hosts: Hosts,
+    native: NativeTask,
+) -> Task {
+    Task {
+        script: id,
+        label,
+        group,
+        hosts,
+        confirm: false,
+        native: Some(native),
     }
 }
 
@@ -368,37 +316,41 @@ const fn task(
 /// the Rede page and `vn net check`), because a connectivity answer should not depend on
 /// a `.bat` the process may not be allowed to run.
 pub const TASKS: &[Task] = &[
-    task(
+    native_task(
         "check-peripherals",
         "Verificar os periféricos",
         "Rede",
         Hosts::Any,
-        false,
+        NativeTask::Peripherals,
     ),
-    task(
+    native_task(
         "check-dependencies",
         "Verificar as dependências",
         "Dependências",
         Hosts::Any,
-        false,
+        NativeTask::Dependencies,
     ),
-    task(
-        "download-all-repos",
-        "Descarregar todos os repositórios",
-        "GitHub",
+    native_task(
+        "check-ollama",
+        "Verificar o Ollama",
+        "Ollama",
         Hosts::Any,
-        false,
+        NativeTask::OllamaCheck,
     ),
-    task(
-        "download-all-orgs",
-        "Descarregar todas as organizações",
-        "GitHub",
+    native_task(
+        "open-ollama",
+        "Abrir o Ollama",
+        "Ollama",
         Hosts::Any,
-        false,
+        NativeTask::OllamaOpen,
     ),
-    task("check-ollama", "Verificar o Ollama", "Ollama", Hosts::Any, false),
-    task("open-ollama", "Abrir o Ollama", "Ollama", Hosts::Any, false),
-    task("open-docker", "Abrir o Docker", "Docker", Hosts::Any, false),
+    native_task(
+        "open-docker",
+        "Abrir o Docker",
+        "Docker",
+        Hosts::Any,
+        NativeTask::DockerOpen,
+    ),
     task(
         "run-cli-container",
         "Correr o contentor de ferramentas",
@@ -441,22 +393,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_task_names_a_script() {
+    fn every_task_names_a_script_or_a_native_operation() {
         for task in TASKS {
-            assert!(resolve(task.script).is_some(), "missing {}", task.script);
+            match task.native {
+                Some(native) => {
+                    assert!(
+                        resolve(task.script).is_none(),
+                        "{} still names a script",
+                        task.script
+                    );
+                    assert!(!native.description().is_empty());
+                }
+                None => assert!(resolve(task.script).is_some(), "missing {}", task.script),
+            }
         }
     }
 
     #[test]
     fn a_generic_name_picks_the_host_path() {
-        let spec = resolve("check-dependencies").unwrap();
+        let spec = resolve("run-cli-container").unwrap();
         assert_eq!(
             spec.path_for(true).unwrap(),
-            "scripts/win11/check_dependencies.bat"
+            "scripts/win11/run_cli_container.bat"
         );
         assert_eq!(
             spec.path_for(false).unwrap(),
-            "scripts/ubuntu22/check_dependencies.sh"
+            "scripts/ubuntu22/run_cli_container.sh"
         );
     }
 

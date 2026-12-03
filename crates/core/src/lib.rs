@@ -11,12 +11,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod apps;
+pub mod dependencies;
 pub mod docker;
 pub mod downloads;
 pub mod library;
 pub mod mcp;
 pub mod net;
 pub mod output;
+pub mod peripherals;
 pub mod scripts;
 pub mod settings;
 pub mod state;
