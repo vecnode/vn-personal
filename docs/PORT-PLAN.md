@@ -158,10 +158,10 @@ Chrome is preferred and the OS default is the fallback. The engine also provides
   `scripts/tools-cli/alpine`, plus `dotfiles/ubuntu` and `dotfiles/win11`. `vn run` maps a
   name to a fixed relative path; `.bat` runs via `cmd /C`, `.sh` runs via `wsl bash` on
   Windows (UNC paths rejected).
-- Launchers: `run_cli.bat` installs RustScan if missing, builds with
+- Launchers: `scripts/run_cli.bat` installs RustScan if missing, builds with
   `--target <host-triple>` (a different target directory from a plain `cargo build`), copies
-  the binary to `%TEMP%` and starts `vn tray`, then runs the TUI. `run_cli.sh` is the Linux
-  equivalent. `distribute_cli.*` packages a relocatable folder.
+  the binary to `%TEMP%` and starts `vn tray`, then runs the TUI. `scripts/run_cli.sh` is the Linux
+  equivalent. `scripts/distribute_cli.*` packages a relocatable folder.
 - Brand: there is no application mark yet; `assets/icons/black-square.*` is a placeholder.
   The suite's crystal exists in both reference repositories.
 
@@ -705,8 +705,8 @@ Additions, not changes:
 | File | Does |
 |---|---|
 | `scripts/run.bat` / `run.sh` | build `-p vn-personal` in release and open the window |
-| `run_cli.bat` / `run_cli.sh` | build `-p vn` (no `--target`; one target directory) and run the CLI; keep the RustScan bootstrap |
-| `distribute_cli.bat` / `.sh` | package `vn-personal.exe` + `vn.exe` + `docker/` + `scripts/` + `dotfiles/` + `zotero/` + `README` + licences into one folder; the app is the one a person double-clicks |
+| `scripts/run_cli.bat` / `scripts/run_cli.sh` | build `-p vn` (no `--target`; one target directory) and run the CLI; keep the RustScan bootstrap |
+| `scripts/distribute_cli.bat` / `.sh` | package `vn-personal.exe` + `vn.exe` + `docker/` + `scripts/` + `dotfiles/` + `zotero/` + `README` + licences into one folder; the app is the one a person double-clicks |
 
 The `--target` build in today's `run_cli.bat` is deleted: one `cargo build` writes one
 binary, and the launcher runs that binary. That bug is 60% of the confusing bug reports
@@ -879,7 +879,7 @@ them.
   clippy, deny, `.cargo`;
 - `git mv cli/crates/vn apps/vn`; delete `cli/`; add the three crate skeletons;
 - `xtask ci` with the audit skeleton; CI on push/PR; notices generator;
-- `scripts/run.*`, `run_cli.*` updated for the new paths.
+- `scripts/run.*`, `scripts/run_cli.*` updated for the new paths.
 
 **Done when:** `cargo xtask ci` is green and `cargo run -p vn -- sys info` works from the
 new layout.
@@ -935,7 +935,7 @@ that need the cutover.
 - rewrite `apps/vn` as thin wrappers; add `vn gui`; keep output identical;
 - launchers rebuilt without `--target`; distribution packages both binaries.
 
-**Done when:** the CLI contract tests pass and `run_cli.bat` runs the binary it built.
+**Done when:** the CLI contract tests pass and `scripts/run_cli.bat` runs the binary it built.
 
 ### Phase 7 — Cutover (1–2 weeks)
 

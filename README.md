@@ -72,7 +72,10 @@ cargo xtask test                     # the test suite
 ```
 
 The window is the default member of the workspace, so `cargo run` opens it. The CLI is
-named explicitly with `-p vn`. The build gate is `cargo xtask ci`, which is exactly what
+named explicitly with `-p vn`. For a double-click, `scripts\run.bat` builds and opens the
+window and `scripts\run_cli.bat` does the same for the CLI; `scripts\distribute_cli.bat`
+packages a folder that runs without a Rust toolchain. The build gate is `cargo xtask ci`,
+which is exactly what
 CI runs: `cargo fmt --check`, `clippy -D warnings`, the tests, a source audit for `unsafe`
 and for I/O outside the two layers that may have it, and the dependency audit.
 

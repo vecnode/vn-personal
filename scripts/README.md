@@ -1,34 +1,25 @@
+# scripts
 
-# vncli CLI
+The launchers and the OS task scripts.
 
-`scripts/ubuntu22` = host/orchestration CLI for Ubuntu 22.04.  
-`scripts/win11` = host/orchestration CLI for Windows 11.  
-`scripts/tools-cli/alpine` = in-container tools workflow CLI for the Alpine Docker image.
+## Launchers
 
-### Run
+| File | Does |
+|---|---|
+| `run.bat` / `run.sh` | build the release window (`-p vn-personal`) and open it |
+| `run_cli.bat` / `run_cli.sh` | build the CLI (`-p vn`), install RustScan if it is missing, and run it |
+| `distribute_cli.bat` / `distribute_cli.sh` | package `vn-personal`, `vn`, the docs, the scripts, the Docker contexts and the licences into one folder |
 
-```bat
-# Ubuntu 22.04
-./scripts/ubuntu22/main.sh
+## Task scripts
 
-# Windows 11
-.\scripts\win11\main.bat
+`win11/` and `ubuntu22/` hold the matched `.bat`/`.sh` pairs the Tarefas page runs. `vn run
+<name>` resolves a fixed name in `crates/core/src/scripts.rs` to one of these files; no path
+comes from the window.
 
-# Alpine container Tools CLI
-bash /app/scripts/tools-cli/alpine/main.sh
-```
+| Folder | Host |
+|---|---|
+| `win11/` | Windows 11 |
+| `ubuntu22/` | Ubuntu 22.04 |
 
-### CLI Dependencies
-
-- curl
-- git
-- jq
-- docker
-- rustscan (open-port scanning; `cargo install rustscan`)
-
-Docker Alpine Dependencies
-
-- pandoc
-- python
-- yt-dlp
-
+Dependencies: curl, git, jq, docker and rustscan (`cargo install rustscan`, which the CLI
+launcher does once).

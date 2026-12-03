@@ -4,7 +4,7 @@ rem  Package vn-personal and vn into a folder on the Desktop: both binaries, the
 rem  docs the docs app builds, the scripts, the Docker contexts and the licences.
 rem  No Rust toolchain is needed on the machine it is copied to.
 
-pushd "%~dp0" >nul 2>nul
+pushd "%~dp0.." >nul 2>nul
 where cargo >nul 2>nul
 if errorlevel 1 (
 	echo [ERROR] cargo not found in PATH.
