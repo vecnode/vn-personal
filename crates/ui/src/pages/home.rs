@@ -61,6 +61,21 @@ pub fn overview(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
         ui.add_space(14.0);
     }
 
+    if let Some(error) = &world.error {
+        widgets::accented_card(ui, Tone::Warn, |ui| {
+            ui.horizontal(|ui| {
+                widgets::severity(ui, "config", Tone::Warn);
+                ui.label(
+                    RichText::new("A configuração precisou de atenção")
+                        .size(theme::BODY)
+                        .strong(),
+                );
+            });
+            widgets::caption(ui, error);
+        });
+        ui.add_space(14.0);
+    }
+
     if world.paths.repo.is_none() {
         widgets::accented_card(ui, Tone::Warn, |ui| {
             ui.label(

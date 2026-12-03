@@ -40,7 +40,16 @@ fn main() -> eframe::Result<()> {
 
     let loaded = store::load_or_init(&paths);
     let (mut config, mut config_error) = match loaded {
-        Ok(loaded) => (loaded.config, None),
+        Ok(loaded) => {
+            if let Some(note) = &loaded.note {
+                startup_log(&log_paths, &format!("configuration: {note}"));
+            }
+            // Follow the file that was actually read: when the usual folder refuses a
+            // write, the settings live where this session can write them, and every
+            // later save and every path the window shows must name that file.
+            paths.config_file = loaded.path;
+            (loaded.config, loaded.note)
+        }
         Err(error) => {
             startup_log(&log_paths, &format!("configuration: {error}"));
             (AppConfig::default(), Some(error.to_string()))
@@ -167,10 +176,16 @@ fn diagnose(paths: &Paths) {
             .map_or_else(|| "not found".to_owned(), |path| path.display().to_string())
     );
     match store::load_or_init(paths) {
-        Ok(loaded) => println!(
-            "loaded:  {} table(s)",
-            loaded.config.to_toml().map_or(0, |text| text.lines().count())
-        ),
+        Ok(loaded) => {
+            println!(
+                "loaded:  {} ({} table(s))",
+                loaded.path.display(),
+                loaded.config.to_toml().map_or(0, |text| text.lines().count())
+            );
+            if let Some(note) = &loaded.note {
+                println!("note:    {note}");
+            }
+        }
         Err(error) => println!("loaded:  {error}"),
     }
     match vnp_host::docker::daemon_up() {
