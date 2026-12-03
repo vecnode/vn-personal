@@ -1,7 +1,7 @@
 [book]
-title = "vncli Docs"
-authors = ["vncli"]
-description = "Markdown docs for the vncli CLI and TUI."
+title = "vn-personal Docs"
+authors = ["vecnode"]
+description = "The architecture, the interface, the MCP contract and the port plan."
 src = "."
 
 [build]

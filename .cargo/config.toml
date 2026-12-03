@@ -1,0 +1,4 @@
+[alias]
+# `cargo xtask ci` is the repository's one gate. It is an alias rather than a script so it
+# works the same in PowerShell, bash and the CI runner.
+xtask = "run --package xtask --"

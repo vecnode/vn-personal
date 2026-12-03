@@ -1,0 +1,22 @@
+[package]
+name = "vn"
+description = "vn-personal's command line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "vn"
+path = "src/main.rs"
+
+[dependencies]
+vnp-core = { workspace = true }
+vnp-host = { workspace = true }
+clap = { workspace = true }
+anyhow = { workspace = true }

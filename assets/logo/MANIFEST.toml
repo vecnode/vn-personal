@@ -1,0 +1,41 @@
+# vn-personal's mark, machine-readable.
+#
+# Every value here is also in BRAND.md (the design record). The digests are what
+# `cargo xtask ci` checks: a file changed without this table changing is a red build.
+
+[mark]
+name = "vn-personal"
+suite = "vecnode/vn"
+grid = 24.0
+stroke = 2.914
+tile = "#0B0D10"
+
+[inlay]
+highlight = "#5EEAD4"
+middle = "#0F766E"
+deep = "#0B4F4A"
+stop = 0.55
+
+[palette]
+accent_light = "#0F766E"
+accent_dark = "#5EEAD4"
+accent_fg_light = "#FFFFFF"
+accent_fg_dark = "#062B27"
+accent_bg_light = "#ECFDF5"
+accent_bg_dark = "#0E2A28"
+accent_border_light = "#99F6E4"
+accent_border_dark = "#1E4E49"
+tool = "#7C3AED"
+ink = "#0B0D10"
+paper = "#FFFFFF"
+
+[files]
+"vn-personal.svg" = "081a95a69cf2ad56bded91d83832ac9251722b45f35a28cea50f5a7ce0b79c04"
+"vn-personal-white.svg" = "446ef77fca47a158d8b86499d31244c8795609f922e405db29800ad56d39a22e"
+"vn-personal-app.svg" = "41e67cb90702c941eff21f697946b142442f1af801872e111f8b36e2cad65444"
+"vn-personal-512.png" = "b9e5f6555bd994e0a34e6bc42e7f329791f1d862b622221ba27cfeb506e872e0"
+"vn-personal-white-512.png" = "d625763731238af13a6504165c21dd7bdb5bace15c3764d1b02e7fb6d82f5d6d"
+"vn-personal-app-512.png" = "2e8ede43bce4e160a00b6a0a688acc85242a07fe6b9d57ee6fd3881e58b18c95"
+"preview-light.html" = "09bc89a407461f20a7a2e8628bea3cfd7546aea243225f8e91fe12c03b166cc8"
+"preview-dark.html" = "c883fce71c10f77e41346549c9273ae446df9c619d3ad3b5bc7eaf8879471421"
+"preview-app.html" = "aac4cc8de0c2c8887200f5face4da7a0a24f63e2b7dbbabb57b5a9be3c58663e"

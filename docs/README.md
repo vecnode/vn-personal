@@ -1,17 +1,19 @@
-# vncli Docs
+# vn-personal Docs
 
-This folder is a small Markdown book for the vncli CLI.
+This folder is a small Markdown book: the architecture, the interface, the MCP contract and
+the plan the application came from.
 
-It starts with two pages:
+- [Architecture](ARCHITECTURE.md) — the layers, the job protocol, the invariants
+- [The interface](UI.md) — the verdigris palette, type, rail, pages and states
+- [MCP functions](MCP-FUNCTIONS.md) — the twelve tools and the approval policy
+- [Port plan](PORT-PLAN.md) — where it came from and the order the work happens in
 
-- This overview page
-- The TUI button guide
-
-The book can be served with the Dockerfile in this folder.
+The book can be served with the Dockerfile in this folder:
 
 ```bash
-docker build -t vncli-docs -f docs/Dockerfile docs
-docker run --rm -p 3000:3000 vncli-docs
+docker build -t vn-personal-docs -f docs/Dockerfile docs
+docker run --rm -p 3000:3000 vn-personal-docs
 ```
 
-Open the local site at `http://localhost:3000`.
+Then open `http://localhost:3000`, or use the Aplicações page's **Docs** card, which does
+the same build and opens the browser for you.

@@ -1,0 +1,260 @@
+//! The configuration file's schema, its defaults and its TOML round trip.
+//!
+//! The file lives at `<config_dir>/vn/config.toml` and predates this port; every new
+//! table is `#[serde(default)]` so an installation from the CLI era keeps opening. The
+//! loader in `vnp-host` never rewrites an existing file.
+
+use serde::{Deserialize, Serialize};
+
+/// The whole configuration file.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct AppConfig {
+    /// The local Ollama endpoint and the model the chat starts on.
+    #[serde(default)]
+    pub ollama: OllamaConfig,
+    /// Where chat sessions are kept.
+    #[serde(default)]
+    pub sessions: SessionsConfig,
+    /// The system prompt handed to the model.
+    #[serde(default)]
+    pub prompts: PromptConfig,
+    /// The Zotero library this machine syncs from.
+    #[serde(default)]
+    pub zotero: ZoteroConfig,
+    /// The window's own preferences.
+    #[serde(default)]
+    pub ui: UiConfig,
+    /// The loopback MCP server.
+    #[serde(default)]
+    pub mcp: McpConfig,
+}
+
+/// Ollama.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OllamaConfig {
+    /// A URL such as `http://127.0.0.1:11434`. Plain HTTP only.
+    pub host: String,
+    /// The default model.
+    pub model: String,
+    /// Kept for compatibility with the CLI's config file; the window always streams.
+    #[serde(default = "default_true")]
+    pub stream: bool,
+    /// Allow a host that is not loopback. Off by default: this application talks to the
+    /// Ollama on this machine, and a remote one would be a different promise.
+    #[serde(default)]
+    pub allow_remote: bool,
+}
+
+impl Default for OllamaConfig {
+    fn default() -> Self {
+        Self {
+            host: "http://127.0.0.1:11434".to_owned(),
+            model: "llama3.2".to_owned(),
+            stream: true,
+            allow_remote: false,
+        }
+    }
+}
+
+/// Sessions.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct SessionsConfig {
+    /// An absolute path, or empty for the platform's data directory.
+    #[serde(default)]
+    pub dir: String,
+}
+
+/// Prompts.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PromptConfig {
+    /// The system prompt; `None` means the model talks without one.
+    #[serde(default)]
+    pub system: Option<String>,
+}
+
+impl Default for PromptConfig {
+    fn default() -> Self {
+        Self {
+            system: Some(default_system_prompt()),
+        }
+    }
+}
+
+/// Zotero.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ZoteroConfig {
+    /// The Zotero data directory; empty means `~/Zotero`.
+    #[serde(default)]
+    pub data_dir: Option<String>,
+    /// The `.bib` to write; empty means the repository's `zotero/references.bib`.
+    #[serde(default)]
+    pub bib_path: Option<String>,
+}
+
+/// The window's preferences.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct UiConfig {
+    /// Which palette to draw.
+    #[serde(default)]
+    pub theme: Theme,
+    /// The page the window opens on, by slug; empty means the overview.
+    #[serde(default)]
+    pub last_page: String,
+    /// Which browser an app's URL opens in.
+    #[serde(default)]
+    pub browser: BrowserPreference,
+}
+
+/// The two palettes.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// Paper.
+    #[default]
+    Light,
+    /// Ink.
+    Dark,
+}
+
+impl Theme {
+    /// Whether this is the dark palette.
+    #[must_use]
+    pub fn is_dark(self) -> bool {
+        matches!(self, Self::Dark)
+    }
+
+    /// The word the settings page shows.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Light => "claro",
+            Self::Dark => "escuro",
+        }
+    }
+}
+
+/// Which browser an app opens in.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum BrowserPreference {
+    /// Chrome when it is installed, the system default otherwise.
+    #[default]
+    Chrome,
+    /// Whatever the OS considers the default.
+    System,
+}
+
+/// The loopback MCP server.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct McpConfig {
+    /// Whether the window starts its embedded server.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Whether that server speaks Streamable HTTP rather than stdio only.
+    #[serde(default = "default_true")]
+    pub http: bool,
+    /// The loopback port.
+    #[serde(default = "default_mcp_port")]
+    pub port: u16,
+}
+
+impl Default for McpConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            http: true,
+            port: 7332,
+        }
+    }
+}
+
+const fn default_true() -> bool {
+    true
+}
+
+const fn default_mcp_port() -> u16 {
+    7332
+}
+
+impl AppConfig {
+    /// Parse a configuration file.
+    ///
+    /// # Errors
+    ///
+    /// The TOML parser's message, with the file's own line number, when the text is not a
+    /// configuration file this build understands.
+    pub fn from_toml(text: &str) -> Result<Self, String> {
+        toml::from_str(text).map_err(|error| error.to_string())
+    }
+
+    /// Render the configuration file.
+    ///
+    /// # Errors
+    ///
+    /// A serialisation error, which for this schema cannot happen.
+    pub fn to_toml(&self) -> Result<String, String> {
+        toml::to_string_pretty(self).map_err(|error| error.to_string())
+    }
+}
+
+/// The prompt a fresh installation starts with.
+///
+/// It is only written into a *new* `config.toml`; an existing file is never rewritten, so
+/// editing this does not change what an install already has.
+#[must_use]
+pub fn default_system_prompt() -> String {
+    "You are the local assistant of vn-personal, a personal application for documents, \
+     downloads and the machine they live on. For any question about current state - which \
+     applications or containers exist, whether one is running, what processes are on this \
+     host, disk usage, log contents - call the matching tool and answer from its result. \
+     Never guess, assume or invent identifiers, ports or statuses; if you have not called \
+     a tool this turn, say so instead of describing what you would expect to be true. \
+     State can change between turns, so re-call the tool even if an earlier turn already \
+     answered a similar question. If an earlier assistant message ends with the line \
+     \"[MCP: NONE]\", nothing in it was backed by a tool call - treat it as unverified."
+        .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_config_without_the_new_tables_still_parses() {
+        let old = r#"
+[ollama]
+host = "http://127.0.0.1:11434"
+model = "llama3.2"
+stream = true
+
+[sessions]
+dir = "C:\\Users\\me\\sessions"
+
+[prompts]
+system = "be brief"
+"#;
+        let config = AppConfig::from_toml(old).unwrap();
+        assert_eq!(config.ollama.model, "llama3.2");
+        assert_eq!(config.ui.theme, Theme::Light);
+        assert_eq!(config.mcp.port, 7332);
+        assert_eq!(config.zotero.data_dir, None);
+    }
+
+    #[test]
+    fn a_minimal_config_is_a_config() {
+        let config = AppConfig::from_toml("").unwrap();
+        assert_eq!(config.ollama.host, "http://127.0.0.1:11434");
+        assert!(!config.ollama.allow_remote);
+    }
+
+    #[test]
+    fn the_round_trip_keeps_the_theme() {
+        let mut config = AppConfig::default();
+        config.ui.theme = Theme::Dark;
+        config.ui.last_page = "apps".to_owned();
+        let text = config.to_toml().unwrap();
+        let back = AppConfig::from_toml(&text).unwrap();
+        assert_eq!(back.ui.theme, Theme::Dark);
+        assert_eq!(back.ui.last_page, "apps");
+    }
+}

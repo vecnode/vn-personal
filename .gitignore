@@ -1,4 +1,4 @@
-/cli/target/
+/target/
 __pycache__/
 *.pyc
 backup/
@@ -6,5 +6,4 @@ logs/
 *.log
 *.tmp
 library/
-citekeys.json
-references.bib
+.DS_Store

@@ -1,12 +1,15 @@
 name: Release
 
-# Manual trigger only, same philosophy as ci.yml - builds release binaries
-# for an existing tag and attaches them to that tag's GitHub Release.
+# A tag is what publishes a release, and the build is what attaches the binaries to it.
+# The gate is called, not copied: the tree that is published is the tree the pull request
+# gate already passed.
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing git tag to build and attach binaries to (e.g. v0.1.0)"
+        description: 'Existing tag to build and attach binaries to'
         required: true
 
 permissions:
@@ -14,63 +17,167 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  STEM: vn-personal
+  GH_REPO: ${{ github.repository }}
 
 jobs:
+  gate:
+    name: Gate
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  prepare:
+    name: Prepare release
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            exit 0
+          fi
+          cat > notes.md <<EOF
+          A personal window for documents, downloads and the machine they live on.
+
+          Download the archive, check it against \`SHA256SUMS.txt\`, and run
+          \`vn-personal.exe\`. There is no installer and no administrator consent: the data
+          folder is created on the first launch. \`vn.exe\` is the command line, built from
+          the same engine.
+
+          | System | File |
+          | --- | --- |
+          | Windows 10/11, 64 bits | \`${STEM}-${VERSION}-windows-x86_64.zip\` |
+          | Linux (from source) | \`${STEM}-${VERSION}-source.zip\` |
+
+          The source of this archive is the tag \`${TAG}\`, under the GNU AGPL v3.
+          EOF
+          gh release create "$TAG" --draft --title "${STEM} ${VERSION}" --notes-file notes.md
+
   build:
-    name: package (${{ matrix.os }})
+    name: ${{ matrix.target }}
+    needs: prepare
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            system: windows
+            arch: x86_64
+            ext: zip
+            rustflags: '-C target-feature=+crt-static'
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          workspaces: cli
+          targets: ${{ matrix.target }}
 
-      - name: Build distribution (Windows)
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: distribute_cli.bat
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+          cache-on-failure: true
 
-      - name: Build distribution (Linux)
-        if: runner.os == 'Linux'
+      - name: Build
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: cargo build --release --locked -p vn-personal -p vn --target ${{ matrix.target }}
+
+      - name: Package
         shell: bash
         run: |
-          chmod +x distribute_cli.sh run_cli_dist.sh.tmpl
-          ./distribute_cli.sh
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          NAME="${STEM}-${VERSION}-${{ matrix.system }}-${{ matrix.arch }}"
+          ROOT="${STEM}-${VERSION}"
+          mkdir -p "dist/${ROOT}"
+          cp README.md LICENSE NOTICE THIRD-PARTY-NOTICES.md "dist/${ROOT}/"
+          cp "target/${{ matrix.target }}/release/vn-personal.exe" "dist/${ROOT}/"
+          cp "target/${{ matrix.target }}/release/vn.exe" "dist/${ROOT}/"
+          # The docs app builds this folder, and the task scripts, Docker contexts and
+          # dotfiles are what the window and `vn run` execute.
+          cp -r docs scripts docker dotfiles "dist/${ROOT}/"
+          "/c/Windows/System32/tar.exe" -a -c -f "dist/${NAME}.zip" -C dist "${ROOT}"
+          cp "dist/${NAME}.${{ matrix.ext }}" .
+          echo "ASSET=${NAME}.${{ matrix.ext }}" >> "$GITHUB_ENV"
 
-      - name: Archive distribution (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $distDir = Get-ChildItem -Path "$env:USERPROFILE\Desktop" -Directory -Filter "vncli-*" | Select-Object -First 1
-          if (-not $distDir) { throw "distribution folder not found under $env:USERPROFILE\Desktop" }
-          Compress-Archive -Path $distDir.FullName -DestinationPath "$($distDir.Name).zip"
-          echo "ASSET=$($distDir.Name).zip" >> $env:GITHUB_ENV
-
-      - name: Archive distribution (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          DIST_DIR="$(find "$HOME/Desktop" -maxdepth 1 -type d -name 'vncli-*' | head -n1)"
-          if [ -z "$DIST_DIR" ]; then
-            echo "distribution folder not found under $HOME/Desktop"
-            exit 1
-          fi
-          tar -czf "$(basename "$DIST_DIR").tar.gz" -C "$(dirname "$DIST_DIR")" "$(basename "$DIST_DIR")"
-          echo "ASSET=$(basename "$DIST_DIR").tar.gz" >> "$GITHUB_ENV"
-
-      - name: Upload release asset
+      - name: Upload
         shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ inputs.tag }}" "$ASSET" --clobber
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release upload "$TAG" "$ASSET" --clobber
+
+  source:
+    name: source archive
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Package the tagged tree
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          NAME="${STEM}-${VERSION}-source"
+          ROOT="${STEM}-${VERSION}"
+          mkdir -p "dist/${ROOT}"
+          # The checkout is the tag; archive the checked-out tree, not a tag ref the
+          # shallow checkout may not have kept.
+          git archive HEAD | tar -x -C "dist/${ROOT}"
+          (cd dist && zip -qr "${NAME}.zip" "${ROOT}")
+          echo "ASSET=${NAME}.zip" >> "$GITHUB_ENV"
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release upload "$TAG" "$ASSET" --clobber
+
+  checksums:
+    name: SHA256SUMS.txt
+    needs: [build, source]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Collect and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          mkdir -p assets
+          gh release download "$TAG" --pattern '*' --dir assets
+          rm -f assets/SHA256SUMS.txt
+          (cd assets && sha256sum ./* > SHA256SUMS.txt)
+          gh release upload "$TAG" assets/SHA256SUMS.txt --clobber
+
+  publish:
+    name: Publish
+    needs: checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release edit "$TAG" --draft=false
