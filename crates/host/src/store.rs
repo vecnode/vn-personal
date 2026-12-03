@@ -19,19 +19,23 @@ pub struct Loaded {
     pub path: PathBuf,
     /// Its contents.
     pub config: AppConfig,
+    /// A sentence when the configuration lives somewhere other than the configured path.
+    pub note: Option<String>,
 }
 
 /// Read the configuration, creating a default one when it does not exist.
 ///
 /// An existing file is never rewritten: a new table is added by hand, or by the settings
-/// page through [`save`].
+/// page through [`save`]. When the configured folder is not writable — it may have been
+/// created by an elevated run, by another account, or be closed by a policy — the file
+/// moves to a folder this session can write, and [`Loaded::note`] says where.
 ///
 /// # Errors
 ///
 /// The folder cannot be created, the file cannot be read, or its text is not a
 /// configuration this build understands.
 pub fn load_or_init(paths: &Paths) -> anyhow::Result<Loaded> {
-    let path = paths.config_file.clone();
+    let (path, note) = config_target(paths);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| anyhow::anyhow!("could not create {}: {error}", parent.display()))?;
@@ -42,7 +46,7 @@ pub fn load_or_init(paths: &Paths) -> anyhow::Result<Loaded> {
             .map_err(|error| anyhow::anyhow!("could not read {}: {error}", path.display()))?;
         let config = AppConfig::from_toml(&text)
             .map_err(|error| anyhow::anyhow!("{} is not a configuration: {error}", path.display()))?;
-        return Ok(Loaded { path, config });
+        return Ok(Loaded { path, config, note });
     }
     let mut config = AppConfig::default();
     config.sessions.dir = paths.sessions_dir.display().to_string();
@@ -51,24 +55,98 @@ pub fn load_or_init(paths: &Paths) -> anyhow::Result<Loaded> {
         .map_err(|error| anyhow::anyhow!("could not write the default configuration: {error}"))?;
     write_atomic(&path, text.as_bytes())?;
     set_file_permissions(&path)?;
-    Ok(Loaded { path, config })
+    Ok(Loaded { path, config, note })
 }
 
-/// Write the configuration back.
+/// Write the configuration back, returning the file it ended up in.
 ///
 /// # Errors
 ///
-/// The text cannot be serialised or the file cannot be replaced.
-pub fn save(paths: &Paths, config: &AppConfig) -> anyhow::Result<()> {
+/// The text cannot be serialised, or neither the configured file nor a fallback can be
+/// replaced.
+pub fn save(paths: &Paths, config: &AppConfig) -> anyhow::Result<PathBuf> {
     let text = config
         .to_toml()
         .map_err(|error| anyhow::anyhow!("could not serialise the configuration: {error}"))?;
-    if let Some(parent) = paths.config_file.parent() {
+    let (path, _) = config_target(paths);
+    if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    write_atomic(&paths.config_file, text.as_bytes())?;
-    set_file_permissions(&paths.config_file)?;
-    Ok(())
+    write_atomic(&path, text.as_bytes())
+        .map_err(|error| anyhow::anyhow!("could not write {}: {error}", path.display()))?;
+    set_file_permissions(&path)?;
+    Ok(path)
+}
+
+/// The configuration file this session can actually write, and why it moved.
+///
+/// A folder can be readable and not writable: a `vn` folder created by an elevated run,
+/// a policy over an account's AppData, or an antivirus that allows reads and refuses
+/// creates. Losing a theme to that would be a lie about saving, so the same
+/// configuration moves to a folder the process can write, once, and the note names it.
+#[must_use]
+pub fn config_target(paths: &Paths) -> (PathBuf, Option<String>) {
+    let primary = paths.config_file.clone();
+    let primary_writable = primary.parent().is_none_or(folder_writable);
+    if primary_writable {
+        return (primary, None);
+    }
+    if let Some(fallback) = fallback_config(paths) {
+        if !fallback.exists() && primary.exists() {
+            // Keep the settings the person already had: the first read on a new folder
+            // must not look like a fresh install.
+            let _ = fs::copy(&primary, &fallback);
+        }
+        let note = format!(
+            "A pasta de configuração {} não é gravável por esta sessão. As definições são \
+             lidas e guardadas em {}.",
+            primary
+                .parent()
+                .map_or_else(|| "—".to_owned(), |dir| dir.display().to_string()),
+            fallback.display()
+        );
+        return (fallback, Some(note));
+    }
+    let note = format!(
+        "A pasta de configuração {} não é gravável e não há outra onde guardar. As \
+         alterações valem nesta sessão e não serão guardadas.",
+        primary
+            .parent()
+            .map_or_else(|| "—".to_owned(), |dir| dir.display().to_string())
+    );
+    (primary, Some(note))
+}
+
+/// Whether this process may create a file in a folder.
+#[must_use]
+pub fn folder_writable(folder: &Path) -> bool {
+    if fs::create_dir_all(folder).is_err() {
+        return false;
+    }
+    let probe = folder.join(format!(".vn-write-{}.tmp", std::process::id()));
+    match File::create(&probe) {
+        Ok(file) => {
+            drop(file);
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// Where the configuration goes when the configured folder refuses it.
+///
+/// `%LOCALAPPDATA%\vn-personal` first, then the system temp folder: both are inside what
+/// the account owns, and the first is stable across runs.
+fn fallback_config(paths: &Paths) -> Option<PathBuf> {
+    let candidates = [
+        paths.data_dir.with_file_name("vn-personal"),
+        std::env::temp_dir().join("vn-personal"),
+    ];
+    candidates
+        .into_iter()
+        .map(|folder| folder.join("config.toml"))
+        .find(|file| file.parent().is_some_and(folder_writable))
 }
 
 /// Replace a file atomically.

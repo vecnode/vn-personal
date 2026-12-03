@@ -420,9 +420,22 @@ impl State {
 
     fn save_config(&self) {
         match store::save(&self.paths, &self.config) {
-            Ok(()) => {
+            Ok(path) => {
                 let _ = self.events.send(Event::Config(Box::new(self.config.clone())));
-                self.notice("Configuração guardada.", NoticeTone::Ok);
+                if path == self.paths.config_file {
+                    self.notice("Configuração guardada.", NoticeTone::Ok);
+                } else {
+                    // The file moved because the usual folder refused the write; saying
+                    // "saved" without saying where would hide a setting that is not in
+                    // the place the Settings page names.
+                    self.notice(
+                        format!(
+                            "Configuração guardada em {} porque a pasta habitual não é gravável.",
+                            path.display()
+                        ),
+                        NoticeTone::Info,
+                    );
+                }
             }
             Err(error) => self.notice(
                 format!("A configuração não foi guardada: {error}"),
