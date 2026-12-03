@@ -52,6 +52,10 @@ Transferências, IA, Bibliografia, Rede, Sistema, Tarefas, MCP, Definições and
 one draws four states — unavailable, empty, busy and populated — because a page that shows
 zeros when Docker is down is showing data it does not have.
 
+The same window in the dark palette:
+
+![vn-personal in the dark palette](assets/screenshots/overview-dark.png)
+
 ## Install
 
 **Windows 10/11, 64 bits.** Download `vn-personal-<version>-windows-x86_64.zip` from the

@@ -107,7 +107,7 @@ pub fn settings(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            widgets::caption(ui, "A preferência fica gravada; o sistema não a Troca.");
+            widgets::caption(ui, "A preferência fica gravada; o sistema não a troca.");
         });
     });
     ui.add_space(16.0);

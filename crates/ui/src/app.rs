@@ -129,6 +129,8 @@ pub struct Window {
     pub logs_for: Option<String>,
     /// The page the content was last laid out on, so a page change starts at its top.
     last_shown: Option<Page>,
+    /// Frames left in which the content is pinned to the top while its layout settles.
+    reset_scroll: u8,
 }
 
 impl Window {
@@ -150,17 +152,19 @@ impl Window {
             net_target: String::new(),
             follow: true,
             settings: world.settings.clone(),
-            settings_loaded: false,
+            settings_loaded: true,
             confirm: None,
             confirm_word: String::new(),
             logs_for: None,
             last_shown: None,
+            reset_scroll: 4,
         }
     }
 
     /// Show a page without waiting for a click.
     pub fn set_page(&mut self, page: Page) {
         self.page = page;
+        self.reset_scroll = 4;
     }
 
     /// Take the configuration the shell just read or saved.
@@ -181,15 +185,15 @@ impl Window {
 
         if !self.settings_loaded {
             self.settings = world.settings.clone();
-            if let Some(page) = Page::from_slug(&world.settings.ui.last_page) {
-                self.page = page;
-            }
             self.settings_loaded = true;
         }
 
         let mut actions = Vec::new();
         let page_changed = self.last_shown != Some(self.page);
         self.last_shown = Some(self.page);
+        if page_changed {
+            self.reset_scroll = 4;
+        }
         self.top_bar(root, world, &mut actions);
         self.rail(root, world, &mut actions);
 
@@ -203,8 +207,9 @@ impl Window {
                 let mut scroll = egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .id_salt(self.page.slug());
-                if page_changed {
+                if self.reset_scroll > 0 {
                     scroll = scroll.vertical_scroll_offset(0.0);
+                    self.reset_scroll -= 1;
                 }
                 scroll.show(ui, |ui| {
                     ui.set_max_width(ui.available_width().min(theme::CONTENT_MAX_WIDTH));
