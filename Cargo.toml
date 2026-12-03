@@ -1,0 +1,81 @@
+﻿[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*", "xtask"]
+# A bare `cargo build` builds the window, not the CLI and not the build tool. The CLI is a
+# first-class binary but not the default one: `cargo build -p vn` names it.
+default-members = ["apps/vn-personal"]
+
+[workspace.package]
+version = "0.1.1"
+edition = "2024"
+license = "AGPL-3.0-only"
+rust-version = "1.95"
+repository = "https://github.com/vecnode/vn-personal"
+homepage = "https://github.com/vecnode/vn-personal"
+authors = ["vecnode"]
+keywords = ["personal", "documents", "docker", "egui", "local-first"]
+categories = ["gui", "command-line-utilities"]
+
+# The "safe Rust" promise in machine-checkable form. `unsafe_code = "forbid"` covers every
+# crate we write; the clippy table removes the panicking escape hatches from library code.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+manual_let_else = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+
+[workspace.dependencies]
+vnp-core = { path = "crates/core" }
+vnp-host = { path = "crates/host" }
+vnp-ui = { path = "crates/ui" }
+
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+command-group = "5.0"
+directories = "6.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+sha2 = "0.11"
+sysinfo = "0.39.6"
+tempfile = "3.27"
+
+# The interface, pinned to the versions the rest of the suite draws with.
+egui = "0.37.0"
+egui_extras = { version = "0.37.0", default-features = false }
+eframe = { version = "0.37.0", default-features = false }
+
+# A safe wrapper over the Win32 file lock; used only by the window's single-instance guard.
+fs4 = "0.13.1"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.ci]
+inherits = "dev"
+opt-level = 0
+debug = "line-tables-only"
+incremental = false
+
+[profile.ci.package."*"]
+opt-level = 0
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+overflow-checks = true

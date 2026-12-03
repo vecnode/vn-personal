@@ -1,0 +1,198 @@
+//! The eframe shell: it owns the world, the worker and the one window.
+
+use std::time::{Duration, Instant};
+
+use vnp_core::settings::AppConfig;
+use vnp_core::state::{DockerState, JobOutcome, Notice, NoticeTone};
+use vnp_ui::action::Action;
+use vnp_ui::{Page, Window, World};
+
+use crate::worker::{Event, Worker};
+use vnp_host::instance::InstanceGuard;
+use vnp_host::paths::Paths;
+use vnp_host::store;
+
+/// The window's application.
+pub struct App {
+    window: Window,
+    world: World,
+    worker: Worker,
+    guard: Option<InstanceGuard>,
+    started: Instant,
+    config_error: Option<String>,
+}
+
+impl App {
+    /// Build the window from the configuration and start the worker.
+    #[must_use]
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        paths: Paths,
+        config: AppConfig,
+        page: Option<Page>,
+        guard: Option<InstanceGuard>,
+        config_error: Option<String>,
+    ) -> Self {
+        let mut world = World::default();
+        world.settings = config.clone();
+        world.paths = vnp_ui::world::PathsView {
+            config: paths.config_file.display().to_string(),
+            data: paths.data_dir.display().to_string(),
+            repo: paths.repo_root.as_ref().map(|path| path.display().to_string()),
+            library: paths.library_dir.as_ref().map(|path| path.display().to_string()),
+            desktop: paths.desktop.display().to_string(),
+        };
+        world.version = env!("CARGO_PKG_VERSION").to_owned();
+        world.today = vnp_core::time::date_unix(store::now_unix());
+        world.mcp.port = config.mcp.port;
+        world.mcp.enabled = config.mcp.enabled;
+        world.error = config_error.clone();
+
+        let mut window = Window::new(&cc.egui_ctx, &world);
+        if let Some(page) = page {
+            window.set_page(page);
+        }
+        let worker = Worker::spawn(paths, config);
+        Self {
+            window,
+            world,
+            worker,
+            guard,
+            started: Instant::now(),
+            config_error,
+        }
+    }
+
+    fn drain(&mut self) {
+        while let Some(event) = self.worker.try_recv() {
+            self.apply(event);
+        }
+    }
+
+    fn apply(&mut self, event: Event) {
+        match event {
+            Event::Docker(state) => {
+                if matches!(state, DockerState::Down { .. }) {
+                    self.world.apps = vnp_core::apps::AppId::ALL
+                        .into_iter()
+                        .map(|id| vnp_core::state::AppCard {
+                            id,
+                            state: vnp_core::state::AppRunState::Unknown,
+                            detail: None,
+                        })
+                        .collect();
+                }
+                self.world.docker = state;
+            }
+            Event::Apps(cards) => self.world.apps = cards,
+            Event::Sys(load) => self.world.system = load,
+            Event::Git(load) => self.world.git = load,
+            Event::Library(load) => self.world.library = load,
+            Event::Downloads(load) => self.world.downloads = load,
+            Event::Bib(state) => self.world.bib = state,
+            Event::Ai(status) => {
+                if self.world.ai.selected.is_none()
+                    && let vnp_core::state::AiStatus::Ready { models, .. } = &status
+                {
+                    self.world.ai.selected = models
+                        .iter()
+                        .find(|model| model.tools)
+                        .or_else(|| models.first())
+                        .map(|model| model.name.clone());
+                }
+                self.world.ai.status = status;
+            }
+            Event::AiSelected(model) => self.world.ai.selected = model,
+            Event::AiPulling(model) => self.world.ai.pulling = model,
+            Event::ChatAppend(turn) => self.world.ai.turns.push(turn),
+            Event::ChatClear => self.world.ai.turns.clear(),
+            Event::ChatBusy(busy) => self.world.ai.busy = busy,
+            Event::JobStarted(row) => {
+                self.world.jobs.push(row);
+                let finished = self.world.jobs.iter().filter(|job| !job.is_running()).count();
+                if finished > 40 {
+                    self.world.jobs.retain(|job| job.is_running());
+                }
+            }
+            Event::JobFinished(id, outcome) => {
+                if let Some(job) = self.world.jobs.iter_mut().find(|job| job.id == id) {
+                    job.outcome = Some(outcome.clone());
+                }
+                if let JobOutcome::Failed(reason) = outcome {
+                    self.world.notice = Some(Notice {
+                        text: reason,
+                        tone: NoticeTone::Danger,
+                    });
+                }
+            }
+            Event::Line(entry) => self.world.output.push(entry),
+            Event::Notice(text, tone) => {
+                self.world.notice = Some(Notice { text, tone });
+            }
+            Event::Config(config) => {
+                self.world.settings = *config;
+                self.window.apply_config(&self.world.settings);
+            }
+            Event::Logs(text) => self.world.logs_text = text,
+            Event::Net { lines, running } => {
+                self.world.net.lines = lines;
+                self.world.net.running = running;
+            }
+            Event::NetLine(line) => {
+                self.world.net.lines.push(line);
+                if self.world.net.lines.len() > 2_000 {
+                    self.world.net.lines.drain(0..500);
+                }
+            }
+            Event::Mcp(state) => self.world.mcp = state,
+            Event::ClearOutput => self.world.output.clear(),
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.drain();
+        if let Some(notice) = &self.world.notice {
+            let _ = notice;
+        }
+        let actions = self.window.show(ui, &self.world);
+        for action in actions {
+            if matches!(action, Action::SetPage(Page::Activity)) {
+                self.world.output.unread = 0;
+            }
+            if matches!(action, Action::DismissNotice) {
+                self.world.notice = None;
+                continue;
+            }
+            match &action {
+                Action::CopyText(text) => {
+                    ui.ctx().copy_text(text.clone());
+                    self.world.notice = Some(Notice {
+                        text: "Copiado.".to_owned(),
+                        tone: NoticeTone::Ok,
+                    });
+                }
+                Action::Quit => {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                _ => self.worker.send(action),
+            }
+        }
+
+        // The worker cannot wake the frame by itself: a channel receive is not an egui
+        // event. Polling four times a second while busy, once a second when quiet, keeps
+        // the window current without animating it.
+        let busy = self.world.busy()
+            || self.world.net.running
+            || self.world.ai.busy
+            || self.world.ai.pulling.is_some();
+        let interval = if busy || self.started.elapsed() < Duration::from_secs(3) {
+            Duration::from_millis(120)
+        } else {
+            Duration::from_millis(800)
+        };
+        ui.ctx().request_repaint_after(interval);
+        let _ = (&self.guard, &self.config_error);
+    }
+}

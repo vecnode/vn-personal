@@ -1,0 +1,245 @@
+//! Everything a page may draw.
+//!
+//! The shell builds this from the world and from the events a worker reports; a page
+//! reads it and returns an [`Action`]. A render test can build one by hand.
+
+use vnp_core::apps::{self, AppId};
+use vnp_core::output::LogEntry;
+use vnp_core::settings::AppConfig;
+use vnp_core::state::{
+    AiStatus, AppCard, AppRunState, BibState, ChatTurn, DockerState, DownloadsState, GitReport, JobRow,
+    LibraryState, Load, McpState, Notice, SysFacts,
+};
+
+use crate::action::Page;
+
+/// Where the program keeps its files, as the pages show them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PathsView {
+    /// `config.toml`.
+    pub config: String,
+    /// The data folder.
+    pub data: String,
+    /// The repository, when one was found.
+    pub repo: Option<String>,
+    /// `library/`.
+    pub library: Option<String>,
+    /// The Desktop.
+    pub desktop: String,
+}
+
+/// The assistant's view.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AiView {
+    /// The endpoint's state.
+    pub status: AiStatus,
+    /// The model the next turn uses.
+    pub selected: Option<String>,
+    /// The conversation so far.
+    pub turns: Vec<ChatTurn>,
+    /// Whether a turn is in flight.
+    pub busy: bool,
+    /// The model being downloaded, when one is.
+    pub pulling: Option<String>,
+}
+
+/// The activity log.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutputState {
+    /// The entries, oldest first.
+    pub entries: Vec<LogEntry>,
+    /// A case-insensitive filter over the text.
+    pub filter: String,
+    /// Whether new lines keep the view at the bottom.
+    pub follow: bool,
+    /// How many entries arrived since the page was last seen.
+    pub unread: usize,
+}
+
+impl OutputState {
+    /// The most entries kept in memory.
+    pub const CAP: usize = 5_000;
+
+    /// Add one entry, trimming the oldest beyond [`Self::CAP`].
+    pub fn push(&mut self, entry: LogEntry) {
+        self.entries.push(entry);
+        if self.entries.len() > Self::CAP {
+            let excess = self.entries.len() - Self::CAP;
+            self.entries.drain(0..excess);
+        }
+        self.unread = self.unread.saturating_add(1);
+    }
+
+    /// The entries that pass the filter.
+    #[must_use]
+    pub fn visible(&self) -> Vec<&LogEntry> {
+        if self.filter.trim().is_empty() {
+            return self.entries.iter().collect();
+        }
+        let needle = self.filter.to_lowercase();
+        self.entries
+            .iter()
+            .filter(|entry| entry.text().to_lowercase().contains(&needle))
+            .collect()
+    }
+
+    /// Forget the in-memory history (the log file is not touched).
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.unread = 0;
+    }
+}
+
+/// The network page.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NetView {
+    /// The target field.
+    pub target: String,
+    /// The scan's output lines.
+    pub lines: Vec<String>,
+    /// Whether a scan is running.
+    pub running: bool,
+}
+
+/// The whole window's data.
+#[derive(Debug, Clone)]
+pub struct World {
+    /// Docker.
+    pub docker: DockerState,
+    /// The six applications.
+    pub apps: Vec<AppCard>,
+    /// The running and finished jobs.
+    pub jobs: Vec<JobRow>,
+    /// The activity log.
+    pub output: OutputState,
+    /// The assistant.
+    pub ai: AiView,
+    /// The bibliography.
+    pub bib: BibState,
+    /// The machine.
+    pub system: Load<SysFacts>,
+    /// The git repositories.
+    pub git: Load<GitReport>,
+    /// The network scan.
+    pub net: NetView,
+    /// `library/`.
+    pub library: Load<LibraryState>,
+    /// The Desktop downloads.
+    pub downloads: Load<DownloadsState>,
+    /// The MCP server.
+    pub mcp: McpState,
+    /// The configuration.
+    pub settings: AppConfig,
+    /// The paths.
+    pub paths: PathsView,
+    /// A sentence about the last thing that happened.
+    pub notice: Option<Notice>,
+    /// Something that went wrong.
+    pub error: Option<String>,
+    /// The application version.
+    pub version: String,
+    /// Today, as `YYYY-MM-DD`.
+    pub today: String,
+    /// The page the last launch ended on.
+    pub last_page: Page,
+    /// The container whose logs are open.
+    pub logs_for: Option<String>,
+    /// The log text that was fetched.
+    pub logs_text: String,
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self {
+            docker: DockerState::default(),
+            apps: apps::AppId::ALL
+                .into_iter()
+                .map(|id| AppCard {
+                    id,
+                    state: AppRunState::Unknown,
+                    detail: None,
+                })
+                .collect(),
+            jobs: Vec::new(),
+            output: OutputState {
+                follow: true,
+                ..OutputState::default()
+            },
+            ai: AiView::default(),
+            bib: BibState::default(),
+            system: Load::Unknown,
+            git: Load::Unknown,
+            net: NetView::default(),
+            library: Load::Unknown,
+            downloads: Load::Unknown,
+            mcp: McpState {
+                enabled: true,
+                running: false,
+                port: 7332,
+                tools: vnp_core::mcp::TOOLS.to_vec(),
+                approvals: Vec::new(),
+            },
+            settings: AppConfig::default(),
+            paths: PathsView::default(),
+            notice: None,
+            error: None,
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            today: String::new(),
+            last_page: Page::Overview,
+            logs_for: None,
+            logs_text: String::new(),
+        }
+    }
+}
+
+impl World {
+    /// One application card.
+    #[must_use]
+    pub fn app(&self, id: AppId) -> Option<&AppCard> {
+        self.apps.iter().find(|card| card.id == id)
+    }
+
+    /// How many applications are running.
+    #[must_use]
+    pub fn apps_running(&self) -> usize {
+        self.apps
+            .iter()
+            .filter(|card| {
+                matches!(
+                    card.state,
+                    AppRunState::Running | AppRunState::Ready | AppRunState::Building
+                )
+            })
+            .count()
+    }
+
+    /// Whether any job is running.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.jobs.iter().any(JobRow::is_running)
+    }
+
+    /// The number of running jobs.
+    #[must_use]
+    pub fn running_jobs(&self) -> usize {
+        self.jobs.iter().filter(|job| job.is_running()).count()
+    }
+
+    /// The models the endpoint reported.
+    #[must_use]
+    pub fn models(&self) -> &[vnp_core::state::ModelInfo] {
+        match &self.ai.status {
+            AiStatus::Ready { models, .. } => models,
+            _ => &[],
+        }
+    }
+
+    /// The model the composer would use.
+    #[must_use]
+    pub fn active_model(&self) -> Option<&str> {
+        self.ai
+            .selected
+            .as_deref()
+            .or_else(|| self.models().first().map(|model| model.name.as_str()))
+    }
+}

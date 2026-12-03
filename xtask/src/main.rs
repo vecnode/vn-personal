@@ -1,0 +1,260 @@
+//! The repository's build harness.
+//!
+//! `cargo xtask ci` is exactly what CI runs, so a contributor and the runner cannot
+//! disagree about what "checked" means. Beyond formatting, lints and tests it enforces
+//! the promises a compiler cannot: no `unsafe` in our sources, no I/O in the two layers
+//! that must not have it, no C dependency in the default build, and a mark whose files
+//! still match their manifest.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+use sha2::{Digest, Sha256};
+
+/// Crates that would put a C library or a TLS stack in the binary.
+const BANNED_CRATES: [&str; 8] = [
+    "rusqlite",
+    "libsqlite3-sys",
+    "ring",
+    "aws-lc-sys",
+    "openssl-sys",
+    "rustls",
+    "reqwest",
+    "curl-sys",
+];
+
+/// The prefixes a C library arrives under.
+const C_PREFIXES: [&str; 8] = [
+    "libsqlite3-sys",
+    "aws-lc-sys",
+    "openssl-sys",
+    "curl-sys",
+    "zlib-sys",
+    "libz-sys",
+    "onig_sys",
+    "ring",
+];
+
+fn main() -> ExitCode {
+    let task = std::env::args().nth(1).unwrap_or_else(|| "ci".to_owned());
+    let outcome = match task.as_str() {
+        "ci" => ci(),
+        "fmt-fix" => run("cargo", &["fmt", "--all"]),
+        "lint" => run(
+            "cargo",
+            &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        ),
+        "test" => run("cargo", &["test", "--workspace", "--lib", "--bins", "--tests"]),
+        "audit" => audits(),
+        other => Err(format!(
+            "unknown task `{other}`; try ci, fmt-fix, lint, test or audit"
+        )),
+    };
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            eprintln!("xtask: {problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn ci() -> Result<(), String> {
+    run("cargo", &["fmt", "--all", "--check"])?;
+    run(
+        "cargo",
+        &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+    )?;
+    // Unit tests, binaries and integration tests. Doc examples are not built: this
+    // workspace has none, and rustdoc needs a temporary directory the local sandbox does
+    // not always allow â€” the code the gate is about is the code these targets compile.
+    run("cargo", &["test", "--workspace", "--lib", "--bins", "--tests"])?;
+    audits()?;
+    println!("xtask: ci passed");
+    Ok(())
+}
+
+fn audits() -> Result<(), String> {
+    audit_unsafe()?;
+    audit_layers()?;
+    audit_dependencies()?;
+    audit_logo()?;
+    println!("xtask: audits passed");
+    Ok(())
+}
+
+fn run(program: &str, arguments: &[&str]) -> Result<(), String> {
+    println!("$ {program} {}", arguments.join(" "));
+    // Give the compiler and the linker a temporary directory inside the repository. A
+    // sandboxed shell on Windows can refuse the system temp folder to a grandchild
+    // process, and a release gate that only works outside the sandbox is not a gate.
+    let temp = Path::new("target").join("tmp");
+    let _ = std::fs::create_dir_all(&temp);
+    let status = Command::new(program)
+        .args(arguments)
+        .env("TEMP", &temp)
+        .env("TMP", &temp)
+        .status()
+        .map_err(|error| format!("could not run {program}: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{program} {} failed ({status})", arguments.join(" ")))
+    }
+}
+
+fn audit_unsafe() -> Result<(), String> {
+    let mut problems = Vec::new();
+    let files: Vec<PathBuf> = rust_files()
+        .into_iter()
+        .filter(|file| !file.starts_with("xtask"))
+        .collect();
+    for file in &files {
+        let text = std::fs::read_to_string(file).map_err(|error| error.to_string())?;
+        for (line_number, line) in text.lines().enumerate() {
+            let code = line.trim_start();
+            if code.starts_with("//") || code.starts_with("//!") {
+                continue;
+            }
+            for needle in ["unsafe {", "unsafe fn", "unsafe impl", "unsafe extern"] {
+                if code.contains(needle) {
+                    problems.push(format!("{}:{}: {needle}", file.display(), line_number + 1));
+                }
+            }
+        }
+    }
+    if problems.is_empty() {
+        println!("xtask: unsafe audit passed ({} files)", files.len());
+        Ok(())
+    } else {
+        Err(format!(
+            "unsafe code is forbidden in this workspace:\n{}",
+            problems.join("\n")
+        ))
+    }
+}
+
+fn audit_layers() -> Result<(), String> {
+    let forbidden = ["std::fs", "std::process", "std::net", "std::thread"];
+    let mut problems = Vec::new();
+    for file in rust_files()
+        .into_iter()
+        .filter(|file| file.starts_with("crates/core") || file.starts_with("crates/ui"))
+    {
+        let text = std::fs::read_to_string(&file).map_err(|error| error.to_string())?;
+        for needle in forbidden {
+            if text.contains(needle) {
+                problems.push(format!("{}: {needle}", file.display()));
+            }
+        }
+    }
+    if problems.is_empty() {
+        println!("xtask: layer audit passed");
+        Ok(())
+    } else {
+        Err(format!(
+            "core and ui must not touch the world:\n{}",
+            problems.join("\n")
+        ))
+    }
+}
+
+fn audit_dependencies() -> Result<(), String> {
+    let lock = std::fs::read_to_string("Cargo.lock").map_err(|error| error.to_string())?;
+    let mut names = BTreeSet::new();
+    for line in lock.lines() {
+        if let Some(rest) = line.strip_prefix("name = \"")
+            && let Some(name) = rest.strip_suffix('"')
+        {
+            names.insert(name.to_owned());
+        }
+    }
+    let banned: Vec<&String> = names
+        .iter()
+        .filter(|name| BANNED_CRATES.contains(&name.as_str()))
+        .collect();
+    if !banned.is_empty() {
+        return Err(format!(
+            "banned dependencies in Cargo.lock: {}",
+            banned
+                .iter()
+                .map(|name| name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let c_sys: Vec<&String> = names
+        .iter()
+        .filter(|name| C_PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
+        .collect();
+    if c_sys.is_empty() {
+        println!(
+            "xtask: dependency audit passed ({} crates, no C bindings)",
+            names.len()
+        );
+        Ok(())
+    } else {
+        Err(format!(
+            "C bindings in Cargo.lock: {}",
+            c_sys
+                .iter()
+                .map(|name| name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
+    }
+}
+
+fn audit_logo() -> Result<(), String> {
+    let manifest = std::fs::read_to_string("assets/logo/MANIFEST.toml")
+        .map_err(|error| format!("could not read the logo manifest: {error}"))?;
+    let value: toml::Value =
+        toml::from_str(&manifest).map_err(|error| format!("the logo manifest is not TOML: {error}"))?;
+    let files = value
+        .get("files")
+        .and_then(toml::Value::as_table)
+        .ok_or_else(|| "the logo manifest has no [files] table".to_owned())?;
+    for (name, expected) in files {
+        let Some(expected) = expected.as_str() else {
+            return Err(format!("{name}: digest is not a string"));
+        };
+        let path = Path::new("assets/logo").join(name);
+        let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let digest = Sha256::digest(&bytes);
+        let actual = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if actual != expected {
+            return Err(format!(
+                "{}: digest {actual} does not match the manifest's {expected}",
+                path.display()
+            ));
+        }
+    }
+    println!("xtask: logo manifest passed ({} files)", files.len());
+    Ok(())
+}
+
+fn rust_files() -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for root in ["crates", "apps", "xtask"] {
+        walk(Path::new(root), &mut files);
+    }
+    files
+}
+
+fn walk(directory: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            walk(&path, files);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            files.push(path);
+        }
+    }
+}

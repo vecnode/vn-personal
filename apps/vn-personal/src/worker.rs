@@ -1,0 +1,673 @@
+//! The worker: the only place that talks to the machine.
+//!
+//! The window sends [`Action`]s; the worker carries them out on its own threads and sends
+//! [`Event`]s back. Nothing that can block runs on the frame.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+
+use vnp_core::apps::AppId;
+use vnp_core::output::LogEntry;
+use vnp_core::settings::AppConfig;
+use vnp_core::state::{
+    AiStatus, AppCard, BibState, ChatRole, ChatTurn, DockerState, DownloadsState, GitReport, JobId,
+    JobOutcome, JobRow, LibraryState, Load, McpState, NoticeTone, SysFacts,
+};
+
+use vnp_host::{
+    apps, bib, browser, docker, downloads, git, library, net, ollama, paths, scripts, store, sys,
+};
+use vnp_ui::Action;
+
+/// What the worker tells the window.
+#[derive(Debug)]
+pub enum Event {
+    /// Docker and its containers.
+    Docker(DockerState),
+    /// The six cards.
+    Apps(Vec<AppCard>),
+    /// The machine.
+    Sys(Load<SysFacts>),
+    /// The repositories.
+    Git(Load<GitReport>),
+    /// The library.
+    Library(Load<LibraryState>),
+    /// The Desktop.
+    Downloads(Load<DownloadsState>),
+    /// The bibliography.
+    Bib(BibState),
+    /// Ollama.
+    Ai(AiStatus),
+    /// The chosen model.
+    AiSelected(Option<String>),
+    /// A model is downloading.
+    AiPulling(Option<String>),
+    /// One chat turn arrived.
+    ChatAppend(ChatTurn),
+    /// The conversation was cleared.
+    ChatClear,
+    /// A turn is in flight.
+    ChatBusy(bool),
+    /// A job started.
+    JobStarted(JobRow),
+    /// A job ended.
+    JobFinished(JobId, JobOutcome),
+    /// One activity line.
+    Line(LogEntry),
+    /// A sentence in the corner.
+    Notice(String, NoticeTone),
+    /// A configuration change.
+    Config(Box<AppConfig>),
+    /// A container's logs.
+    Logs(String),
+    /// The network scan's lines and whether it is running.
+    Net { lines: Vec<String>, running: bool },
+    /// One network line.
+    NetLine(String),
+    /// The MCP server's state.
+    Mcp(McpState),
+    /// Forget the activity log.
+    ClearOutput,
+}
+
+/// The shell's handle on the worker.
+pub struct Worker {
+    actions: mpsc::Sender<Action>,
+    events: mpsc::Receiver<Event>,
+}
+
+impl Worker {
+    /// Start the worker and ask it for a first snapshot.
+    #[must_use]
+    pub fn spawn(paths: paths::Paths, config: AppConfig) -> Self {
+        let (action_tx, action_rx) = mpsc::channel();
+        let (event_tx, event_rx) = mpsc::channel();
+        thread::spawn(move || run(paths, config, action_rx, event_tx));
+        Self {
+            actions: action_tx,
+            events: event_rx,
+        }
+    }
+
+    /// Ask for something.
+    pub fn send(&self, action: Action) {
+        let _ = self.actions.send(action);
+    }
+
+    /// Take one event, if there is one.
+    #[must_use]
+    pub fn try_recv(&self) -> Option<Event> {
+        self.events.try_recv().ok()
+    }
+}
+
+struct State {
+    paths: paths::Paths,
+    config: AppConfig,
+    events: mpsc::Sender<Event>,
+    cancels: Arc<Mutex<HashMap<JobId, Arc<AtomicBool>>>>,
+    next_job: AtomicU64,
+    chat: Vec<(String, String)>,
+    chat_turns: Vec<ChatTurn>,
+    selected_model: Option<String>,
+    net_cancel: Option<Arc<AtomicBool>>,
+    net_lines: Vec<String>,
+}
+
+fn run(paths: paths::Paths, config: AppConfig, actions: mpsc::Receiver<Action>, events: mpsc::Sender<Event>) {
+    let state = State {
+        paths,
+        config,
+        events: events.clone(),
+        cancels: Arc::new(Mutex::new(HashMap::new())),
+        next_job: AtomicU64::new(1),
+        chat: Vec::new(),
+        chat_turns: Vec::new(),
+        selected_model: None,
+        net_cancel: None,
+        net_lines: Vec::new(),
+    };
+    let mut state = state;
+    state.refresh_static();
+    state.refresh_async();
+
+    while let Ok(action) = actions.recv() {
+        state.handle(action);
+    }
+}
+
+impl State {
+    fn line(&self, entry: LogEntry) {
+        let _ = store::append_log(&self.paths, entry.text());
+        let _ = self.events.send(Event::Line(entry));
+    }
+
+    fn notice(&self, text: impl Into<String>, tone: NoticeTone) {
+        let _ = self.events.send(Event::Notice(text.into(), tone));
+    }
+
+    fn refresh_static(&mut self) {
+        let _ = self.events.send(Event::Library(Load::Loading));
+        let _ = self.events.send(Event::Downloads(Load::Loading));
+        let library = library::scan(&self.paths);
+        self.line(LogEntry::Info(format!(
+            "[LIBRARY] {} documento(s) em {}",
+            library.docs.len(),
+            library.folder.as_deref().unwrap_or("—")
+        )));
+        let _ = self.events.send(Event::Library(Load::Ready(library)));
+        let downloads = downloads::scan(&self.paths);
+        self.line(LogEntry::Info(format!(
+            "[DOWNLOADS] {} ficheiro(s) de mídia no Ambiente de Trabalho",
+            downloads.files.len()
+        )));
+        let _ = self.events.send(Event::Downloads(Load::Ready(downloads)));
+        let bib_state = bib::status(&self.config, &self.paths);
+        if let BibState::Ready(report) = &bib_state {
+            self.line(LogEntry::Info(format!(
+                "[BIB] {} entrada(s); {} citekey(s)",
+                report.entries, report.citekeys
+            )));
+        }
+        let _ = self.events.send(Event::Bib(bib_state));
+        let mcp = McpState {
+            enabled: self.config.mcp.enabled,
+            running: false,
+            port: self.config.mcp.port,
+            tools: vnp_core::mcp::TOOLS.to_vec(),
+            approvals: Vec::new(),
+        };
+        let _ = self.events.send(Event::Mcp(mcp));
+    }
+
+    fn refresh_async(&self) {
+        self.refresh_docker();
+        let events = self.events.clone();
+        thread::spawn(move || {
+            let _ = events.send(Event::Sys(Load::Loading));
+            let _ = events.send(Event::Sys(Load::Ready(sys::facts())));
+        });
+        let events = self.events.clone();
+        let paths = self.paths.clone();
+        thread::spawn(move || {
+            let _ = events.send(Event::Git(Load::Loading));
+            let report = git::status(None, &paths.home).map_err(|error| error.to_string());
+            let _ = events.send(Event::Git(match report {
+                Ok(report) => {
+                    let _ = events.send(Event::Line(LogEntry::Info(format!(
+                        "[GIT] {} repositório(s) em {}",
+                        report.repos.len(),
+                        report.root
+                    ))));
+                    Load::Ready(report)
+                }
+                Err(reason) => {
+                    let _ = events.send(Event::Line(LogEntry::Error(format!("[GIT] {reason}"))));
+                    Load::Failed(reason)
+                }
+            }));
+        });
+        let events = self.events.clone();
+        let config = self.config.clone();
+        thread::spawn(move || {
+            let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
+                .and_then(|client| client.status())
+                .unwrap_or_else(|error| AiStatus::Off {
+                    reason: error.to_string(),
+                });
+            match &status {
+                AiStatus::Ready { host, models } => {
+                    let _ = events.send(Event::Line(LogEntry::Info(format!(
+                        "[AI] Ollama em {host} · {} modelo(s)",
+                        models.len()
+                    ))));
+                }
+                AiStatus::Off { reason } => {
+                    let _ = events.send(Event::Line(LogEntry::Error(format!("[AI] {reason}"))));
+                }
+                AiStatus::Unknown => {}
+            }
+            let _ = events.send(Event::Ai(status));
+        });
+    }
+
+    fn refresh_docker(&self) {
+        let events = self.events.clone();
+        thread::spawn(move || {
+            let state = match docker::daemon_up() {
+                Err(error) => DockerState::Down {
+                    reason: error.to_string(),
+                },
+                Ok(()) => match docker::ps_all() {
+                    Ok(containers) => {
+                        let images = docker::image_count().unwrap_or(0);
+                        let disk = docker::disk_usage().ok();
+                        let apps = apps::cards(Some(&containers));
+                        let _ = events.send(Event::Apps(apps));
+                        let _ = events.send(Event::Line(LogEntry::Info(format!(
+                            "[DOCKER] [OK] daemon a responder · {} contentor(es) · {} imagem(ns)",
+                            containers.len(),
+                            images
+                        ))));
+                        DockerState::Up {
+                            containers,
+                            images,
+                            disk,
+                        }
+                    }
+                    Err(error) => DockerState::Down {
+                        reason: error.to_string(),
+                    },
+                },
+            };
+            if let DockerState::Down { reason } = &state {
+                let _ = events.send(Event::Line(LogEntry::Error(format!("[DOCKER] {reason}"))));
+            }
+            let _ = events.send(Event::Docker(state));
+        });
+    }
+
+    fn handle(&mut self, action: Action) {
+        match action {
+            Action::SetPage(page) => {
+                self.config.ui.last_page = page.slug().to_owned();
+                let _ = store::save(&self.paths, &self.config);
+            }
+            Action::DismissNotice | Action::CopyText(_) | Action::Quit => {}
+            Action::SetTheme(theme) => {
+                self.config.ui.theme = theme;
+                self.save_config();
+            }
+            Action::SaveSettings(config) => {
+                self.config = *config;
+                self.save_config();
+            }
+            Action::RefreshAll => {
+                self.refresh_static();
+                self.refresh_async();
+            }
+            Action::RefreshDocker => self.refresh_docker(),
+            Action::StartDocker => {
+                match apps::start_docker() {
+                    Ok(message) => self.notice(message, NoticeTone::Info),
+                    Err(error) => self.notice(error.to_string(), NoticeTone::Danger),
+                }
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                self.refresh_docker();
+            }
+            Action::OpenApp(id) => self.open_app(id, false),
+            Action::StopApp(id) => self.stop_app(id),
+            Action::RestartApp(id) => {
+                self.stop_app(id);
+                self.open_app(id, false);
+            }
+            Action::DockerLogs(name) => {
+                let events = self.events.clone();
+                thread::spawn(move || {
+                    let text = docker::logs_tail(&name, 300)
+                        .unwrap_or_else(|error| format!("Could not read the log: {error}"));
+                    let _ = events.send(Event::Logs(text));
+                });
+            }
+            Action::DockerStart(name) => {
+                match docker::start(&name) {
+                    Ok(()) => self.notice(format!("Started {name}."), NoticeTone::Ok),
+                    Err(error) => self.notice(error.to_string(), NoticeTone::Danger),
+                }
+                self.refresh_docker();
+            }
+            Action::DockerStop(name) => {
+                match docker::stop(&name) {
+                    Ok(()) => self.notice(format!("Stopped {name}."), NoticeTone::Ok),
+                    Err(error) => self.notice(error.to_string(), NoticeTone::Danger),
+                }
+                self.refresh_docker();
+            }
+            Action::DockerPrune => self.maintenance("Pruning Docker", |report| docker::prune(report)),
+            Action::DockerStopAll => {
+                self.maintenance("Stopping every container", |report| docker::stop_all(report));
+            }
+            Action::DockerRemoveContainers => {
+                self.maintenance("Removing every container", |report| {
+                    docker::remove_containers(report)
+                });
+            }
+            Action::DockerRemoveImages => {
+                self.maintenance("Removing every image", |report| docker::remove_images(report));
+            }
+            Action::OpenLibraryPortal => self.open_app(AppId::Library, false),
+            Action::OpenDownloader => self.open_app(AppId::MediaDownloader, false),
+            Action::OpenPath(path) => self.open_path(&path),
+            Action::RevealPath(path) => {
+                if let Err(error) = browser::reveal(std::path::Path::new(&path)) {
+                    self.notice(error.to_string(), NoticeTone::Danger);
+                }
+            }
+            Action::OpenUrl(url) => {
+                if let Err(error) = browser::open_url(&url, self.config.ui.browser) {
+                    self.notice(error.to_string(), NoticeTone::Danger);
+                }
+            }
+            Action::AiRefresh => self.refresh_ai(),
+            Action::AiSelectModel(model) => {
+                self.selected_model = Some(model.clone());
+                let _ = self.events.send(Event::AiSelected(Some(model)));
+            }
+            Action::AiPull(model) => self.pull_model(model),
+            Action::AiChat(message) => self.chat(message),
+            Action::AiReset => {
+                self.chat.clear();
+                self.chat_turns.clear();
+                let _ = self.events.send(Event::ChatClear);
+            }
+            Action::BibStatus => {
+                let state = bib::status(&self.config, &self.paths);
+                let _ = self.events.send(Event::Bib(state));
+            }
+            Action::BibSync => {
+                self.notice(
+                    "A exportação do Zotero ainda vive na CLI; esta janela lê e mostra o .bib.",
+                    NoticeTone::Info,
+                );
+            }
+            Action::NetScan(target) => self.scan(target),
+            Action::NetCancel => {
+                if let Some(cancel) = &self.net_cancel {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            }
+            Action::GitSync => self.git_sync(),
+            Action::GitStatus => self.git_status(),
+            Action::RunTask(name) => self.run_task(name),
+            Action::CancelJob(id) => {
+                if let Some(cancel) = self.cancels.lock().ok().and_then(|map| map.get(&id).cloned()) {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            }
+            Action::ClearOutput => {
+                let _ = self.events.send(Event::ClearOutput);
+            }
+        }
+    }
+
+    fn save_config(&self) {
+        match store::save(&self.paths, &self.config) {
+            Ok(()) => {
+                let _ = self.events.send(Event::Config(Box::new(self.config.clone())));
+                self.notice("Configuração guardada.", NoticeTone::Ok);
+            }
+            Err(error) => self.notice(
+                format!("A configuração não foi guardada: {error}"),
+                NoticeTone::Danger,
+            ),
+        }
+    }
+
+    fn open_app(&mut self, id: AppId, no_open: bool) {
+        let paths = self.paths.clone();
+        let events = self.events.clone();
+        let preference = self.config.ui.browser;
+        let label = format!("Open {}", id.title());
+        self.spawn_job(label, move |cancel, report| {
+            let result = apps::open(id, &paths, no_open, preference, cancel, report);
+            if let Err(error) = result {
+                report(LogEntry::Error(error.to_string()));
+            }
+            if let Ok(rows) = docker::ps_all() {
+                let _ = events.send(Event::Apps(apps::cards(Some(&rows))));
+            }
+        });
+        self.refresh_docker();
+    }
+
+    fn stop_app(&mut self, id: AppId) {
+        let events = self.events.clone();
+        let result = apps::stop(id, &mut |entry| {
+            let _ = events.send(Event::Line(entry));
+        });
+        if let Err(error) = result {
+            let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+        }
+        self.refresh_docker();
+    }
+
+    fn maintenance(
+        &mut self,
+        label: &str,
+        work: impl FnOnce(&mut dyn FnMut(&str)) -> anyhow::Result<()> + Send + 'static,
+    ) {
+        let events = self.events.clone();
+        let label = label.to_owned();
+        self.spawn_job(label, move |_cancel, report| {
+            let mut text = |line: &str| report(LogEntry::Info(line.to_owned()));
+            if let Err(error) = work(&mut text) {
+                report(LogEntry::Error(error.to_string()));
+            }
+            let _ = events;
+        });
+        self.refresh_docker();
+    }
+
+    fn spawn_job(
+        &mut self,
+        label: String,
+        work: impl FnOnce(&AtomicBool, &mut dyn FnMut(LogEntry)) + Send + 'static,
+    ) -> JobId {
+        let id = JobId(self.next_job.fetch_add(1, Ordering::Relaxed));
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Ok(mut map) = self.cancels.lock() {
+            map.insert(id, cancel.clone());
+        }
+        let events = self.events.clone();
+        let cancels = self.cancels.clone();
+        let started = store::now_iso();
+        let _ = events.send(Event::JobStarted(JobRow {
+            id,
+            label,
+            started,
+            outcome: None,
+        }));
+        thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                work(&cancel, &mut |entry| {
+                    let _ = events.send(Event::Line(entry));
+                });
+            }));
+            let outcome = if result.is_err() {
+                JobOutcome::Failed("The job stopped unexpectedly.".to_owned())
+            } else if cancel.load(Ordering::Relaxed) {
+                JobOutcome::Cancelled
+            } else {
+                JobOutcome::Ok
+            };
+            let _ = events.send(Event::JobFinished(id, outcome));
+            if let Ok(mut map) = cancels.lock() {
+                map.remove(&id);
+            }
+        });
+        id
+    }
+
+    fn refresh_ai(&mut self) {
+        let events = self.events.clone();
+        let config = self.config.clone();
+        thread::spawn(move || {
+            let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
+                .and_then(|client| client.status())
+                .unwrap_or_else(|error| AiStatus::Off {
+                    reason: error.to_string(),
+                });
+            if let AiStatus::Ready { models, .. } = &status
+                && models.iter().all(|model| !model.tools)
+            {
+                // Keep the list; the chat will still be usable without tools.
+            }
+            let _ = events.send(Event::Ai(status));
+        });
+    }
+
+    fn pull_model(&mut self, name: String) {
+        let events = self.events.clone();
+        let config = self.config.clone();
+        let _ = events.send(Event::AiPulling(Some(name.clone())));
+        self.spawn_job(format!("Download {name}"), move |cancel, report| {
+            let client = match ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote) {
+                Ok(client) => client,
+                Err(error) => {
+                    report(LogEntry::Error(error.to_string()));
+                    let _ = events.send(Event::AiPulling(None));
+                    return;
+                }
+            };
+            let result = client.pull(&name, &mut |line| {
+                report(LogEntry::Info(format!("[AI] {line}")));
+                let _ = cancel;
+            });
+            if let Err(error) = result {
+                report(LogEntry::Error(error.to_string()));
+            }
+            let _ = events.send(Event::AiPulling(None));
+            if let Ok(status) = client.status() {
+                let _ = events.send(Event::Ai(status));
+            }
+        });
+    }
+
+    fn chat(&mut self, message: String) {
+        let model = self
+            .selected_model
+            .clone()
+            .unwrap_or_else(|| self.config.ollama.model.clone());
+        self.chat.push(("user".to_owned(), message.clone()));
+        let user_turn = ChatTurn {
+            role: ChatRole::User,
+            text: message.clone(),
+            tools: Vec::new(),
+            at: store::now_iso(),
+        };
+        self.chat_turns.push(user_turn.clone());
+        let _ = self.events.send(Event::ChatAppend(user_turn));
+        let _ = self.events.send(Event::ChatBusy(true));
+
+        let events = self.events.clone();
+        let config = self.config.clone();
+        let history = self.chat.clone();
+        thread::spawn(move || {
+            let client = match ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote) {
+                Ok(client) => client,
+                Err(error) => {
+                    let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+                    let _ = events.send(Event::ChatBusy(false));
+                    return;
+                }
+            };
+            let system = config.prompts.system.as_deref();
+            let reply = client.chat(
+                &model,
+                system,
+                &history[..history.len().saturating_sub(1)],
+                &message,
+            );
+            let _ = events.send(Event::ChatBusy(false));
+            match reply {
+                Ok(reply) => {
+                    let _ = events.send(Event::ChatAppend(ChatTurn {
+                        role: ChatRole::Assistant,
+                        text: reply,
+                        tools: Vec::new(),
+                        at: store::now_iso(),
+                    }));
+                }
+                Err(error) => {
+                    let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+                }
+            }
+        });
+    }
+
+    fn git_status(&self) {
+        let events = self.events.clone();
+        let home = self.paths.home.clone();
+        thread::spawn(move || {
+            let _ = events.send(Event::Git(Load::Loading));
+            let report = git::status(None, &home).map_err(|error| error.to_string());
+            let _ = events.send(Event::Git(match report {
+                Ok(report) => Load::Ready(report),
+                Err(reason) => Load::Failed(reason),
+            }));
+        });
+    }
+
+    fn git_sync(&mut self) {
+        let events = self.events.clone();
+        let home = self.paths.home.clone();
+        self.spawn_job("git pull --ff-only".to_owned(), move |_cancel, report| {
+            if let Err(error) = git::sync(None, &home, &mut |entry| report(entry)) {
+                report(LogEntry::Error(error.to_string()));
+            }
+            let _ = events;
+        });
+    }
+
+    fn run_task(&mut self, name: String) {
+        let paths = self.paths.clone();
+        self.spawn_job(format!("Task {name}"), move |cancel, report| {
+            if let Err(error) = scripts::run(&name, &paths, cancel, report) {
+                report(LogEntry::Error(error.to_string()));
+            }
+        });
+    }
+
+    fn scan(&mut self, target: String) {
+        let target = target.trim().to_owned();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.net_cancel = Some(cancel.clone());
+        self.net_lines.clear();
+        let _ = self.events.send(Event::Net {
+            lines: Vec::new(),
+            running: true,
+        });
+        let events = self.events.clone();
+        let _ = self.events.send(Event::NetLine(format!(
+            "[NET] Scanning {}",
+            if target.is_empty() {
+                "the local /24"
+            } else {
+                &target
+            }
+        )));
+        let scan_target = (!target.is_empty()).then_some(target);
+        self.spawn_job("RustScan".to_owned(), move |cancel, report| {
+            let _ = events.send(Event::Net {
+                lines: Vec::new(),
+                running: true,
+            });
+            let mut lines = Vec::new();
+            let result = net::scan(
+                scan_target,
+                &mut |entry| {
+                    report(entry.clone());
+                    lines.push(entry.text().to_owned());
+                    let _ = events.send(Event::NetLine(entry.text().to_owned()));
+                },
+                cancel,
+            );
+            if let Err(error) = result {
+                report(LogEntry::Error(error.to_string()));
+                let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+            }
+            let _ = events.send(Event::Net {
+                lines,
+                running: false,
+            });
+        });
+    }
+
+    fn open_path(&self, path: &str) {
+        if let Err(error) = browser::open_path(std::path::Path::new(path)) {
+            self.notice(error.to_string(), NoticeTone::Danger);
+        }
+    }
+}

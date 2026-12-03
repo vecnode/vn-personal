@@ -1,64 +1,67 @@
 name: CI
 
-# Manual trigger only - run from the Actions tab (or `gh workflow run CI`)
-# when a package/build check is actually needed, not on every push/PR.
+# One platform, and it is the one this project ships.
+#
+# The gate runs **once per change**: on the pull request that brings it to `main`. A push
+# to `main` does not run it a second time, because the merge is a rebase — `main` moves to
+# exactly the commit the pull request already tested — and branches, including `dev`, run
+# nothing at all. A `v*` tag is the one deliberate exception: the release workflow calls
+# this file through `workflow_call`, so the tree that is published is built and tested by
+# the same gate before anything is attached to a release.
 on:
-  workflow_dispatch: {}
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/logo/**'
+      - 'assets/screenshots/**'
+  workflow_dispatch:
+  workflow_call:
+
+# A superseded push has nothing to say. Cancel it and let the cache serve the next one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
 
 jobs:
-  build:
-    name: fmt / clippy / build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+  check:
+    # The name is what a required status check on `main` refers to; renaming it means
+    # updating the branch protection with it.
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: cli
+          shared-key: vn-personal-ci
+          cache-on-failure: true
 
-      - name: cargo fmt --check
-        run: cargo fmt --manifest-path cli/Cargo.toml --check
+      # The same command a contributor runs: formatting, clippy with warnings denied,
+      # the whole test suite, the no-unsafe and layer audits, the dependency audit and
+      # the logo manifest.
+      - name: Check
+        run: cargo xtask ci
 
-      - name: cargo clippy
-        run: cargo clippy --manifest-path cli/Cargo.toml -p vn --all-targets -- -D warnings
-
-      - name: cargo build --locked
-        run: cargo build --manifest-path cli/Cargo.toml -p vn --locked
-
-      - name: cargo test --locked
-        run: cargo test --manifest-path cli/Cargo.toml -p vn --locked
-
-  supply-chain:
-    name: cargo-deny / cargo-audit
-    runs-on: ubuntu-latest
-    # rustsec/audit-check publishes its results as a GitHub check run, which
-    # needs this beyond the default read-only GITHUB_TOKEN.
-    permissions:
-      contents: read
-      checks: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: cargo-deny (advisories, licenses, bans)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          manifest-path: cli/Cargo.toml
-
-      - name: cargo-audit (RustSec advisory DB)
-        uses: rustsec/audit-check@v2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: cli
+      # A `#[cfg]` bug lives on the platform that is not being compiled. Clippy does not
+      # link, so the targets need no native libraries.
+      - name: Type-check the other two platforms
+        run: |
+          rustup target add x86_64-unknown-linux-gnu x86_64-apple-darwin
+          cargo clippy --workspace --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
+          cargo clippy --workspace --all-targets --target x86_64-apple-darwin -- -D warnings
