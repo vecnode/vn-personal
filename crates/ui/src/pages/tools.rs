@@ -245,18 +245,21 @@ pub fn bibliography(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
                     Kpi {
                         label: "Entradas",
                         value: &report.entries.to_string(),
+                        text: false,
                         support: Some("referências no .bib"),
                         foot: report.path.as_deref(),
                     },
                     Kpi {
                         label: "Citekeys",
                         value: &report.citekeys.to_string(),
+                        text: false,
                         support: Some("fixas em citekeys.json"),
                         foot: None,
                     },
                     Kpi {
                         label: "Itens",
                         value: items.as_str(),
+                        text: false,
                         support: Some("lidos do Zotero nesta sessão"),
                         foot: None,
                     },
@@ -460,18 +463,21 @@ fn facts_block(ui: &mut Ui, facts: &SysFacts) {
             Kpi {
                 label: "Máquina",
                 value: facts.host.as_str(),
+                text: true,
                 support: Some(facts.os.as_str()),
                 foot: Some(&format!("kernel {}", facts.kernel)),
             },
             Kpi {
                 label: "Processadores",
                 value: &facts.cpu_cores.to_string(),
+                text: false,
                 support: Some("núcleos lógicos"),
                 foot: None,
             },
             Kpi {
                 label: "Memória",
                 value: &format_bytes(facts.ram_used),
+                text: false,
                 support: Some(&format!(
                     "de {} · {}%",
                     format_bytes(facts.ram_total),
@@ -482,6 +488,7 @@ fn facts_block(ui: &mut Ui, facts: &SysFacts) {
             Kpi {
                 label: "Disco",
                 value: &format_bytes(facts.disk_available),
+                text: false,
                 support: Some(&format!(
                     "livres de {} · {}% usado",
                     format_bytes(facts.disk_total),

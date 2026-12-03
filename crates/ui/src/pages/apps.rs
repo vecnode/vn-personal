@@ -199,18 +199,21 @@ pub fn docker(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                     widgets::Kpi {
                         label: "A correr",
                         value: &running.to_string(),
+                        text: false,
                         support: Some("contentores neste momento"),
                         foot: None,
                     },
                     widgets::Kpi {
                         label: "Total",
                         value: &containers.len().to_string(),
+                        text: false,
                         support: Some("contentores que o Docker conhece"),
                         foot: None,
                     },
                     widgets::Kpi {
                         label: "Imagens",
                         value: &images.to_string(),
+                        text: false,
                         support: Some("no disco local"),
                         foot: None,
                     },

@@ -346,6 +346,12 @@ pub struct Kpi<'a> {
     pub support: Option<&'a str>,
     /// The quiet line at the bottom: how it was arrived at.
     pub foot: Option<&'a str>,
+    /// Whether the value is a name rather than a figure.
+    ///
+    /// A host name set at the figure size shouts, and beside a count it reads as the
+    /// biggest number in the row. A name is set at the body size instead: the figures
+    /// keep the taille, and the tile that names the machine stays a name.
+    pub text: bool,
 }
 
 /// The figures at the top of a page, one row each.
@@ -458,21 +464,25 @@ pub fn kpi_tiles(ui: &mut Ui, items: &[Kpi<'_>], columns: usize) {
                     micro_label(ui, item.label, palette.text_3);
                     ui.add_space(3.0);
                     // The figure leads the tile; a narrow column truncates it rather than
-                    // pushing the tile wider than the page.
+                    // pushing the tile wider than the page. A name (a host, an operating
+                    // system) is set at the body size: at the figure size it would be the
+                    // largest "number" in a row of counts.
+                    let size = if item.text {
+                        theme::BODY
+                    } else {
+                        theme::FIGURE_SMALL
+                    };
                     ui.add(
-                        egui::Label::new(
-                            RichText::new(item.value)
-                                .size(theme::FIGURE_SMALL)
-                                .strong()
-                                .color(palette.text),
-                        )
-                        .truncate(),
+                        egui::Label::new(RichText::new(item.value).size(size).strong().color(palette.text))
+                            .truncate(),
                     )
                     .on_hover_text(item.value);
                     if let Some(support) = item.support {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(support).size(theme::CAPTION).color(palette.text_3),
+                                RichText::new(support)
+                                    .size(theme::BODY_SMALL)
+                                    .color(palette.text_3),
                             )
                             .truncate(),
                         )

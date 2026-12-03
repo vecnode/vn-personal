@@ -117,30 +117,35 @@ pub fn overview(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
             Kpi {
                 label: "Contentores",
                 value: &format!("{running} / {total}"),
+                text: false,
                 support: Some("a correr"),
                 foot: Some(&format!("{images} imagem(ns) no disco")),
             },
             Kpi {
                 label: "Aplicações",
                 value: &format!("{} / 6", world.apps_running()),
+                text: false,
                 support: Some("prontas a abrir"),
                 foot: Some("Docker, 127.0.0.1"),
             },
             Kpi {
                 label: "Modelos",
                 value: &models.to_string(),
+                text: false,
                 support: Some("instalados"),
                 foot: world.active_model(),
             },
             Kpi {
                 label: "Documentos",
                 value: &library.to_string(),
+                text: false,
                 support: Some("PDFs na biblioteca"),
                 foot: world.paths.library.as_deref(),
             },
             Kpi {
                 label: "Disco livre",
                 value: &format_bytes(disk_free),
+                text: false,
                 support: Some("livres"),
                 foot: Some(&format!("de {}", format_bytes(disk_total))),
             },
@@ -159,7 +164,7 @@ pub fn overview(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
     });
 
     ui.add_space(16.0);
-    widgets::section(ui, "Atividade recente", Some("tudo"), None);
+    widgets::section(ui, "Atividade recente", None, None);
     widgets::card(ui, |ui| {
         let entries: Vec<&LogEntry> = world.output.entries.iter().rev().take(8).collect();
         if entries.is_empty() {
