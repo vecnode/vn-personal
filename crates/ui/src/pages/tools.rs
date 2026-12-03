@@ -225,7 +225,7 @@ pub fn bibliography(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
             } else {
                 report.items.to_string()
             };
-            widgets::kpi_rows(
+            widgets::kpi_tiles(
                 ui,
                 &[
                     Kpi {
@@ -247,6 +247,7 @@ pub fn bibliography(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
                         foot: None,
                     },
                 ],
+                3,
             );
             ui.add_space(14.0);
             widgets::card(ui, |ui| {
@@ -377,7 +378,7 @@ pub fn system(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
 }
 
 fn facts_block(ui: &mut Ui, facts: &SysFacts) {
-    widgets::kpi_rows(
+    widgets::kpi_tiles(
         ui,
         &[
             Kpi {
@@ -416,6 +417,7 @@ fn facts_block(ui: &mut Ui, facts: &SysFacts) {
                 foot: None,
             },
         ],
+        4,
     );
 }
 

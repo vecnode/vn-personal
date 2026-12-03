@@ -72,25 +72,25 @@ pub fn overview(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
     let library = world.library.ready().map_or(0, |library| library.docs.len());
     let models = world.models().len();
 
-    widgets::kpi_rows(
+    widgets::kpi_tiles(
         ui,
         &[
             Kpi {
                 label: "Contentores",
                 value: &format!("{running} / {total}"),
-                support: Some("a correr, de todos os que o Docker conhece"),
+                support: Some("a correr"),
                 foot: Some(&format!("{images} imagem(ns) no disco")),
             },
             Kpi {
                 label: "Aplicações",
                 value: &format!("{} / 6", world.apps_running()),
                 support: Some("prontas a abrir"),
-                foot: Some("Docker, sempre em 127.0.0.1"),
+                foot: Some("Docker, 127.0.0.1"),
             },
             Kpi {
                 label: "Modelos",
                 value: &models.to_string(),
-                support: Some("instalados no Ollama local"),
+                support: Some("instalados"),
                 foot: world.active_model(),
             },
             Kpi {
@@ -102,10 +102,11 @@ pub fn overview(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
             Kpi {
                 label: "Disco livre",
                 value: &format_bytes(disk_free),
-                support: Some("em todos os volumes"),
+                support: Some("livres"),
                 foot: Some(&format!("de {}", format_bytes(disk_total))),
             },
         ],
+        5,
     );
 
     ui.add_space(18.0);

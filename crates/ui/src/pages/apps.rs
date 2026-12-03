@@ -141,7 +141,7 @@ pub fn docker(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
             disk,
         } => {
             let running = containers.iter().filter(|row| row.is_running()).count();
-            widgets::kpi_rows(
+            widgets::kpi_tiles(
                 ui,
                 &[
                     widgets::Kpi {
@@ -163,6 +163,7 @@ pub fn docker(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                         foot: None,
                     },
                 ],
+                3,
             );
             ui.add_space(14.0);
 

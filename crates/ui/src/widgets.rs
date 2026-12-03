@@ -420,6 +420,67 @@ pub fn kpi_rows(ui: &mut Ui, items: &[Kpi<'_>]) {
         });
 }
 
+/// The figures at the top of a page, as compact tiles: one to five across.
+///
+/// [`kpi_rows`] gives every figure a full-width row with room for a sentence under it.
+/// That is right for a dashboard whose figures are the page's argument, and wrong for a
+/// strip of five counters: five rows of a hundred points is half a screen before the
+/// first card. This lays the same [`Kpi`] vocabulary out as tiles, so the strip is one
+/// band high and the page below it starts where a person expects.
+pub fn kpi_tiles(ui: &mut Ui, items: &[Kpi<'_>], columns: usize) {
+    if items.is_empty() {
+        return;
+    }
+    let palette = palette(ui.ctx());
+    let columns = columns.clamp(1, 5).min(items.len().max(1));
+    ui.columns(columns, |cells| {
+        for (index, item) in items.iter().enumerate() {
+            let ui = &mut cells[index % columns];
+            egui::Frame::new()
+                .fill(palette.surface)
+                .stroke(Stroke::new(1.0, palette.border))
+                .corner_radius(theme::radius())
+                .inner_margin(egui::Margin::symmetric(14, 10))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    // A tile is one fact: the label, the number and a line under it. The
+                    // window's paragraph gap would turn three lines into a column.
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    micro_label(ui, item.label, palette.text_3);
+                    ui.add_space(3.0);
+                    // The figure leads the tile; a narrow column truncates it rather than
+                    // pushing the tile wider than the page.
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(item.value)
+                                .size(theme::FIGURE_SMALL)
+                                .strong()
+                                .color(palette.text),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(item.value);
+                    if let Some(support) = item.support {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(support).size(theme::CAPTION).color(palette.text_3),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(support);
+                    }
+                    if let Some(foot) = item.foot {
+                        ui.add(
+                            egui::Label::new(RichText::new(foot).size(theme::CAPTION).color(palette.text_4))
+                                .truncate(),
+                        )
+                        .on_hover_text(foot);
+                    }
+                });
+        }
+    });
+}
+
 /// The same figures, two to a row.
 ///
 /// The vocabulary is [`kpi_rows`]' — a micro label, the sentence saying what the number
