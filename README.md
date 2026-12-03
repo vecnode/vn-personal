@@ -42,11 +42,13 @@ on this machine and the loopback MCP server.
 **Windows 10/11, 64 bits.** Download `vn-personal-<version>-windows-x86_64.zip` from the
 [releases](https://github.com/vecnode/vn-personal/releases), check it against the
 `SHA256SUMS.txt` beside it, and run `vn-personal.exe`. There is no installer and no
-administrator consent: the data folder is created on the first launch.
+administrator consent: the data folder is created on the first launch. If Windows marks a
+downloaded archive, open its **Properties**, tick **Unblock**, and extract it first.
 
-**Linux.** Download `vn-personal-<version>-source.zip`, unpack it, and run
-`./scripts/run.sh`. It builds the release binary with cargo, so Rust 1.95 or newer is the
-only prerequisite, and nothing is installed system-wide.
+**Any platform, from source.** Download `vn-personal-<version>-source.zip`, unpack it, and
+run `./scripts/run.sh` (or `scripts\run.bat` on Windows). It builds the release binaries
+with cargo, so Rust 1.95 or newer is the only prerequisite, and nothing is installed
+system-wide.
 
 The configuration lives at `~/.config/vn/config.toml` (`%APPDATA%\vn\config.toml` on
 Windows); sessions and logs live under `~/.local/share/vn` (`%LOCALAPPDATA%\vn`). The
