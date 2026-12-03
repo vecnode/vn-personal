@@ -92,10 +92,10 @@ the ink square gives the eye a solid silhouette at any size.
 
 | Family | For |
 |---|---|
-| `vn-personal.svg`, `vn-personal-512.png` | Light backgrounds. Ink linework, verdigris inlay. |
-| `vn-personal-white.svg`, `vn-personal-white-512.png` | Dark backgrounds. White linework, verdigris inlay. |
-| `vn-personal-app.svg`, `vn-personal-app-512.png` | An application icon: the mark on the suite's ink tile, with white ridges. |
-| `preview-light.html`, `preview-dark.html`, `preview-app.html` | The source pages the PNGs were captured from. |
+| `vn-personal.svg`, `vn-personal-512.png` | Light backgrounds. Ink linework, verdigris inlay, transparent canvas. |
+| `vn-personal-white.svg`, `vn-personal-white-512.png` | Dark backgrounds. White linework, verdigris inlay, transparent canvas. |
+| `vn-personal-app.svg`, `vn-personal-app-512.png` | An application icon: the mark on the suite's ink tile, with white ridges; the corners outside the tile are transparent. |
+| `preview-light.html`, `preview-dark.html`, `preview-app.html` | Page-sized visual references. They are not the rendering source. |
 
 If a target takes raw bytes rather than a file, the window builds the icon itself from
 `crates/ui/src/brand.rs` — the same geometry and colours, rasterised at 64 px at start-up,
@@ -125,9 +125,11 @@ so the title bar, the header and the source assets cannot disagree.
 ## Regenerating
 
 The SVGs are the source of truth. The current PNGs were rendered at 512 × 512 from the
-three `preview-*.html` pages (a headless browser, clipped to the `.mark` square), and the
-pages are committed so the rendering is reproducible. A future `cargo xtask logo` will own
-every size, the `.rgba` files and `MANIFEST.toml`, as it does in the other two applications.
+SVGs in a headless browser with a transparent default background, so the mark sits on the
+README's own surface and the application tile keeps only its rounded square. The
+`preview-*.html` pages remain as page-sized visual references. A future `cargo xtask logo`
+will own every size, the `.rgba` files and `MANIFEST.toml`, as it does in the other two
+applications.
 
 ## Licence
 

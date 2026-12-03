@@ -29,16 +29,22 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
-    let paths = Paths::resolve(None, None);
+    let mut paths = Paths::resolve(None, None);
+    let log_paths = paths.clone();
+    startup_log(&log_paths, "launch");
     if std::env::args_os().any(|argument| argument.to_string_lossy() == "--diagnose") {
         diagnose(&paths);
+        startup_log(&log_paths, "diagnose finished");
         return Ok(());
     }
 
     let loaded = store::load_or_init(&paths);
-    let (mut config, config_error) = match loaded {
+    let (mut config, mut config_error) = match loaded {
         Ok(loaded) => (loaded.config, None),
-        Err(error) => (AppConfig::default(), Some(error.to_string())),
+        Err(error) => {
+            startup_log(&log_paths, &format!("configuration: {error}"));
+            (AppConfig::default(), Some(error.to_string()))
+        }
     };
     if let Some(theme) = arg_value("--theme") {
         config.ui.theme = if theme.eq_ignore_ascii_case("dark") {
@@ -56,10 +62,38 @@ fn main() -> eframe::Result<()> {
     } else {
         match InstanceGuard::acquire(&paths.data_dir) {
             Ok(guard) => Some(guard),
-            Err(error) => {
-                eprintln!("vn-personal: {error}");
+            Err(vnp_host::instance::LockError::Held) => {
+                eprintln!("vn-personal: another window is already open");
+                startup_log(&log_paths, "another window holds the lock; wake requested");
                 let _ = vnp_host::instance::request_wake(&paths.data_dir);
                 return Ok(());
+            }
+            Err(vnp_host::instance::LockError::Io(error)) => {
+                // A data folder the process may read but not write must not turn into a
+                // window that never appears: fall back to a session folder under the
+                // system temp, say so in the window, and keep running.
+                let fallback = std::env::temp_dir().join("vn-personal-data");
+                match InstanceGuard::acquire(&fallback) {
+                    Ok(guard) => {
+                        let note = format!(
+                            "A pasta de dados habitual não é gravável ({error}). \
+                             Esta sessão usa {}; as definições continuam em {}.",
+                            fallback.display(),
+                            paths.config_file.display()
+                        );
+                        paths = paths.with_data_dir(fallback);
+                        config_error = Some(note);
+                        startup_log(&paths, "data folder not writable; using the temp folder");
+                        Some(guard)
+                    }
+                    Err(fallback_error) => {
+                        config_error = Some(format!(
+                            "A pasta de dados habitual não é gravável ({error}) e a pasta \
+                             temporária também não ({fallback_error}). A janela abre sem gravar."
+                        ));
+                        None
+                    }
+                }
             }
         }
     };
@@ -92,6 +126,19 @@ fn main() -> eframe::Result<()> {
             )))
         }),
     )
+    .inspect_err(|error| {
+        startup_log(&log_paths, &format!("eframe failed: {error}"));
+    })
+}
+
+/// Leave a line behind for a release build, whose console is not attached.
+fn startup_log(paths: &Paths, message: &str) {
+    let line = format!(
+        "{} vn-personal {}: {message}",
+        vnp_core::time::format_unix(store::now_unix()),
+        env!("CARGO_PKG_VERSION")
+    );
+    let _ = store::append_log(paths, &line);
 }
 
 fn arg_value(flag: &str) -> Option<String> {

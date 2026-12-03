@@ -61,6 +61,19 @@ impl Paths {
         }
     }
 
+    /// The same paths with the data folder moved, keeping the configuration, repository,
+    /// home and Desktop. Used when the configured data folder is not writable: the window
+    /// still opens, with a notice, instead of exiting behind a hidden console.
+    #[must_use]
+    pub fn with_data_dir(&self, data_dir: PathBuf) -> Self {
+        Self {
+            data_dir: data_dir.clone(),
+            sessions_dir: data_dir.join("sessions"),
+            logs_dir: data_dir.join("logs"),
+            ..self.clone()
+        }
+    }
+
     /// The folder `vn run` scripts are resolved from.
     ///
     /// # Errors

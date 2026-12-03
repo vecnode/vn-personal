@@ -1,7 +1,7 @@
 # AGENTS.md — vn-personal
 
-Guidance for contributors and AI agents. `CLAUDE.md` points here so both toolchains read
-the same instructions.
+Guidance for contributors and AI agents. This is the single source of truth for both
+toolchains.
 
 ## What this is
 
