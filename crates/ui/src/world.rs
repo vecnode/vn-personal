@@ -134,6 +134,10 @@ pub struct World {
     pub library: Load<LibraryState>,
     /// The Desktop downloads.
     pub downloads: Load<DownloadsState>,
+    /// The programs the dependency check found, when it has run.
+    pub dependencies: Option<Vec<vnp_core::dependencies::Dependency>>,
+    /// The peripherals the check found, when it has run.
+    pub peripherals: Option<Vec<vnp_core::peripherals::Device>>,
     /// The MCP server.
     pub mcp: McpState,
     /// The configuration.
@@ -181,6 +185,8 @@ impl Default for World {
             net: NetView::default(),
             library: Load::Unknown,
             downloads: Load::Unknown,
+            dependencies: None,
+            peripherals: None,
             mcp: McpState {
                 enabled: true,
                 running: false,

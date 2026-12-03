@@ -76,6 +76,10 @@ pub enum Event {
     NetChecking(bool),
     /// The internet check's answer.
     NetCheck(vnp_core::net::Connectivity),
+    /// What the dependency check found.
+    Dependencies(Vec<vnp_core::dependencies::Dependency>),
+    /// What the peripheral check found.
+    Peripherals(Vec<vnp_core::peripherals::Device>),
     /// The MCP server's state.
     Mcp(McpState),
     /// Forget the activity log.
@@ -682,6 +686,7 @@ impl State {
                     missing.push(dependency.program);
                 }
             }
+            let _ = events.send(Event::Dependencies(found));
             if missing.is_empty() {
                 let _ = events.send(Event::Notice(
                     "Todas as dependências estão instaladas.".to_owned(),
@@ -700,11 +705,13 @@ impl State {
     }
 
     fn check_peripherals(&mut self) {
+        let events = self.events.clone();
         self.spawn_job(
             "Periféricos".to_owned(),
             move |_cancel, report| match peripherals::check() {
                 Ok(devices) if devices.is_empty() => {
                     report(LogEntry::Info("[PERIPH] nenhum periférico ligado".to_owned()));
+                    let _ = events.send(Event::Peripherals(devices));
                 }
                 Ok(devices) => {
                     for (kind, names) in vnp_core::peripherals::grouped(&devices) {
@@ -714,6 +721,7 @@ impl State {
                             names.join(", ")
                         )));
                     }
+                    let _ = events.send(Event::Peripherals(devices));
                 }
                 Err(error) => report(LogEntry::Error(format!("[PERIPH] {error}"))),
             },

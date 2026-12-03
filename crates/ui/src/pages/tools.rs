@@ -4,7 +4,7 @@ use std::path::Path;
 
 use egui::{RichText, Ui};
 
-use vnp_core::state::{AiStatus, BibState, GitReport, Load, SysFacts};
+use vnp_core::state::{AiStatus, BibState, DockerState, GitReport, Load, SysFacts};
 use vnp_core::system::{format_bytes, percent};
 
 use crate::action::Action;
@@ -684,31 +684,37 @@ fn git_table(ui: &mut Ui, report: &GitReport) {
 }
 
 /// The tasks: the scripts that remain, and the ones that live in the process.
+///
+/// A native task shows what its last run found, right under the row — the dependency table,
+/// the peripherals, the Ollama or Docker state — instead of leaving the answer in the
+/// activity log. The script rows still name their file, because that is what they run.
 pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     let windows = cfg!(windows);
+    let shown: Vec<&vnp_core::scripts::Task> = vnp_core::scripts::TASKS
+        .iter()
+        .filter(|task| task.hosts_allows(windows))
+        .collect();
+    let native_count = shown.iter().filter(|task| task.native.is_some()).count();
+    let script_count = shown.len() - native_count;
     widgets::footnote(
         ui,
-        "Cada linha é um nome fixo. As tarefas nativas correm dentro da janela, sem script; \
-         as restantes resolvem para um ficheiro dentro de scripts/ ou dotfiles/. Não há \
-         caminhos arbitrários nem strings de shell.",
+        &format!(
+            "{native_count} tarefas correm dentro da janela, sem script; {script_count} \
+             resolvem para um ficheiro dentro de scripts/ ou dotfiles/. Não há caminhos \
+             arbitrários nem strings de shell."
+        ),
     );
     ui.add_space(10.0);
     let mut groups: Vec<&'static str> = Vec::new();
-    for task in vnp_core::scripts::TASKS {
-        if !task.hosts_allows(windows) {
-            continue;
-        }
+    for task in &shown {
         if !groups.contains(&task.group) {
             groups.push(task.group);
         }
     }
     for group in groups {
         widgets::section(ui, group, None, None);
-        for task in vnp_core::scripts::TASKS
-            .iter()
-            .filter(|task| task.group == group && task.hosts_allows(windows))
-        {
+        for task in shown.iter().filter(|task| task.group == group) {
             widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
@@ -741,19 +747,96 @@ pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                                 }
                             }
                         }
+                        if let Some((text, tone)) = native_status(task.native, world) {
+                            widgets::pill(ui, &text, tone);
+                        }
                         match task.native {
                             Some(_) => widgets::badge(ui, "nativo", Tone::Slate),
                             None => widgets::badge(ui, task.script, Tone::Slate),
                         };
                     });
                 });
+                if let Some(native) = task.native {
+                    native_result(ui, native, world);
+                }
             });
             ui.add_space(6.0);
         }
         ui.add_space(8.0);
     }
-    let _ = world;
     actions
+}
+
+/// The state a native launch is already in, before it is run.
+fn native_status(native: Option<vnp_core::scripts::NativeTask>, world: &World) -> Option<(String, Tone)> {
+    use vnp_core::scripts::NativeTask;
+    match native? {
+        NativeTask::OllamaCheck | NativeTask::OllamaOpen => match &world.ai.status {
+            AiStatus::Ready { models, .. } => {
+                Some((format!("ligado · {} modelo(s)", models.len()), Tone::Ok))
+            }
+            AiStatus::Off { .. } => Some(("não responde".to_owned(), Tone::Danger)),
+            AiStatus::Unknown => None,
+        },
+        NativeTask::DockerOpen => Some(match &world.docker {
+            DockerState::Up { .. } => ("a responder".to_owned(), Tone::Ok),
+            DockerState::Denied { .. } => ("acesso recusado".to_owned(), Tone::Warn),
+            DockerState::Down { .. } => ("não responde".to_owned(), Tone::Danger),
+            DockerState::Unknown => return None,
+        }),
+        NativeTask::Dependencies | NativeTask::Peripherals => None,
+    }
+}
+
+/// What a check found, drawn inside its own row.
+fn native_result(ui: &mut Ui, native: vnp_core::scripts::NativeTask, world: &World) {
+    use vnp_core::scripts::NativeTask;
+    match native {
+        NativeTask::Dependencies => {
+            let Some(found) = &world.dependencies else {
+                return;
+            };
+            ui.add_space(8.0);
+            let columns = [
+                Column::new("Programa"),
+                Column::new("Versão").optional(),
+                Column::at("Estado", 100.0),
+            ];
+            widgets::table(
+                ui,
+                &columns,
+                found,
+                |_| false,
+                |cells, dependency| {
+                    cells.strong(dependency.program);
+                    cells.muted(&dependency.version);
+                    cells.custom(|ui| {
+                        if dependency.present {
+                            widgets::pill(ui, "ok", Tone::Ok);
+                        } else if dependency.required {
+                            widgets::pill(ui, "em falta", Tone::Danger);
+                        } else {
+                            widgets::pill(ui, "opcional", Tone::Slate);
+                        }
+                    });
+                },
+            );
+        }
+        NativeTask::Peripherals => {
+            let Some(devices) = &world.peripherals else {
+                return;
+            };
+            ui.add_space(8.0);
+            if devices.is_empty() {
+                widgets::caption(ui, "Nenhum periférico ligado.");
+                return;
+            }
+            for (kind, names) in vnp_core::peripherals::grouped(devices) {
+                fact(ui, kind.label(), &names.join(" · "));
+            }
+        }
+        NativeTask::OllamaCheck | NativeTask::OllamaOpen | NativeTask::DockerOpen => {}
+    }
 }
 
 trait TaskHosts {
@@ -827,5 +910,47 @@ mod tests {
         assert_eq!(verdict_pill(Verdict::DnsOnly), ("só nomes", Tone::Warn));
         assert_eq!(verdict_pill(Verdict::ReachOnly), ("sem nomes", Tone::Warn));
         assert_eq!(verdict_pill(Verdict::Offline), ("sem ligação", Tone::Danger));
+    }
+
+    #[test]
+    fn the_native_rows_show_the_state_they_are_already_in() {
+        use vnp_core::scripts::NativeTask;
+        let mut world = World::default();
+        assert!(native_status(None, &world).is_none());
+        assert!(native_status(Some(NativeTask::Dependencies), &world).is_none());
+        assert!(native_status(Some(NativeTask::DockerOpen), &world).is_none());
+
+        world.docker = DockerState::Up {
+            containers: Vec::new(),
+            images: 0,
+            disk: None,
+        };
+        assert_eq!(
+            native_status(Some(NativeTask::DockerOpen), &world),
+            Some(("a responder".to_owned(), Tone::Ok))
+        );
+        world.docker = DockerState::Denied {
+            reason: "pipe".to_owned(),
+        };
+        assert_eq!(
+            native_status(Some(NativeTask::DockerOpen), &world),
+            Some(("acesso recusado".to_owned(), Tone::Warn))
+        );
+
+        world.ai.status = AiStatus::Ready {
+            host: "http://127.0.0.1:11434".to_owned(),
+            models: Vec::new(),
+        };
+        assert_eq!(
+            native_status(Some(NativeTask::OllamaCheck), &world),
+            Some(("ligado · 0 modelo(s)".to_owned(), Tone::Ok))
+        );
+        world.ai.status = AiStatus::Off {
+            reason: "off".to_owned(),
+        };
+        assert_eq!(
+            native_status(Some(NativeTask::OllamaOpen), &world),
+            Some(("não responde".to_owned(), Tone::Danger))
+        );
     }
 }
