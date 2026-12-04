@@ -99,6 +99,13 @@ impl Confirm {
     }
 }
 
+/// The strip above the rail and the page.
+///
+/// It was 58 points: a 32-point tile, two lines of type and a chip. The same facts fit on
+/// one line — the mark, the name, the two states and the theme — in 18, which is 70% less,
+/// and the page starts where the eye expects it.
+const TOP_BAR_HEIGHT: f32 = 18.0;
+
 /// The window's own state: what is on screen, not what is true about the machine.
 pub struct Window {
     /// Which page is showing.
@@ -234,33 +241,38 @@ impl Window {
     fn top_bar(&mut self, root: &mut egui::Ui, world: &World, actions: &mut Vec<Action>) {
         let palette = theme::palette(root.ctx());
         egui::Panel::top("top")
-            .exact_size(58.0)
+            .exact_size(TOP_BAR_HEIGHT)
             .frame(
                 egui::Frame::new()
                     .fill(palette.surface)
-                    .inner_margin(egui::Margin::symmetric(18, 8)),
+                    .inner_margin(egui::Margin::symmetric(18, 0)),
             )
             .show(root, |ui| {
+                // One line, not two: the strip carries a name, two states and a theme,
+                // and every point it spends is a point the page does not get.
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.spacing_mut().button_padding = Vec2::new(3.0, 0.0);
                 ui.horizontal_centered(|ui| {
-                    brand::tile_inline(ui, 32.0);
-                    ui.add_space(9.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(
-                            RichText::new("vn-personal")
-                                .size(15.0)
-                                .family(crate::fonts::semibold())
-                                .color(palette.text),
-                        );
-                        ui.label(
-                            RichText::new("Documentos, transferências e a máquina.")
-                                .size(10.5)
-                                .color(palette.text_3),
-                        );
-                    });
+                    brand::tile_inline(ui, 14.0);
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("vn-personal")
+                            .size(11.0)
+                            .family(crate::fonts::semibold())
+                            .color(palette.text),
+                    )
+                    .on_hover_text("Documentos, transferências e a máquina.");
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let theme_label = if self.dark { "claro" } else { "escuro" };
-                        if widgets::chip(ui, false, theme_label).clicked() {
+                        let theme = ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(theme_label).size(10.0).color(palette.text_3),
+                                )
+                                .frame(false),
+                            )
+                            .on_hover_text("Mudar o tema");
+                        if theme.clicked() {
                             self.dark = !self.dark;
                             actions.push(Action::SetTheme(if self.dark {
                                 vnp_core::settings::Theme::Dark
@@ -268,11 +280,15 @@ impl Window {
                                 vnp_core::settings::Theme::Light
                             }));
                         }
-                        ui.add_space(8.0);
+                        ui.add_space(10.0);
                         if world.busy() {
-                            ui.spinner();
-                            widgets::caption(ui, &format!("{} em curso", world.running_jobs()));
-                            ui.add_space(8.0);
+                            ui.add(egui::Spinner::new().size(10.0));
+                            ui.label(
+                                RichText::new(format!("{} em curso", world.running_jobs()))
+                                    .size(9.5)
+                                    .color(palette.text_3),
+                            );
+                            ui.add_space(10.0);
                         }
                         status_dot(
                             ui,
@@ -497,14 +513,14 @@ impl Window {
         let Some(confirm) = self.confirm.clone() else {
             return;
         };
-        let mut close = false;
+        let mut cancel = false;
         let mut run = false;
-        egui::Window::new(confirm.title())
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.set_max_width(480.0);
+        let shown = crate::modal::show(
+            ctx,
+            "confirm",
+            &confirm.title(),
+            crate::modal::Size::width(480.0),
+            |ui| {
                 ui.label(
                     RichText::new(confirm.sentence())
                         .size(theme::BODY_SMALL)
@@ -513,33 +529,37 @@ impl Window {
                 if confirm.needs_word() {
                     ui.add_space(8.0);
                     ui.label(
-                        RichText::new("Type yes to confirm.")
+                        RichText::new("Escreve «sim» para confirmar.")
                             .size(theme::CAPTION)
                             .color(theme::palette(ctx).text_3),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.confirm_word)
-                            .hint_text("yes")
+                            .hint_text("sim")
                             .desired_width(f32::INFINITY),
                     );
                 }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    if widgets::button(ui, "Cancel").clicked() {
-                        close = true;
+                    if widgets::button(ui, "Cancelar").clicked() {
+                        cancel = true;
+                        ui.close();
                     }
-                    let enabled = !confirm.needs_word() || self.confirm_word.trim() == "yes";
-                    if widgets::button_enabled(ui, "Continue", enabled).clicked() {
+                    let enabled = !confirm.needs_word() || self.confirm_word.trim() == "sim";
+                    if widgets::button_enabled(ui, "Continuar", enabled).clicked() {
                         run = true;
+                        ui.close();
                     }
                 });
-            });
-        if close {
-            self.confirm = None;
-            self.confirm_word.clear();
-        }
+            },
+        );
         if run {
             actions.push(confirm.action());
+            self.confirm = None;
+            self.confirm_word.clear();
+            return;
+        }
+        if shown.closed || cancel {
             self.confirm = None;
             self.confirm_word.clear();
         }
@@ -549,25 +569,24 @@ impl Window {
         let Some(container) = self.logs_for.clone() else {
             return;
         };
-        let mut open = true;
-        egui::Window::new(format!("Logs · {container}"))
-            .collapsible(false)
-            .resizable(true)
-            .default_size(Vec2::new(720.0, 420.0))
-            .open(&mut open)
-            .show(ctx, |ui| {
-                if widgets::button(ui, "Refresh").clicked() {
+        let shown = crate::modal::show(
+            ctx,
+            "logs",
+            &format!("Logs · {container}"),
+            crate::modal::Size::fixed(760.0, 460.0),
+            |ui| {
+                if widgets::button(ui, "Recarregar").clicked() {
                     actions.push(Action::DockerLogs(container.clone()));
                 }
                 ui.add_space(6.0);
                 egui::ScrollArea::both()
                     .auto_shrink([false, false])
-                    .max_height(340.0)
+                    .max_height(360.0)
                     .show(ui, |ui| {
                         ui.add(
                             egui::Label::new(
                                 RichText::new(if world.logs_text.is_empty() {
-                                    "Reading the log…"
+                                    "A ler o registo…"
                                 } else {
                                     &world.logs_text
                                 })
@@ -578,8 +597,9 @@ impl Window {
                             .selectable(true),
                         );
                     });
-            });
-        if !open {
+            },
+        );
+        if shown.closed {
             self.logs_for = None;
         }
     }
@@ -618,11 +638,11 @@ fn key_for(number: usize) -> egui::Key {
 fn status_dot(ui: &mut egui::Ui, label: &str, ok: bool, word: &str) {
     let palette = theme::palette(ui.ctx());
     let colour = if ok { palette.ok } else { palette.text_4 };
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-    ui.painter().circle_filled(rect.center(), 3.5, colour);
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
+    ui.painter().circle_filled(rect.center(), 3.0, colour);
     ui.label(
         RichText::new(format!("{label} · {word}"))
-            .size(10.5)
+            .size(9.5)
             .color(palette.text_3),
     );
 }

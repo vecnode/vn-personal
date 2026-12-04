@@ -19,6 +19,8 @@ const ICON_SIDE: u32 = 64;
 
 fn main() -> eframe::Result<()> {
     let page = arg_value("--page").and_then(|slug| Page::from_slug(&slug));
+    // Screenshot mode: the log window is opened for a named container, like `--page`.
+    let logs = arg_value("--logs");
     if let Some(slug) = arg_value("--page")
         && page.is_none()
     {
@@ -66,7 +68,7 @@ fn main() -> eframe::Result<()> {
     // One window per data folder. A second launch asks the first to come forward and
     // exits. `--page` is the screenshot mode and deliberately skips the lock, so several
     // pages can be photographed side by side.
-    let guard = if page.is_some() {
+    let guard = if page.is_some() || logs.is_some() {
         None
     } else {
         match InstanceGuard::acquire(&paths.data_dir) {
@@ -130,6 +132,7 @@ fn main() -> eframe::Result<()> {
                 paths,
                 config,
                 page,
+                logs,
                 guard,
                 config_error,
             )))

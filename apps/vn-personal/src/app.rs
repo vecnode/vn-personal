@@ -32,6 +32,7 @@ impl App {
         paths: Paths,
         config: AppConfig,
         page: Option<Page>,
+        logs: Option<String>,
         guard: Option<InstanceGuard>,
         config_error: Option<String>,
     ) -> Self {
@@ -54,8 +55,14 @@ impl App {
         if let Some(page) = page {
             window.set_page(page);
         }
+        if let Some(container) = &logs {
+            window.logs_for = Some(container.clone());
+        }
         let data_dir = paths.data_dir.clone();
         let worker = Worker::spawn(paths, config);
+        if let Some(container) = logs {
+            worker.send(Action::DockerLogs(container));
+        }
         Self {
             window,
             world,
