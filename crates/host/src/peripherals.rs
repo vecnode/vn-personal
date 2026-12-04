@@ -10,6 +10,7 @@ use vnp_core::peripherals::parse_lsusb;
 #[cfg(target_os = "windows")]
 use vnp_core::peripherals::parse_pnputil;
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 use crate::runner;
 
 /// Read every connected peripheral this host can enumerate.
