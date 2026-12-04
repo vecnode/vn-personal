@@ -291,11 +291,5 @@ pub fn about(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
             ],
         );
     });
-    ui.add_space(10.0);
-    widgets::footnote(
-        ui,
-        "A marca é o cristal da suite, com o inlay em verdigris. O resto da geometria não muda \
-         entre aplicações: só a cor diz qual delas está aberta.",
-    );
     Vec::new()
 }
