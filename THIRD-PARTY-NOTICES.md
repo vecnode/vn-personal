@@ -1,7 +1,7 @@
 # Third-party notices
 
 Every crate the build resolves, with the licence it keeps. Generated from
-`cargo metadata` at version 0.1.2. The build gate keeps the tree inside the licence
+`cargo metadata` at version 0.1.3. The build gate keeps the tree inside the licence
 policy in `AGENTS.md`.
 
 | Crate | Version | Licence |
@@ -96,7 +96,7 @@ policy in `AGENTS.md`.
 | `dlib` | 0.5.3 | MIT |
 | `document-features` | 0.2.12 | MIT OR Apache-2.0 |
 | `downcast-rs` | 1.2.1 | MIT/Apache-2.0 |
-| `dpi` | 0.1.2 | Apache-2.0 AND MIT |
+| `dpi` | 0.1.3 | Apache-2.0 AND MIT |
 | `ecolor` | 0.37.0 | MIT OR Apache-2.0 |
 | `eframe` | 0.37.0 | MIT OR Apache-2.0 |
 | `egui` | 0.37.0 | MIT OR Apache-2.0 |
@@ -179,7 +179,7 @@ policy in `AGENTS.md`.
 | `libc` | 0.2.191 | MIT OR Apache-2.0 |
 | `libloading` | 0.8.9 | ISC |
 | `libm` | 0.2.16 | MIT |
-| `libredox` | 0.1.25 | MIT |
+| `libredox` | 0.1.35 | MIT |
 | `linebender_resource_handle` | 0.1.1 | Apache-2.0 OR MIT |
 | `linux-raw-sys` | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `linux-raw-sys` | 0.4.15 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
@@ -296,7 +296,7 @@ policy in `AGENTS.md`.
 | `serde_core` | 1.0.229 | MIT OR Apache-2.0 |
 | `serde_derive` | 1.0.229 | MIT OR Apache-2.0 |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 |
-| `serde_repr` | 0.1.21 | MIT OR Apache-2.0 |
+| `serde_repr` | 0.1.31 | MIT OR Apache-2.0 |
 | `serde_spanned` | 0.6.9 | MIT OR Apache-2.0 |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 |
 | `shlex` | 2.0.1 | MIT OR Apache-2.0 |
@@ -333,7 +333,7 @@ policy in `AGENTS.md`.
 | `toml_edit` | 0.22.27 | MIT OR Apache-2.0 |
 | `toml_edit` | 0.25.17+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_parser` | 1.1.5+spec-1.1.0 | MIT OR Apache-2.0 |
-| `toml_write` | 0.1.2 | MIT OR Apache-2.0 |
+| `toml_write` | 0.1.3 | MIT OR Apache-2.0 |
 | `tracing` | 0.1.44 | MIT |
 | `tracing-attributes` | 0.1.31 | MIT |
 | `tracing-core` | 0.1.36 | MIT |

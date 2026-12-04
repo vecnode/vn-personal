@@ -99,13 +99,6 @@ impl Confirm {
     }
 }
 
-/// The strip above the rail and the page.
-///
-/// It was 58 points: a 32-point tile, two lines of type and a chip. The same facts fit on
-/// one line — the mark, the name, the two states and the theme — in 18, which is 70% less,
-/// and the page starts where the eye expects it.
-const TOP_BAR_HEIGHT: f32 = 18.0;
-
 /// The window's own state: what is on screen, not what is true about the machine.
 pub struct Window {
     /// Which page is showing.
@@ -241,38 +234,33 @@ impl Window {
     fn top_bar(&mut self, root: &mut egui::Ui, world: &World, actions: &mut Vec<Action>) {
         let palette = theme::palette(root.ctx());
         egui::Panel::top("top")
-            .exact_size(TOP_BAR_HEIGHT)
+            .exact_size(58.0)
             .frame(
                 egui::Frame::new()
                     .fill(palette.surface)
-                    .inner_margin(egui::Margin::symmetric(18, 0)),
+                    .inner_margin(egui::Margin::symmetric(18, 8)),
             )
             .show(root, |ui| {
-                // One line, not two: the strip carries a name, two states and a theme,
-                // and every point it spends is a point the page does not get.
-                ui.spacing_mut().item_spacing.x = 8.0;
-                ui.spacing_mut().button_padding = Vec2::new(3.0, 0.0);
                 ui.horizontal_centered(|ui| {
-                    brand::tile_inline(ui, 14.0);
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new("vn-personal")
-                            .size(11.0)
-                            .family(crate::fonts::semibold())
-                            .color(palette.text),
-                    )
-                    .on_hover_text("Documentos, transferências e a máquina.");
+                    brand::tile_inline(ui, 32.0);
+                    ui.add_space(9.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.label(
+                            RichText::new("vn-personal")
+                                .size(15.0)
+                                .family(crate::fonts::semibold())
+                                .color(palette.text),
+                        );
+                        ui.label(
+                            RichText::new("Documentos, transferências e a máquina.")
+                                .size(10.5)
+                                .color(palette.text_3),
+                        );
+                    });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let theme_label = if self.dark { "claro" } else { "escuro" };
-                        let theme = ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(theme_label).size(10.0).color(palette.text_3),
-                                )
-                                .frame(false),
-                            )
-                            .on_hover_text("Mudar o tema");
-                        if theme.clicked() {
+                        if widgets::chip(ui, false, theme_label).clicked() {
                             self.dark = !self.dark;
                             actions.push(Action::SetTheme(if self.dark {
                                 vnp_core::settings::Theme::Dark
@@ -280,15 +268,11 @@ impl Window {
                                 vnp_core::settings::Theme::Light
                             }));
                         }
-                        ui.add_space(10.0);
+                        ui.add_space(8.0);
                         if world.busy() {
-                            ui.add(egui::Spinner::new().size(10.0));
-                            ui.label(
-                                RichText::new(format!("{} em curso", world.running_jobs()))
-                                    .size(9.5)
-                                    .color(palette.text_3),
-                            );
-                            ui.add_space(10.0);
+                            ui.spinner();
+                            widgets::caption(ui, &format!("{} em curso", world.running_jobs()));
+                            ui.add_space(8.0);
                         }
                         status_dot(
                             ui,
@@ -638,11 +622,11 @@ fn key_for(number: usize) -> egui::Key {
 fn status_dot(ui: &mut egui::Ui, label: &str, ok: bool, word: &str) {
     let palette = theme::palette(ui.ctx());
     let colour = if ok { palette.ok } else { palette.text_4 };
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(7.0), Sense::hover());
-    ui.painter().circle_filled(rect.center(), 3.0, colour);
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+    ui.painter().circle_filled(rect.center(), 3.5, colour);
     ui.label(
         RichText::new(format!("{label} · {word}"))
-            .size(9.5)
+            .size(10.5)
             .color(palette.text_3),
     );
 }
