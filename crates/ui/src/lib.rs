@@ -13,6 +13,7 @@ pub mod app;
 pub mod brand;
 pub mod fonts;
 pub mod icons;
+pub mod modal;
 pub mod pages;
 pub mod theme;
 pub mod widgets;
