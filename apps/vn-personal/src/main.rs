@@ -116,7 +116,7 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([1400.0, 900.0])
             .with_min_inner_size([980.0, 760.0])
             .with_icon(egui::IconData {
-                rgba: vnp_ui::brand::icon_rgba(),
+                rgba: vnp_ui::brand::icon_rgba(&vnp_ui::look::BRAND.mark),
                 width: ICON_SIDE,
                 height: ICON_SIDE,
             }),

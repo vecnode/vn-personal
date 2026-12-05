@@ -143,6 +143,7 @@ impl Window {
     pub fn new(ctx: &egui::Context, world: &World) -> Self {
         fonts::install(ctx);
         let dark = world.settings.ui.theme.is_dark();
+        theme::install(ctx, crate::look::BRAND);
         theme::apply(ctx, dark);
         let page = Page::from_slug(&world.settings.ui.last_page).unwrap_or_default();
         Self {
@@ -242,7 +243,7 @@ impl Window {
             )
             .show(root, |ui| {
                 ui.horizontal_centered(|ui| {
-                    brand::tile_inline(ui, 32.0);
+                    brand::tile_inline(ui, 32.0, &crate::look::BRAND.mark);
                     ui.add_space(9.0);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;

@@ -215,7 +215,7 @@ pub fn about(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let palette = theme::palette(ui.ctx());
     widgets::card(ui, |ui| {
         ui.horizontal(|ui| {
-            crate::brand::tile_inline(ui, 64.0);
+            crate::brand::tile_inline(ui, 64.0, &crate::look::BRAND.mark);
             ui.add_space(10.0);
             ui.vertical(|ui| {
                 ui.label(
