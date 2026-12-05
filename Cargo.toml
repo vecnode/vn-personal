@@ -41,9 +41,12 @@ vnp-ui = { path = "crates/ui" }
 
 # The suite's foundation at one exact tag. The local crates above are what this port
 # replaces; both exist in this commit so the deletion is reviewable on its own.
+#
+# n-net is deliberately absent: this project promises no TLS stack in the tree, and
+# its one internet read (the GitHub listing) goes through the system curl. Do not add
+# it back without changing SECURITY.md and the dependency audit in the same commit.
 vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-core" }
 vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-platform" }
-vn-net = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-net" }
 vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-ui" }
 vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-shell" }
 vn-sys = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-sys" }
