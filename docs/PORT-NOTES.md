@@ -85,6 +85,11 @@ default otherwise — stays in `host::browser`.
 - **The suite's chrome.** Top bar, rail, page header, notice and theme switch come from
   `vn_shell::chrome::Chrome`; `Ctrl/Cmd+1..9` selects the first nine pages in rail order.
   The rail foot now carries the suite's privacy line and the version.
+- **Some chrome copy is English.** The chrome's own strings are the suite's: the theme
+  chip reads "light"/"dark", the rail foot "Data stays on this computer" and "local only,
+  no telemetry", and the notice's chip "dismiss". The pages themselves stay Portuguese.
+  Replacing those words would mean forking `Chrome` or teaching the foundation a
+  translation layer, which is not a port step; the shell owns its copy.
 - **The data folder.** It is resolved by `vn_platform::paths` (Roaming on Windows,
   `$XDG_DATA_HOME` on Linux) rather than by `directories`' local-data folder, and can be
   moved with `VN_PERSONAL_DATA_DIR`. The configuration file does not move.
@@ -108,4 +113,5 @@ default otherwise — stays in `host::browser`.
   screen, so `Window::set_page` rebuilds the chrome; that is enough for `--page` and for a
   theme chosen on the Settings page, and it keeps the shell's ownership of navigation.
 - **`Chrome`'s dismiss chip reads "dismiss".** It is the shell's copy, not this
-  application's; the Portuguese "fechar" moved into the shell with the notice.
+  application's; the Portuguese "fechar" moved into the shell with the notice. The same
+  is true of the theme chip and the rail foot, listed above. No page's own text changed.
