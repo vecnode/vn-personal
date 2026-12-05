@@ -81,7 +81,10 @@ default otherwise — stays in `host::browser`.
 
 - **A Log page (Registo).** The window now has a fifteenth page: the live log that
   `vn_platform::log::init` writes under the data folder, filtered by level, module and a
-  case- and accent-folding search. It is `vn_shell::logs::Logs`, drawn by the window.
+  case- and accent-folding search. It is `vn_shell::logs::Logs`, drawn by the window. The
+  shell also feeds it the window's own life — the launch line, every notice, every job
+  starting and finishing — through `Logs::push`, because the foundation itself logs panics
+  and nothing else; without that the page would be a toolbar over an empty table.
 - **The suite's chrome.** Top bar, rail, page header, notice and theme switch come from
   `vn_shell::chrome::Chrome`; `Ctrl/Cmd+1..9` selects the first nine pages in rail order.
   The rail foot now carries the suite's privacy line and the version.
@@ -100,9 +103,10 @@ default otherwise — stays in `host::browser`.
   four audits (unsafe, layers, dependencies, logo manifest).
 - **Every page opens.** `crates/ui/src/app.rs` has a headless test that builds a `Window`
   from a literal `World` and draws two frames for every `Page::ALL` entry, including
-  `page::Log`; `crates/ui/src/action.rs` asserts the fifteen slugs are unique and that the
-  fourteen pre-port slugs still resolve. The window accepts them with `--page <slug>`;
-  the CLI has no `--page` and is not supposed to.
+  `Page::Log`; the Log frame also has a record pushed into it and the test asserts its text
+  reached the frame. `crates/ui/src/action.rs` asserts the fifteen slugs are unique and
+  that the fourteen pre-port slugs still resolve. The window accepts them with
+  `--page <slug>`; the CLI has no `--page` and is not supposed to.
 - **The CLI stays headless.** `cargo tree -p vn` contains no `egui`/`eframe`, and
   `Cargo.lock` contains no `ring`, `rustls`, `reqwest` or `openssl`.
 

@@ -216,6 +216,17 @@ impl Window {
         }
     }
 
+    /// Keep one record for the Log page.
+    ///
+    /// The page draws `vn_shell::logs::Logs`, which normally reads the logger the shell
+    /// installed. Nothing in the foundation emits an ordinary record — it logs panics and
+    /// nothing else — so the shell hands it the window's own life: a launch, a notice, a
+    /// job starting and finishing. The record is built by the shell, where the clock and
+    /// the machine's folders live; this crate only keeps it.
+    pub fn log(&mut self, record: vn_core::log::Record) {
+        self.logs.push(record);
+    }
+
     /// Draw one frame and return what the person asked for.
     pub fn show(&mut self, root: &mut egui::Ui, world: &World) -> Vec<Action> {
         let ctx = root.ctx().clone();
@@ -497,17 +508,26 @@ pub fn tone_for(state: vnp_core::state::AppRunState) -> Tone {
 mod tests {
     use super::*;
 
-    /// One headless frame of the window on `page`, returning how many shapes were painted.
+    fn a_record(level: vn_core::log::Level, message: &str) -> vn_core::log::Record {
+        vn_core::log::Record::new(1_766_000_000_123, level, "vn_personal", message)
+    }
+
+    /// One headless frame of the window on `page`, returning the shapes painted and every
+    /// piece of text in them.
     ///
     /// This is the page-open check: the chrome and the page both run against a literal
     /// `World`, with no window, no worker and no file. A page that panics, or that asks the
     /// chrome for something it cannot draw, fails here rather than on a desktop.
-    fn frame(page: Page) -> usize {
+    fn frame(page: Page, records: &[vn_core::log::Record]) -> (usize, String) {
         let context = egui::Context::default();
         let world = World::default();
         let mut window = Window::new(&context, &world, Logs::new(None));
         window.set_page(page);
+        for record in records {
+            window.log(record.clone());
+        }
         let mut shapes = 0;
+        let mut text = String::new();
         // Two passes: `set_fonts` takes effect on the pass after it is called, exactly as
         // it does in the window.
         for _ in 0..2 {
@@ -516,21 +536,52 @@ mod tests {
             });
             output.textures_delta.clear();
             shapes = output.shapes.len();
+            text = text_of(&output.shapes);
         }
-        shapes
+        (shapes, text)
+    }
+
+    /// Every string painted in a frame, one per line.
+    fn text_of(shapes: &[egui::epaint::ClippedShape]) -> String {
+        fn walk(shape: &egui::Shape, out: &mut String) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    out.push_str(text.galley.text());
+                    out.push('\n');
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = String::new();
+        for clipped in shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
     }
 
     #[test]
     fn every_page_opens_and_draws() {
         for page in Page::ALL {
-            assert!(frame(*page) > 0, "`--page {}` drew no shapes", page.slug());
+            let (shapes, _) = frame(*page, &[]);
+            assert!(shapes > 0, "`--page {}` drew no shapes", page.slug());
         }
     }
 
     #[test]
     fn the_log_page_draws_the_live_view() {
         // The Log page is the one page whose body is not in `pages`: it is the shell's
-        // `Logs`. A frame of it proves the view is wired into the page callback.
-        assert!(frame(Page::Log) > 0);
+        // `Logs`. A record handed to the window has to appear in it, or the page is a
+        // toolbar over nothing.
+        let (shapes, text) = frame(
+            Page::Log,
+            &[a_record(vn_core::log::Level::Info, "the log page is alive")],
+        );
+        assert!(shapes > 0);
+        assert!(text.contains("the log page is alive"), "{text}");
     }
 }
