@@ -46,7 +46,7 @@ impl App {
             desktop: paths.desktop.display().to_string(),
         };
         world.version = env!("CARGO_PKG_VERSION").to_owned();
-        world.today = vnp_core::time::date_unix(store::now_unix());
+        world.today = vn_core::time::date_unix(store::now_unix());
         world.mcp.port = config.mcp.port;
         world.mcp.enabled = config.mcp.enabled;
         world.error = config_error.clone();

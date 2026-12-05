@@ -196,7 +196,7 @@ pub fn now_unix() -> i64 {
 /// The current time as an ISO-8601 string.
 #[must_use]
 pub fn now_iso() -> String {
-    vnp_core::time::format_unix(now_unix())
+    vn_core::time::format_unix(now_unix())
 }
 
 /// Append one line to the activity log, creating the folder and file when needed.

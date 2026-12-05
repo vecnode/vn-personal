@@ -13,10 +13,10 @@ use std::process::Command;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use vn_core::bytes::format_bytes;
 use vnp_core::apps::AppId;
 use vnp_core::output::LogEntry;
 use vnp_core::state::BibState;
-use vnp_core::system::format_bytes;
 use vnp_host::{
     apps, bib, connectivity, dependencies, docker, git, github, net, ollama, paths::Paths, peripherals,
     scripts, store, sys,

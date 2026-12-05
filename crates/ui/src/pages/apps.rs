@@ -4,9 +4,9 @@ use std::path::Path;
 
 use egui::{RichText, Ui};
 
+use vn_core::bytes::format_bytes;
 use vnp_core::apps::AppId;
 use vnp_core::state::{AppRunState, DockerState, LibraryState, Load};
-use vnp_core::system::format_bytes;
 
 use crate::action::Action;
 use crate::app::{Confirm, Window};

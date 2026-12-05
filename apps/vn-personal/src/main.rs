@@ -147,7 +147,7 @@ fn main() -> eframe::Result<()> {
 fn startup_log(paths: &Paths, message: &str) {
     let line = format!(
         "{} vn-personal {}: {message}",
-        vnp_core::time::format_unix(store::now_unix()),
+        vn_core::time::format_unix(store::now_unix()),
         env!("CARGO_PKG_VERSION")
     );
     let _ = store::append_log(paths, &line);

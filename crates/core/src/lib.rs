@@ -22,5 +22,3 @@ pub mod peripherals;
 pub mod scripts;
 pub mod settings;
 pub mod state;
-pub mod system;
-pub mod time;
