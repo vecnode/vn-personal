@@ -56,7 +56,7 @@ impl App {
         // wrote: the writer owns the thread, the view only reads what has arrived.
         let log = vn_platform::log::init(
             "vn-personal",
-            &paths.logs_dir,
+            &paths.log_dir,
             if cfg!(debug_assertions) { "debug" } else { "info" },
         )
         .ok();

@@ -297,7 +297,6 @@ pub enum Action {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vn_ui::screen::Screen as _;
 
     #[test]
     fn every_page_has_a_unique_stable_slug() {

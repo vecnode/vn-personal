@@ -171,8 +171,8 @@ pub fn now_iso() -> String {
 ///
 /// The folder or the file cannot be opened.
 pub fn append_log(paths: &Paths, line: &str) -> anyhow::Result<()> {
-    fs::create_dir_all(&paths.logs_dir)?;
-    let path = paths.logs_dir.join("vn-personal.log");
+    fs::create_dir_all(&paths.log_dir)?;
+    let path = paths.log_dir.join("vn-personal.log");
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -188,7 +188,7 @@ pub fn sessions_dir(paths: &Paths, config: &AppConfig) -> PathBuf {
     if config.sessions.dir.trim().is_empty() {
         paths.sessions_dir.clone()
     } else {
-        crate::paths::expand_tilde(&config.sessions.dir, &paths.home)
+        paths.expand_tilde(&config.sessions.dir)
     }
 }
 
