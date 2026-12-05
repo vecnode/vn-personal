@@ -41,12 +41,12 @@ vnp-ui = { path = "crates/ui" }
 
 # The suite's foundation at one exact tag. The local crates above are what this port
 # replaces; both exist in this commit so the deletion is reviewable on its own.
-vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.2.3", package = "vn-core" }
-vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.2.3", package = "vn-platform" }
-vn-net = { git = "https://github.com/vecnode/vn-core", tag = "v0.2.3", package = "vn-net" }
-vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.2.3", package = "vn-ui" }
-vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.2.3", package = "vn-shell" }
-vn-sys = { git = "https://github.com/vecnode/vn-core", tag = "v0.2.3", package = "vn-sys" }
+vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-core" }
+vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-platform" }
+vn-net = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-net" }
+vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-ui" }
+vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-shell" }
+vn-sys = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.0", package = "vn-sys" }
 
 anyhow = "1.0"
 clap = { version = "4.5", features = ["derive"] }

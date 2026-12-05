@@ -15,7 +15,6 @@ workspace = true
 vnp-core = { workspace = true }
 vn-core = { workspace = true }
 vn-platform = { workspace = true }
-vn-net = { workspace = true }
 vn-sys = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
