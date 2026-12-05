@@ -18,5 +18,8 @@ path = "src/main.rs"
 [dependencies]
 vnp-core = { workspace = true }
 vnp-host = { workspace = true }
+vn-core = { workspace = true }
+vn-platform = { workspace = true }
+vn-net = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
