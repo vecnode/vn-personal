@@ -104,7 +104,7 @@ act on — never a panic.
 
 - A page with no data says so. Zeros that look like figures are a bug.
 - "Docker is not installed" is a state with a next action, not an empty table.
-- The Zotero writer and the MCP server are not in 0.1.3; the pages say that rather than
+- The Zotero writer and the MCP server are not in 0.1.4; the pages say that rather than
   offering a button that does nothing.
 - If a documented promise stops being true, the documentation changes in the same commit.
 

@@ -492,3 +492,45 @@ pub fn tone_for(state: vnp_core::state::AppRunState) -> Tone {
         vnp_core::state::AppRunState::Absent | vnp_core::state::AppRunState::Unknown => Tone::Na,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One headless frame of the window on `page`, returning how many shapes were painted.
+    ///
+    /// This is the page-open check: the chrome and the page both run against a literal
+    /// `World`, with no window, no worker and no file. A page that panics, or that asks the
+    /// chrome for something it cannot draw, fails here rather than on a desktop.
+    fn frame(page: Page) -> usize {
+        let context = egui::Context::default();
+        let world = World::default();
+        let mut window = Window::new(&context, &world, Logs::new(None));
+        window.set_page(page);
+        let mut shapes = 0;
+        // Two passes: `set_fonts` takes effect on the pass after it is called, exactly as
+        // it does in the window.
+        for _ in 0..2 {
+            let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+                let _ = window.show(ui, &world);
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes.len();
+        }
+        shapes
+    }
+
+    #[test]
+    fn every_page_opens_and_draws() {
+        for page in Page::ALL {
+            assert!(frame(*page) > 0, "`--page {}` drew no shapes", page.slug());
+        }
+    }
+
+    #[test]
+    fn the_log_page_draws_the_live_view() {
+        // The Log page is the one page whose body is not in `pages`: it is the shell's
+        // `Logs`. A frame of it proves the view is wired into the page callback.
+        assert!(frame(Page::Log) > 0);
+    }
+}

@@ -84,6 +84,7 @@ and for I/O outside the two layers that may have it, and the dependency audit.
 | Document | What it answers |
 |---|---|
 | [docs/PORT-PLAN.md](docs/PORT-PLAN.md) | Where the application came from, the target structure and the order of the port |
+| [docs/PORT-NOTES.md](docs/PORT-NOTES.md) | The vn-core 0.3.0 port: what was deleted, what stayed and why |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The layers, the invariants and the job protocol |
 | [docs/UI.md](docs/UI.md) | The palette, type, rail, pages and the four states |
 | [docs/MCP-FUNCTIONS.md](docs/MCP-FUNCTIONS.md) | Every MCP tool and its approval |
@@ -93,6 +94,11 @@ and for I/O outside the two layers that may have it, and the dependency audit.
 
 ## Status
 
+`0.1.4` puts the application on the suite's foundation at `vn-core` `v0.3.0`: the chrome,
+the widgets, the icons, the fonts, the theme, the modal surface, the processes, the
+folders, the opener and the machine snapshot are the suite's, and this repository keeps its
+domain, its pages, its brand and the TLS-free network half. The window gains a live Log
+page. [`docs/PORT-NOTES.md`](docs/PORT-NOTES.md) records what left and what stayed.
 `0.1.3` takes the checks off the shell: the internet check, the dependency and peripheral
 checks, the Ollama and Docker launches and the GitHub backup are Rust modules now, every
 modal goes through one surface, and the Tarefas page draws what each native check found.
