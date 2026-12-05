@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use vnp_core::settings::AppConfig;
-use vnp_core::state::{DockerState, JobOutcome, Notice, NoticeTone};
+use vnp_core::state::{DockerState, JobOutcome, Notice, Tone};
 use vnp_ui::action::Action;
 use vnp_ui::{Page, Window, World};
 
@@ -149,7 +149,7 @@ impl App {
                 if let JobOutcome::Failed(reason) = outcome {
                     self.world.notice = Some(Notice {
                         text: reason,
-                        tone: NoticeTone::Danger,
+                        tone: Tone::Danger,
                     });
                 }
             }
@@ -211,7 +211,7 @@ impl eframe::App for App {
                     ui.ctx().copy_text(text.clone());
                     self.world.notice = Some(Notice {
                         text: "Copiado.".to_owned(),
-                        tone: NoticeTone::Ok,
+                        tone: Tone::Ok,
                     });
                 }
                 Action::Quit => {

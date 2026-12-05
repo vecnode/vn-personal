@@ -2,9 +2,17 @@
 //!
 //! These are plain data: `vnp-host` produces them, `vnp-ui` lays them out, and neither
 //! has to know how the other works.
+//!
+//! What the suite already names lives in the suite: a job's identity and outcome, and the
+//! one sentence a window shows about what just happened, are `vn_core::job` and
+//! `vn_core::notice`. The values re-exported here keep the paths this workspace already
+//! uses; there is no second copy to drift.
 
 use crate::apps::AppId;
 use crate::docker::ContainerRow;
+
+pub use vn_core::job::{JobId, JobOutcome, JobRow, Progress};
+pub use vn_core::notice::{Notice, Tone};
 
 /// A value that may not have been fetched yet.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -353,60 +361,4 @@ pub struct McpState {
     pub tools: Vec<McpTool>,
     /// The approvals waiting for an answer.
     pub approvals: Vec<Approval>,
-}
-
-/// A background job's identifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct JobId(pub u64);
-
-/// How a job ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum JobOutcome {
-    /// It succeeded.
-    Ok,
-    /// It failed with a sentence.
-    Failed(String),
-    /// A person cancelled it.
-    Cancelled,
-}
-
-/// A job as the page lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JobRow {
-    /// The id.
-    pub id: JobId,
-    /// What it is doing.
-    pub label: String,
-    /// When it started.
-    pub started: String,
-    /// Its outcome, or `None` while it runs.
-    pub outcome: Option<JobOutcome>,
-}
-
-impl JobRow {
-    /// Whether the job is still running.
-    #[must_use]
-    pub fn is_running(&self) -> bool {
-        self.outcome.is_none()
-    }
-}
-
-/// A status message that goes away.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoticeTone {
-    /// It worked.
-    Ok,
-    /// It did not.
-    Danger,
-    /// Neither.
-    Info,
-}
-
-/// A sentence the window shows about the last thing that happened.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Notice {
-    /// The sentence.
-    pub text: String,
-    /// How to colour it.
-    pub tone: NoticeTone,
 }

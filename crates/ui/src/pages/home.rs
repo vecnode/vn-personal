@@ -3,8 +3,8 @@
 use egui::{RichText, Ui};
 
 use vn_core::bytes::format_bytes;
+use vn_core::output::LogEntry;
 use vnp_core::apps::AppId;
-use vnp_core::output::LogEntry;
 use vnp_core::state::{DockerState, Load};
 
 use crate::action::{Action, Page};
@@ -298,7 +298,7 @@ pub fn activity(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
 
 /// One activity line, coloured by what it is.
 pub(crate) fn entry_line(ui: &mut Ui, entry: &LogEntry) {
-    use vnp_core::output::{Tag, tag};
+    use vnp_core::tag::{Tag, tag};
     let palette = theme::palette(ui.ctx());
     let tag_colour = match tag(entry.text()) {
         Some(Tag::Docker | Tag::Script | Tag::Net) => Some(palette.accent),
@@ -310,10 +310,11 @@ pub(crate) fn entry_line(ui: &mut Ui, entry: &LogEntry) {
     let (colour, prefix) = match entry {
         LogEntry::Command(_) => (palette.accent, "› "),
         LogEntry::Error(_) => (palette.danger, ""),
+        // An MCP line arrived as an ordinary stream entry; its marker is what colours it,
+        // even when the tool wrote it to standard error.
+        LogEntry::Stderr(_) if tag(entry.text()) == Some(Tag::Mcp) => (palette.tool, ""),
         LogEntry::Stderr(_) => (palette.warn, ""),
-        LogEntry::Mcp(_) => (palette.tool, ""),
-        LogEntry::Info(_) => (tag_colour.unwrap_or(palette.text_2), ""),
-        LogEntry::Stdout(_) => (tag_colour.unwrap_or(palette.text_2), ""),
+        LogEntry::Info(_) | LogEntry::Stdout(_) => (tag_colour.unwrap_or(palette.text_2), ""),
     };
     let text = format!("{prefix}{}", entry.text());
     let mut rich = RichText::new(text).size(theme::MONO).monospace().color(colour);

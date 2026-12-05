@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
+use vn_core::output::LogEntry;
 use vnp_core::apps::{self, AppId, AppPlan, Lifecycle, Roots};
-use vnp_core::output::LogEntry;
 use vnp_core::settings::BrowserPreference;
 
 use crate::paths::Paths;

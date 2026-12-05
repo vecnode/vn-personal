@@ -10,7 +10,6 @@
 use std::cell::RefCell;
 
 use egui::{RichText, Sense, Vec2};
-use vn_core::notice::Tone as NoticeTone;
 use vn_shell::chrome::{Chrome, ShellEvent, View};
 use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
@@ -282,14 +281,7 @@ impl Window {
                 status: Some(&status),
                 header_tools: Some(&header_tools),
                 busy: world.busy(),
-                notice: world.notice.as_ref().map(|notice| vn_core::notice::Notice {
-                    text: notice.text.clone(),
-                    tone: match notice.tone {
-                        vnp_core::state::NoticeTone::Ok => NoticeTone::Ok,
-                        vnp_core::state::NoticeTone::Danger => NoticeTone::Danger,
-                        vnp_core::state::NoticeTone::Info => NoticeTone::Slate,
-                    },
-                }),
+                notice: world.notice.clone(),
             };
             let mut page = |ui: &mut egui::Ui, screen: Page| {
                 self.page = screen;

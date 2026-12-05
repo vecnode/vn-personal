@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::Value;
-use vnp_core::output::LogEntry;
+use vn_core::output::LogEntry;
 use vnp_core::state::JobOutcome;
 
 use crate::runner;

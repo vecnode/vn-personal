@@ -13,8 +13,9 @@ use std::time::Duration;
 
 use command_group::builder::CommandGroupBuilder;
 use command_group::{CommandGroup, GroupChild};
-use vnp_core::output::{LogEntry, Stream, classify, strip_ansi};
+use vn_core::output::{LogEntry, Stream, strip_ansi};
 use vnp_core::state::JobOutcome;
+use vnp_core::tag::classify;
 
 /// Windows' `CREATE_NO_WINDOW`, which keeps a console child from being given a console.
 #[cfg(target_os = "windows")]
