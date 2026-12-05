@@ -3,10 +3,9 @@
 //! A write is a temporary file in the same directory, `sync_all`, then a rename, then a
 //! directory sync. That is the only path; nothing writes a user file in place.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use vnp_core::settings::AppConfig;
 
@@ -120,18 +119,7 @@ pub fn config_target(paths: &Paths) -> (PathBuf, Option<String>) {
 /// Whether this process may create a file in a folder.
 #[must_use]
 pub fn folder_writable(folder: &Path) -> bool {
-    if fs::create_dir_all(folder).is_err() {
-        return false;
-    }
-    let probe = folder.join(format!(".vn-write-{}.tmp", std::process::id()));
-    match File::create(&probe) {
-        Ok(file) => {
-            drop(file);
-            let _ = fs::remove_file(&probe);
-            true
-        }
-        Err(_) => false,
-    }
+    vn_platform::store::folder_writable(folder)
 }
 
 /// Where the configuration goes when the configured folder refuses it.
@@ -161,42 +149,20 @@ fn fallback_config(paths: &Paths) -> Option<PathBuf> {
 ///
 /// The temporary file cannot be written, synced or renamed into place.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("{} has no parent folder", path.display()))?;
-    fs::create_dir_all(parent)?;
-    let temp = parent.join(format!(
-        ".{}.{}.tmp",
-        path.file_name()
-            .map_or("vn-personal", |name| name.to_str().unwrap_or("vn-personal")),
-        std::process::id()
-    ));
-    {
-        let mut file = File::create(&temp)
-            .map_err(|error| anyhow::anyhow!("could not create {}: {error}", temp.display()))?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-    }
-    fs::rename(&temp, path)
-        .map_err(|error| anyhow::anyhow!("could not replace {}: {error}", path.display()))?;
-    if let Ok(directory) = File::open(parent) {
-        let _ = directory.sync_all();
-    }
-    Ok(())
+    vn_platform::store::write_atomic(path, bytes)
+        .map_err(|error| anyhow::anyhow!("could not replace {}: {error}", path.display()))
 }
 
 /// The current Unix time in seconds.
 #[must_use]
 pub fn now_unix() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
+    vn_platform::store::now_unix()
 }
 
 /// The current time as an ISO-8601 string.
 #[must_use]
 pub fn now_iso() -> String {
-    vnp_core::time::format_unix(now_unix())
+    vn_core::time::format_unix(now_unix())
 }
 
 /// Append one line to the activity log, creating the folder and file when needed.
@@ -205,8 +171,8 @@ pub fn now_iso() -> String {
 ///
 /// The folder or the file cannot be opened.
 pub fn append_log(paths: &Paths, line: &str) -> anyhow::Result<()> {
-    fs::create_dir_all(&paths.logs_dir)?;
-    let path = paths.logs_dir.join("vn-personal.log");
+    fs::create_dir_all(&paths.log_dir)?;
+    let path = paths.log_dir.join("vn-personal.log");
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -222,7 +188,7 @@ pub fn sessions_dir(paths: &Paths, config: &AppConfig) -> PathBuf {
     if config.sessions.dir.trim().is_empty() {
         paths.sessions_dir.clone()
     } else {
-        crate::paths::expand_tilde(&config.sessions.dir, &paths.home)
+        paths.expand_tilde(&config.sessions.dir)
     }
 }
 

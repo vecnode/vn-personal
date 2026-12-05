@@ -3,8 +3,8 @@
 //! The shell builds this from the world and from the events a worker reports; a page
 //! reads it and returns an [`Action`]. A render test can build one by hand.
 
+use vn_core::output::LogEntry;
 use vnp_core::apps::{self, AppId};
-use vnp_core::output::LogEntry;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, AppRunState, BibState, ChatTurn, DockerState, DownloadsState, GitReport, JobRow,

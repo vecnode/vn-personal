@@ -4,7 +4,7 @@ Every tool vn-personal exposes to a Model Context Protocol client, and the polic
 decides which of them need a person's word. The tool contract is data in
 `crates/core/src/mcp.rs`; the window's MCP page and this document read the same list.
 
-**Status in 0.1.3:** the contract and the page are here; the stdio/HTTP server arrives
+**Status in 0.1.4:** the contract and the page are here; the stdio/HTTP server arrives
 with the engine release. `vn mcp serve` says so and exits. The tool names and approval
 policy are already frozen, so a client configured today will not have to change.
 

@@ -3,8 +3,9 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use vn_core::log::Level;
 use vnp_core::settings::AppConfig;
-use vnp_core::state::{DockerState, JobOutcome, Notice, NoticeTone};
+use vnp_core::state::{DockerState, JobOutcome, Notice, Tone};
 use vnp_ui::action::Action;
 use vnp_ui::{Page, Window, World};
 
@@ -46,12 +47,28 @@ impl App {
             desktop: paths.desktop.display().to_string(),
         };
         world.version = env!("CARGO_PKG_VERSION").to_owned();
-        world.today = vnp_core::time::date_unix(store::now_unix());
+        world.today = vn_core::time::date_unix(store::now_unix());
         world.mcp.port = config.mcp.port;
         world.mcp.enabled = config.mcp.enabled;
         world.error = config_error.clone();
 
-        let mut window = Window::new(&cc.egui_ctx, &world);
+        // The suite's logger writes one file under the data folder, honours RUST_LOG's
+        // per-module directives and rotates it. The Log page is a view over what it
+        // wrote: the writer owns the thread, the view only reads what has arrived.
+        let log = vn_platform::log::init(
+            "vn-personal",
+            &paths.log_dir,
+            if cfg!(debug_assertions) { "debug" } else { "info" },
+        )
+        .ok();
+        let mut window = Window::new(&cc.egui_ctx, &world, vn_shell::logs::Logs::new(log));
+        window.log(record(
+            Level::Info,
+            format!("vn-personal {} started", env!("CARGO_PKG_VERSION")),
+        ));
+        if let Some(problem) = &config_error {
+            window.log(record(Level::Error, problem.clone()));
+        }
         if let Some(page) = page {
             window.set_page(page);
         }
@@ -127,6 +144,8 @@ impl App {
             Event::ChatClear => self.world.ai.turns.clear(),
             Event::ChatBusy(busy) => self.world.ai.busy = busy,
             Event::JobStarted(row) => {
+                self.window
+                    .log(record(Level::Info, format!("job started: {}", row.label)));
                 self.world.jobs.push(row);
                 let finished = self.world.jobs.iter().filter(|job| !job.is_running()).count();
                 if finished > 40 {
@@ -134,18 +153,31 @@ impl App {
                 }
             }
             Event::JobFinished(id, outcome) => {
+                let level = if outcome.is_failure() {
+                    Level::Error
+                } else {
+                    Level::Info
+                };
+                self.window
+                    .log(record(level, format!("{id} {}", outcome.label())));
                 if let Some(job) = self.world.jobs.iter_mut().find(|job| job.id == id) {
                     job.outcome = Some(outcome.clone());
                 }
                 if let JobOutcome::Failed(reason) = outcome {
                     self.world.notice = Some(Notice {
                         text: reason,
-                        tone: NoticeTone::Danger,
+                        tone: Tone::Danger,
                     });
                 }
             }
             Event::Line(entry) => self.world.output.push(entry),
             Event::Notice(text, tone) => {
+                let level = match tone {
+                    Tone::Danger => Level::Error,
+                    Tone::Warn => Level::Warn,
+                    _ => Level::Info,
+                };
+                self.window.log(record(level, text.clone()));
                 self.world.notice = Some(Notice { text, tone });
             }
             Event::Config(config) => {
@@ -202,7 +234,7 @@ impl eframe::App for App {
                     ui.ctx().copy_text(text.clone());
                     self.world.notice = Some(Notice {
                         text: "Copiado.".to_owned(),
-                        tone: NoticeTone::Ok,
+                        tone: Tone::Ok,
                     });
                 }
                 Action::Quit => {
@@ -227,4 +259,19 @@ impl eframe::App for App {
         ui.ctx().request_repaint_after(interval);
         let _ = (&self.guard, &self.config_error);
     }
+}
+
+/// One record for the Log page.
+///
+/// The clock and the module live in the shell, not in `vnp-ui`: the logger's file and the
+/// push view are two windows onto the same line, and both are written where the machine
+/// is. The target is the `vn_personal` module, the same one a `log::info!` from this crate
+/// would carry.
+fn record(level: Level, message: impl Into<String>) -> vn_core::log::Record {
+    vn_core::log::Record::new(
+        vn_platform::store::now_unix_millis(),
+        level,
+        "vn_personal",
+        message,
+    )
 }

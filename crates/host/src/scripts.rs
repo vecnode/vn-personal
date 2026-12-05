@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use anyhow::{Context, bail};
-use vnp_core::output::LogEntry;
+use vn_core::output::LogEntry;
 use vnp_core::scripts::{self, ScriptSpec};
 use vnp_core::state::JobOutcome;
 

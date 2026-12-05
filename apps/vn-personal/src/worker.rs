@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use vn_core::output::LogEntry;
 use vnp_core::apps::AppId;
-use vnp_core::output::LogEntry;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, BibState, ChatRole, ChatTurn, DockerState, DownloadsState, GitReport, JobId,
-    JobOutcome, JobRow, LibraryState, Load, McpState, NoticeTone, SysFacts,
+    JobOutcome, JobRow, LibraryState, Load, McpState, SysFacts, Tone,
 };
 
 use vnp_host::{
@@ -63,7 +63,7 @@ pub enum Event {
     /// One activity line.
     Line(LogEntry),
     /// A sentence in the corner.
-    Notice(String, NoticeTone),
+    Notice(String, Tone),
     /// A configuration change.
     Config(Box<AppConfig>),
     /// A container's logs.
@@ -158,7 +158,7 @@ impl State {
         let _ = self.events.send(Event::Line(entry));
     }
 
-    fn notice(&self, text: impl Into<String>, tone: NoticeTone) {
+    fn notice(&self, text: impl Into<String>, tone: Tone) {
         let _ = self.events.send(Event::Notice(text.into(), tone));
     }
 
@@ -240,10 +240,10 @@ impl State {
     fn start_docker(&self) {
         let _ = self.events.send(Event::DockerStarting(true));
         match apps::start_docker() {
-            Ok(message) => self.notice(message, NoticeTone::Info),
+            Ok(message) => self.notice(message, Tone::Slate),
             Err(error) => {
                 let _ = self.events.send(Event::DockerStarting(false));
-                self.notice(error.to_string(), NoticeTone::Danger);
+                self.notice(error.to_string(), Tone::Danger);
                 return;
             }
         }
@@ -268,7 +268,7 @@ impl State {
                      motor arrancou, ou volta a tentar."
                         .to_owned()
                 },
-                if up { NoticeTone::Ok } else { NoticeTone::Danger },
+                if up { Tone::Ok } else { Tone::Danger },
             ));
             fetch_docker(events);
         });
@@ -279,10 +279,10 @@ impl State {
     fn start_ollama(&self) {
         let _ = self.events.send(Event::AiStarting(true));
         match ollama::launch() {
-            Ok(message) => self.notice(message, NoticeTone::Info),
+            Ok(message) => self.notice(message, Tone::Slate),
             Err(error) => {
                 let _ = self.events.send(Event::AiStarting(false));
-                self.notice(error.to_string(), NoticeTone::Danger);
+                self.notice(error.to_string(), Tone::Danger);
                 return;
             }
         }
@@ -306,7 +306,7 @@ impl State {
                 } else {
                     "O Ollama ainda não respondeu. Abre a aplicação e confirma que arrancou.".to_owned()
                 },
-                if ready { NoticeTone::Ok } else { NoticeTone::Danger },
+                if ready { Tone::Ok } else { Tone::Danger },
             ));
             fetch_ai(events, config);
         });
@@ -349,15 +349,15 @@ impl State {
             }
             Action::DockerStart(name) => {
                 match docker::start(&name) {
-                    Ok(()) => self.notice(format!("Started {name}."), NoticeTone::Ok),
-                    Err(error) => self.notice(error.to_string(), NoticeTone::Danger),
+                    Ok(()) => self.notice(format!("Started {name}."), Tone::Ok),
+                    Err(error) => self.notice(error.to_string(), Tone::Danger),
                 }
                 self.refresh_docker();
             }
             Action::DockerStop(name) => {
                 match docker::stop(&name) {
-                    Ok(()) => self.notice(format!("Stopped {name}."), NoticeTone::Ok),
-                    Err(error) => self.notice(error.to_string(), NoticeTone::Danger),
+                    Ok(()) => self.notice(format!("Stopped {name}."), Tone::Ok),
+                    Err(error) => self.notice(error.to_string(), Tone::Danger),
                 }
                 self.refresh_docker();
             }
@@ -378,12 +378,12 @@ impl State {
             Action::OpenPath(path) => self.open_path(&path),
             Action::RevealPath(path) => {
                 if let Err(error) = browser::reveal(std::path::Path::new(&path)) {
-                    self.notice(error.to_string(), NoticeTone::Danger);
+                    self.notice(error.to_string(), Tone::Danger);
                 }
             }
             Action::OpenUrl(url) => {
                 if let Err(error) = browser::open_url(&url, self.config.ui.browser) {
-                    self.notice(error.to_string(), NoticeTone::Danger);
+                    self.notice(error.to_string(), Tone::Danger);
                 }
             }
             Action::AiRefresh => self.refresh_ai(),
@@ -406,7 +406,7 @@ impl State {
             Action::BibSync => {
                 self.notice(
                     "A exportação do Zotero ainda vive na CLI; esta janela lê e mostra o .bib.",
-                    NoticeTone::Info,
+                    Tone::Slate,
                 );
             }
             Action::NetScan(target) => self.scan(target),
@@ -437,7 +437,7 @@ impl State {
             Ok(path) => {
                 let _ = self.events.send(Event::Config(Box::new(self.config.clone())));
                 if path == self.paths.config_file {
-                    self.notice("Configuração guardada.", NoticeTone::Ok);
+                    self.notice("Configuração guardada.", Tone::Ok);
                 } else {
                     // The file moved because the usual folder refused the write; saying
                     // "saved" without saying where would hide a setting that is not in
@@ -447,14 +447,11 @@ impl State {
                             "Configuração guardada em {} porque a pasta habitual não é gravável.",
                             path.display()
                         ),
-                        NoticeTone::Info,
+                        Tone::Slate,
                     );
                 }
             }
-            Err(error) => self.notice(
-                format!("A configuração não foi guardada: {error}"),
-                NoticeTone::Danger,
-            ),
+            Err(error) => self.notice(format!("A configuração não foi guardada: {error}"), Tone::Danger),
         }
     }
 
@@ -481,7 +478,7 @@ impl State {
             let _ = events.send(Event::Line(entry));
         });
         if let Err(error) = result {
-            let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+            let _ = events.send(Event::Notice(error.to_string(), Tone::Danger));
         }
         self.refresh_docker();
     }
@@ -515,11 +512,12 @@ impl State {
         }
         let events = self.events.clone();
         let cancels = self.cancels.clone();
-        let started = store::now_iso();
+        let started_unix = store::now_unix();
         let _ = events.send(Event::JobStarted(JobRow {
             id,
             label,
-            started,
+            started_unix,
+            progress: None,
             outcome: None,
         }));
         thread::spawn(move || {
@@ -601,7 +599,7 @@ impl State {
             let client = match ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote) {
                 Ok(client) => client,
                 Err(error) => {
-                    let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+                    let _ = events.send(Event::Notice(error.to_string(), Tone::Danger));
                     let _ = events.send(Event::ChatBusy(false));
                     return;
                 }
@@ -624,7 +622,7 @@ impl State {
                     }));
                 }
                 Err(error) => {
-                    let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+                    let _ = events.send(Event::Notice(error.to_string(), Tone::Danger));
                 }
             }
         });
@@ -690,7 +688,7 @@ impl State {
             if missing.is_empty() {
                 let _ = events.send(Event::Notice(
                     "Todas as dependências estão instaladas.".to_owned(),
-                    NoticeTone::Ok,
+                    Tone::Ok,
                 ));
             } else {
                 let _ = events.send(Event::Notice(
@@ -698,7 +696,7 @@ impl State {
                         "Em falta: {}. Instala com `winget install` ou o gestor do sistema.",
                         missing.join(", ")
                     ),
-                    NoticeTone::Danger,
+                    Tone::Danger,
                 ));
             }
         });
@@ -736,13 +734,10 @@ impl State {
             let (text, tone) = match &status {
                 AiStatus::Ready { host, models } => (
                     format!("Ollama está a responder em {host} · {} modelo(s).", models.len()),
-                    NoticeTone::Ok,
+                    Tone::Ok,
                 ),
-                AiStatus::Off { reason } => (
-                    format!("Ollama não está a responder: {reason}"),
-                    NoticeTone::Danger,
-                ),
-                AiStatus::Unknown => ("Ollama não respondeu.".to_owned(), NoticeTone::Info),
+                AiStatus::Off { reason } => (format!("Ollama não está a responder: {reason}"), Tone::Danger),
+                AiStatus::Unknown => ("Ollama não respondeu.".to_owned(), Tone::Slate),
             };
             let _ = events.send(Event::Notice(text, tone));
         });
@@ -757,7 +752,7 @@ impl State {
         if names.is_empty() {
             self.notice(
                 "Escreve a conta ou a organização do GitHub.".to_owned(),
-                NoticeTone::Danger,
+                Tone::Danger,
             );
             return;
         }
@@ -793,15 +788,15 @@ impl State {
                             target_for_job.display()
                         ),
                         if summary.failed == 0 {
-                            NoticeTone::Ok
+                            Tone::Ok
                         } else {
-                            NoticeTone::Danger
+                            Tone::Danger
                         },
                     ));
                 }
                 Err(error) => {
                     report(LogEntry::Error(format!("[GIT] {error}")));
-                    let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+                    let _ = events.send(Event::Notice(error.to_string(), Tone::Danger));
                 }
             }
         });
@@ -831,7 +826,7 @@ impl State {
             );
             if let Err(error) = result {
                 report(LogEntry::Error(error.to_string()));
-                let _ = events.send(Event::Notice(error.to_string(), NoticeTone::Danger));
+                let _ = events.send(Event::Notice(error.to_string(), Tone::Danger));
             }
             let _ = events.send(Event::Net {
                 lines,
@@ -842,7 +837,7 @@ impl State {
 
     fn open_path(&self, path: &str) {
         if let Err(error) = browser::open_path(std::path::Path::new(path)) {
-            self.notice(error.to_string(), NoticeTone::Danger);
+            self.notice(error.to_string(), Tone::Danger);
         }
     }
 

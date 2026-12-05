@@ -1,16 +1,30 @@
-//! The window's shell: the top bar, the rail, the page header and the modals.
+//! The window: the suite's chrome, vn-personal's pages, and the two modals that are
+//! application content.
+//!
+//! The top bar, the rail, the page header, the notice and the theme switch are
+//! [`vn_shell::chrome::Chrome`]'s. This file supplies what the chrome needs from the
+//! application — a badge count per page, the live status, the filter fields, the notice —
+//! and draws the pages. The confirm dialog and the container-log dialog stay here: they
+//! are about this application's data, not about where a window's chrome goes.
 
-use egui::{Align, Align2, Layout, RichText, Sense, Vec2};
+use std::cell::RefCell;
+
+use egui::{RichText, Sense, Vec2};
+use vn_shell::chrome::{Chrome, ShellEvent, View};
+use vn_shell::logs::Logs;
+use vn_shell::meta::AppMeta;
+use vn_shell::prefs::WindowPrefs;
 
 use vnp_core::apps::AppId;
-use vnp_core::settings::AppConfig;
+use vnp_core::settings::{AppConfig, Theme};
 
 use crate::action::{Action, Page};
+use crate::fonts;
+use crate::look;
 use crate::pages;
 use crate::theme;
 use crate::widgets::{self, Tone};
 use crate::world::World;
-use crate::{brand, fonts, icons};
 
 /// A destructive action waiting for its word.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,13 +113,25 @@ impl Confirm {
     }
 }
 
+/// What the shell tells the chrome about vn-personal.
+fn meta() -> AppMeta {
+    AppMeta {
+        brand: look::BRAND,
+        app_id: "vn-personal",
+        version: env!("CARGO_PKG_VERSION"),
+    }
+}
+
 /// The window's own state: what is on screen, not what is true about the machine.
 pub struct Window {
     /// Which page is showing.
     pub page: Page,
-    /// The palette in force.
+    /// The palette the settings file asked for.
     pub dark: bool,
-    applied_dark: Option<bool>,
+    /// The suite's chrome, built on the first frame and kept afterwards.
+    chrome: Option<Chrome>,
+    /// The application's own log, drawn on [`Page::Log`].
+    logs: Logs,
     /// The activity filter.
     pub output_filter: String,
     /// The library filter.
@@ -131,24 +157,26 @@ pub struct Window {
     pub confirm_word: String,
     /// The container whose logs are open.
     pub logs_for: Option<String>,
-    /// The page the content was last laid out on, so a page change starts at its top.
-    last_shown: Option<Page>,
-    /// Frames left in which the content is pinned to the top while its layout settles.
-    reset_scroll: u8,
 }
 
 impl Window {
-    /// Build the window and install the suite's typefaces.
+    /// Build the window, install the suite's typefaces and keep the log view it was given.
+    ///
+    /// `logs` is built by the shell from the logger `main` installed: the view reads what
+    /// the writer has already written, so a window left on the Log page costs two frames a
+    /// second and never opens a file on a paint pass.
     #[must_use]
-    pub fn new(ctx: &egui::Context, world: &World) -> Self {
+    pub fn new(ctx: &egui::Context, world: &World, logs: Logs) -> Self {
         fonts::install(ctx);
         let dark = world.settings.ui.theme.is_dark();
+        theme::install(ctx, look::BRAND);
         theme::apply(ctx, dark);
         let page = Page::from_slug(&world.settings.ui.last_page).unwrap_or_default();
         Self {
             page,
             dark,
-            applied_dark: Some(dark),
+            chrome: None,
+            logs,
             output_filter: String::new(),
             library_filter: String::new(),
             chat_input: String::new(),
@@ -162,232 +190,155 @@ impl Window {
             confirm: None,
             confirm_word: String::new(),
             logs_for: None,
-            last_shown: None,
-            reset_scroll: 4,
         }
     }
 
     /// Show a page without waiting for a click.
+    ///
+    /// The chrome is rebuilt from this page, so `--page` opens the window on it even when
+    /// the settings file remembers another one.
     pub fn set_page(&mut self, page: Page) {
         self.page = page;
-        self.reset_scroll = 4;
+        self.chrome = None;
     }
 
     /// Take the configuration the shell just read or saved.
     pub fn apply_config(&mut self, config: &AppConfig) {
-        self.dark = config.ui.theme.is_dark();
         self.settings = config.clone();
         self.settings_loaded = true;
+        let dark = config.ui.theme.is_dark();
+        if dark != self.dark {
+            // The chrome owns the palette it is drawing, and it applies a change on the
+            // frame it hears one. Rebuilding is how a theme chosen on the Settings page
+            // reaches it, and it opens again on the page that is showing.
+            self.dark = dark;
+            self.chrome = None;
+        }
+    }
+
+    /// Keep one record for the Log page.
+    ///
+    /// The page draws `vn_shell::logs::Logs`, which normally reads the logger the shell
+    /// installed. Nothing in the foundation emits an ordinary record — it logs panics and
+    /// nothing else — so the shell hands it the window's own life: a launch, a notice, a
+    /// job starting and finishing. The record is built by the shell, where the clock and
+    /// the machine's folders live; this crate only keeps it.
+    pub fn log(&mut self, record: vn_core::log::Record) {
+        self.logs.push(record);
     }
 
     /// Draw one frame and return what the person asked for.
     pub fn show(&mut self, root: &mut egui::Ui, world: &World) -> Vec<Action> {
         let ctx = root.ctx().clone();
-        if self.applied_dark != Some(self.dark) {
-            theme::apply(&ctx, self.dark);
-            self.applied_dark = Some(self.dark);
-        }
-        theme::refresh_window_theme(&ctx);
-
         if !self.settings_loaded {
             self.settings = world.settings.clone();
             self.settings_loaded = true;
         }
 
-        let mut actions = Vec::new();
-        let page_changed = self.last_shown != Some(self.page);
-        self.last_shown = Some(self.page);
-        if page_changed {
-            self.reset_scroll = 4;
+        if self.chrome.is_none() {
+            let prefs = WindowPrefs {
+                screen: self.page.slug().to_owned(),
+                dark: self.dark,
+            };
+            self.chrome = Some(Chrome::new(meta(), self.page, &prefs));
         }
-        self.top_bar(root, world, &mut actions);
-        self.rail(root, world, &mut actions);
+        let Some(mut chrome) = self.chrome.take() else {
+            return Vec::new();
+        };
 
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::palette(&ctx).bg)
-                    .inner_margin(egui::Margin::symmetric(theme::CONTENT_MARGIN as i8, 16)),
-            )
-            .show(root, |ui| {
-                let mut scroll = egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .id_salt(self.page.slug());
-                if self.reset_scroll > 0 {
-                    scroll = scroll.vertical_scroll_offset(0.0);
-                    self.reset_scroll -= 1;
+        // The header's filter fields and the page's own drawing both need the strings, and
+        // the page callback needs `&mut self` as well. The strings are moved out for the
+        // frame, edited through a cell by the header, and handed back to the page before
+        // it draws — so a keystroke filters the same frame it is typed.
+        let header_page = Page::from_slug(chrome.screen_slug()).unwrap_or(self.page);
+        let output_filter = RefCell::new(std::mem::take(&mut self.output_filter));
+        let library_filter = RefCell::new(std::mem::take(&mut self.library_filter));
+
+        let counts: Vec<Option<usize>> = Page::ALL
+            .iter()
+            .map(|page| self.count_for(*page, world))
+            .collect();
+        let badges = |page: Page| {
+            Page::ALL
+                .iter()
+                .position(|candidate| *candidate == page)
+                .and_then(|index| counts[index])
+        };
+        let status = |ui: &mut egui::Ui| status_line(ui, world);
+        let header_tools = |ui: &mut egui::Ui| match header_page {
+            Page::Activity => {
+                ui.add(
+                    egui::TextEdit::singleline(&mut *output_filter.borrow_mut())
+                        .hint_text("Filtrar…")
+                        .desired_width(220.0)
+                        .margin(egui::Margin::symmetric(9, 5)),
+                );
+            }
+            Page::Documents => {
+                ui.add(
+                    egui::TextEdit::singleline(&mut *library_filter.borrow_mut())
+                        .hint_text("Procurar…")
+                        .desired_width(240.0)
+                        .margin(egui::Margin::symmetric(9, 5)),
+                );
+            }
+            _ => {}
+        };
+
+        let mut actions = Vec::new();
+        let output = {
+            let view = View::<Page> {
+                badges: Some(&badges),
+                status: Some(&status),
+                header_tools: Some(&header_tools),
+                busy: world.busy(),
+                notice: world.notice.clone(),
+            };
+            let mut page = |ui: &mut egui::Ui, screen: Page| {
+                self.page = screen;
+                self.output_filter = output_filter.borrow().clone();
+                self.library_filter = library_filter.borrow().clone();
+                if screen == Page::Log {
+                    self.logs.show(ui);
+                    Vec::new()
+                } else {
+                    pages::show(self, ui, world)
                 }
-                scroll.show(ui, |ui| {
-                    ui.set_max_width(ui.available_width().min(theme::CONTENT_MAX_WIDTH));
-                    self.page_header(ui, world, &mut actions);
-                    actions.extend(pages::show(self, ui, world));
-                });
-            });
+            };
+            chrome.show(root, &view, &mut page)
+        };
+        self.output_filter = output_filter.into_inner();
+        self.library_filter = library_filter.into_inner();
 
-        self.notice(&ctx, world, &mut actions);
+        for event in output.events {
+            match event {
+                ShellEvent::SetScreen(page) => {
+                    self.page = page;
+                    actions.push(Action::SetPage(page));
+                }
+                ShellEvent::SetDark(dark) => {
+                    self.dark = dark;
+                    actions.push(Action::SetTheme(if dark { Theme::Dark } else { Theme::Light }));
+                }
+                ShellEvent::DismissNotice => actions.push(Action::DismissNotice),
+            }
+        }
+        actions.extend(output.actions);
+
+        // Application content, not chrome: drawn after the frame so a dialog sits over the
+        // page it is about.
         self.confirm_modal(&ctx, &mut actions);
         self.logs_modal(&ctx, world, &mut actions);
-        self.keyboard(&ctx);
+        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) && self.confirm.is_some() {
+            self.confirm = None;
+            self.confirm_word.clear();
+        }
+
+        self.chrome = Some(chrome);
         actions
     }
 
-    fn top_bar(&mut self, root: &mut egui::Ui, world: &World, actions: &mut Vec<Action>) {
-        let palette = theme::palette(root.ctx());
-        egui::Panel::top("top")
-            .exact_size(58.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(palette.surface)
-                    .inner_margin(egui::Margin::symmetric(18, 8)),
-            )
-            .show(root, |ui| {
-                ui.horizontal_centered(|ui| {
-                    brand::tile_inline(ui, 32.0);
-                    ui.add_space(9.0);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(
-                            RichText::new("vn-personal")
-                                .size(15.0)
-                                .family(crate::fonts::semibold())
-                                .color(palette.text),
-                        );
-                        ui.label(
-                            RichText::new("Documentos, transferências e a máquina.")
-                                .size(10.5)
-                                .color(palette.text_3),
-                        );
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let theme_label = if self.dark { "claro" } else { "escuro" };
-                        if widgets::chip(ui, false, theme_label).clicked() {
-                            self.dark = !self.dark;
-                            actions.push(Action::SetTheme(if self.dark {
-                                vnp_core::settings::Theme::Dark
-                            } else {
-                                vnp_core::settings::Theme::Light
-                            }));
-                        }
-                        ui.add_space(8.0);
-                        if world.busy() {
-                            ui.spinner();
-                            widgets::caption(ui, &format!("{} em curso", world.running_jobs()));
-                            ui.add_space(8.0);
-                        }
-                        status_dot(
-                            ui,
-                            "Ollama",
-                            world.ai.status.is_up(),
-                            if world.ai.status.is_up() {
-                                "ligado"
-                            } else {
-                                "desligado"
-                            },
-                        );
-                        ui.add_space(10.0);
-                        status_dot(
-                            ui,
-                            "Docker",
-                            world.docker.is_up(),
-                            match &world.docker {
-                                vnp_core::state::DockerState::Denied { .. } => "sem acesso",
-                                _ if world.docker.is_up() => "ligado",
-                                _ => "desligado",
-                            },
-                        );
-                    });
-                });
-            });
-    }
-
-    fn rail(&mut self, root: &mut egui::Ui, world: &World, actions: &mut Vec<Action>) {
-        let palette = theme::palette(root.ctx());
-        egui::Panel::left("rail")
-            .resizable(false)
-            .exact_size(theme::SIDEBAR_WIDTH)
-            .frame(
-                egui::Frame::new()
-                    .fill(palette.surface)
-                    .inner_margin(egui::Margin::ZERO),
-            )
-            .show(root, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                rail_foot(ui, world);
-
-                let mut previous_group = "";
-                for page in Page::ALL {
-                    if page.group() != previous_group {
-                        ui.add_space(12.0);
-                        ui.horizontal(|ui| {
-                            ui.add_space(18.0);
-                            widgets::micro_label(ui, page.group(), palette.text_4);
-                        });
-                        ui.add_space(2.0);
-                        previous_group = page.group();
-                    }
-                    let count = self.count_for(page, world);
-                    if self.nav(ui, page, count).clicked() {
-                        self.page = page;
-                        self.output_filter.clear();
-                        self.library_filter.clear();
-                        actions.push(Action::SetPage(page));
-                    }
-                }
-            });
-    }
-
-    fn nav(&self, ui: &mut egui::Ui, page: Page, count: Option<usize>) -> egui::Response {
-        let palette = theme::palette(ui.ctx());
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
-        let selected = self.page == page;
-        if selected {
-            ui.painter()
-                .rect_filled(rect, egui::CornerRadius::ZERO, palette.accent_bg);
-            ui.painter().rect_filled(
-                egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())),
-                egui::CornerRadius::ZERO,
-                palette.accent,
-            );
-        } else if response.hovered() {
-            ui.painter()
-                .rect_filled(rect, egui::CornerRadius::ZERO, palette.surface_2);
-        }
-        let colour = if selected { palette.accent } else { palette.text_2 };
-        icons::draw(
-            ui.painter(),
-            egui::Rect::from_min_size(
-                egui::pos2(rect.left() + 18.0, rect.center().y - 7.5),
-                Vec2::splat(15.0),
-            ),
-            if selected { palette.accent } else { palette.text_4 },
-            page_icon(page),
-        );
-        ui.painter().text(
-            egui::pos2(rect.left() + 43.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            page.label(),
-            egui::FontId::proportional(13.0),
-            colour,
-        );
-        if let Some(count) = count.filter(|count| *count > 0) {
-            let galley = ui.painter().layout_no_wrap(
-                count.to_string(),
-                egui::FontId::proportional(theme::MICRO),
-                palette.text_3,
-            );
-            let size = galley.size() + Vec2::new(14.0, 4.0);
-            let badge = egui::Rect::from_min_size(
-                egui::pos2(rect.right() - 18.0 - size.x, rect.center().y - size.y / 2.0),
-                size,
-            );
-            ui.painter()
-                .rect_filled(badge, egui::CornerRadius::same(10), palette.surface_3);
-            ui.painter()
-                .galley(badge.min + Vec2::new(7.0, 2.0), galley, palette.text_3);
-        }
-        response.on_hover_text(page.subtitle())
-    }
-
+    /// How many things a page holds, for the rail badge.
     fn count_for(&self, page: Page, world: &World) -> Option<usize> {
         match page {
             Page::Apps => Some(world.apps_running()),
@@ -402,95 +353,6 @@ impl Window {
             Page::Activity => (world.output.unread > 0).then_some(world.output.unread),
             _ => None,
         }
-    }
-
-    fn page_header(&mut self, ui: &mut egui::Ui, _world: &World, actions: &mut Vec<Action>) {
-        let palette = theme::palette(ui.ctx());
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.label(
-                    RichText::new(self.page.label())
-                        .size(theme::PAGE_HEADING)
-                        .family(crate::fonts::semibold())
-                        .color(palette.text),
-                );
-                ui.label(
-                    RichText::new(self.page.subtitle())
-                        .size(theme::PAGE_SUBTITLE)
-                        .color(palette.text_3),
-                );
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.set_max_height(40.0);
-                match self.page {
-                    Page::Activity => {
-                        let filter = ui.add(
-                            egui::TextEdit::singleline(&mut self.output_filter)
-                                .hint_text("Filtrar…")
-                                .desired_width(220.0)
-                                .margin(egui::Margin::symmetric(9, 5)),
-                        );
-                        let _ = filter;
-                    }
-                    Page::Documents => {
-                        let _ = ui.add(
-                            egui::TextEdit::singleline(&mut self.library_filter)
-                                .hint_text("Procurar…")
-                                .desired_width(240.0)
-                                .margin(egui::Margin::symmetric(9, 5)),
-                        );
-                    }
-                    _ => {
-                        let _ = actions;
-                    }
-                }
-            });
-        });
-        ui.add_space(10.0);
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-        ui.painter().hline(
-            rect.x_range(),
-            rect.center().y,
-            egui::Stroke::new(1.0, palette.border),
-        );
-        ui.add_space(16.0);
-    }
-
-    fn notice(&mut self, ctx: &egui::Context, world: &World, actions: &mut Vec<Action>) {
-        let Some(notice) = &world.notice else {
-            return;
-        };
-        let palette = theme::palette(ctx);
-        let (foreground, background, border) = match notice.tone {
-            vnp_core::state::NoticeTone::Ok => (palette.ok, palette.ok_bg, palette.ok_border),
-            vnp_core::state::NoticeTone::Danger => (palette.danger, palette.danger_bg, palette.danger_border),
-            vnp_core::state::NoticeTone::Info => (palette.text_2, palette.surface, palette.border),
-        };
-        egui::Area::new(egui::Id::unique("notice"))
-            .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-18.0, -18.0))
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::new()
-                    .fill(background)
-                    .stroke(egui::Stroke::new(1.0, border))
-                    .corner_radius(theme::radius())
-                    .inner_margin(egui::Margin::symmetric(14, 10))
-                    .show(ui, |ui| {
-                        ui.set_max_width(420.0);
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(&notice.text)
-                                    .size(theme::BODY_SMALL)
-                                    .color(foreground),
-                            );
-                            if widgets::chip(ui, false, "fechar").clicked() {
-                                actions.push(Action::DismissNotice);
-                            }
-                        });
-                    });
-            });
     }
 
     fn confirm_modal(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
@@ -587,36 +449,36 @@ impl Window {
             self.logs_for = None;
         }
     }
-
-    fn keyboard(&mut self, ctx: &egui::Context) {
-        let pressed = ctx.input(|input| {
-            (1..=10).find(|number| input.modifiers.command && input.key_pressed(key_for(*number)))
-        });
-        if let Some(index) = pressed
-            && let Some(page) = Page::ALL.get(index - 1)
-        {
-            self.page = *page;
-        }
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) && self.confirm.is_some() {
-            self.confirm = None;
-            self.confirm_word.clear();
-        }
-    }
 }
 
-fn key_for(number: usize) -> egui::Key {
-    match number {
-        1 => egui::Key::Num1,
-        2 => egui::Key::Num2,
-        3 => egui::Key::Num3,
-        4 => egui::Key::Num4,
-        5 => egui::Key::Num5,
-        6 => egui::Key::Num6,
-        7 => egui::Key::Num7,
-        8 => egui::Key::Num8,
-        9 => egui::Key::Num9,
-        _ => egui::Key::Num0,
+/// Ollama and Docker, as the top bar reports them.
+fn status_line(ui: &mut egui::Ui, world: &World) {
+    // The spinner is the chrome's (`View::busy`); this adds the count beside the dots.
+    if world.busy() {
+        widgets::caption(ui, &format!("{} em curso", world.running_jobs()));
+        ui.add_space(8.0);
     }
+    status_dot(
+        ui,
+        "Ollama",
+        world.ai.status.is_up(),
+        if world.ai.status.is_up() {
+            "ligado"
+        } else {
+            "desligado"
+        },
+    );
+    ui.add_space(10.0);
+    status_dot(
+        ui,
+        "Docker",
+        world.docker.is_up(),
+        match &world.docker {
+            vnp_core::state::DockerState::Denied { .. } => "sem acesso",
+            _ if world.docker.is_up() => "ligado",
+            _ => "desligado",
+        },
+    );
 }
 
 fn status_dot(ui: &mut egui::Ui, label: &str, ok: bool, word: &str) {
@@ -631,52 +493,6 @@ fn status_dot(ui: &mut egui::Ui, label: &str, ok: bool, word: &str) {
     );
 }
 
-fn rail_foot(ui: &mut egui::Ui, world: &World) {
-    let palette = theme::palette(ui.ctx());
-    egui::Panel::bottom("rail_foot")
-        .exact_size(64.0)
-        .frame(
-            egui::Frame::new()
-                .fill(palette.surface)
-                .inner_margin(egui::Margin::symmetric(18, 12)),
-        )
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                icons::inline(ui, icons::Icon::Lock, 13.0, palette.ok);
-                ui.label(
-                    RichText::new("Dados só neste computador")
-                        .size(theme::CAPTION)
-                        .color(palette.text_3),
-                );
-            });
-            ui.add_space(2.0);
-            ui.label(
-                RichText::new(format!("v{} · sem telemetria", world.version))
-                    .size(theme::CAPTION)
-                    .color(palette.text_4),
-            );
-        });
-}
-
-fn page_icon(page: Page) -> icons::Icon {
-    match page {
-        Page::Overview => icons::Icon::Dashboard,
-        Page::Activity => icons::Icon::Activity,
-        Page::Apps => icons::Icon::Apps,
-        Page::Docker => icons::Icon::Container,
-        Page::Documents => icons::Icon::Document,
-        Page::Downloads => icons::Icon::Download,
-        Page::Ai => icons::Icon::Spark,
-        Page::Bibliography => icons::Icon::Book,
-        Page::Network => icons::Icon::Network,
-        Page::System => icons::Icon::Chip,
-        Page::Tasks => icons::Icon::Checklist,
-        Page::Mcp => icons::Icon::Plug,
-        Page::Settings => icons::Icon::Sliders,
-        Page::About => icons::Icon::Info,
-    }
-}
-
 /// The tone a state reads as.
 #[must_use]
 pub fn tone_for(state: vnp_core::state::AppRunState) -> Tone {
@@ -685,5 +501,87 @@ pub fn tone_for(state: vnp_core::state::AppRunState) -> Tone {
         vnp_core::state::AppRunState::Building => Tone::Warn,
         vnp_core::state::AppRunState::Stopped => Tone::Slate,
         vnp_core::state::AppRunState::Absent | vnp_core::state::AppRunState::Unknown => Tone::Na,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a_record(level: vn_core::log::Level, message: &str) -> vn_core::log::Record {
+        vn_core::log::Record::new(1_766_000_000_123, level, "vn_personal", message)
+    }
+
+    /// One headless frame of the window on `page`, returning the shapes painted and every
+    /// piece of text in them.
+    ///
+    /// This is the page-open check: the chrome and the page both run against a literal
+    /// `World`, with no window, no worker and no file. A page that panics, or that asks the
+    /// chrome for something it cannot draw, fails here rather than on a desktop.
+    fn frame(page: Page, records: &[vn_core::log::Record]) -> (usize, String) {
+        let context = egui::Context::default();
+        let world = World::default();
+        let mut window = Window::new(&context, &world, Logs::new(None));
+        window.set_page(page);
+        for record in records {
+            window.log(record.clone());
+        }
+        let mut shapes = 0;
+        let mut text = String::new();
+        // Two passes: `set_fonts` takes effect on the pass after it is called, exactly as
+        // it does in the window.
+        for _ in 0..2 {
+            let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+                let _ = window.show(ui, &world);
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes.len();
+            text = text_of(&output.shapes);
+        }
+        (shapes, text)
+    }
+
+    /// Every string painted in a frame, one per line.
+    fn text_of(shapes: &[egui::epaint::ClippedShape]) -> String {
+        fn walk(shape: &egui::Shape, out: &mut String) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    out.push_str(text.galley.text());
+                    out.push('\n');
+                }
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = String::new();
+        for clipped in shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn every_page_opens_and_draws() {
+        for page in Page::ALL {
+            let (shapes, _) = frame(*page, &[]);
+            assert!(shapes > 0, "`--page {}` drew no shapes", page.slug());
+        }
+    }
+
+    #[test]
+    fn the_log_page_draws_the_live_view() {
+        // The Log page is the one page whose body is not in `pages`: it is the shell's
+        // `Logs`. A record handed to the window has to appear in it, or the page is a
+        // toolbar over nothing.
+        let (shapes, text) = frame(
+            Page::Log,
+            &[a_record(vn_core::log::Level::Info, "the log page is alive")],
+        );
+        assert!(shapes > 0);
+        assert!(text.contains("the log page is alive"), "{text}");
     }
 }

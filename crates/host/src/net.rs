@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::atomic::AtomicBool;
 
 use anyhow::{Context, bail};
-use vnp_core::output::LogEntry;
+use vn_core::output::LogEntry;
 use vnp_core::state::JobOutcome;
 
 use crate::runner;

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{BibReport, BibState};
 
-use crate::paths::{Paths, expand_tilde};
+use crate::paths::Paths;
 
 /// Resolve the Zotero data folder.
 #[must_use]
@@ -18,10 +18,7 @@ pub fn data_dir(config: &AppConfig, paths: &Paths) -> PathBuf {
         .data_dir
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .map_or_else(
-            || paths.home.join("Zotero"),
-            |value| expand_tilde(value, &paths.home),
-        )
+        .map_or_else(|| paths.home.join("Zotero"), |value| paths.expand_tilde(value))
 }
 
 /// Resolve the `.bib` path.
@@ -33,7 +30,7 @@ pub fn bib_path(config: &AppConfig, paths: &Paths) -> PathBuf {
         .as_deref()
         .filter(|value| !value.trim().is_empty())
     {
-        return expand_tilde(value, &paths.home);
+        return paths.expand_tilde(value);
     }
     paths
         .repo_root

@@ -3,6 +3,7 @@
 //! A page draws and returns [`Action`] values; the shell carries them out. Nothing here
 //! names a file path a page built from a command line, and nothing here is a process.
 
+use vn_ui::icons::Icon;
 use vnp_core::apps::AppId;
 use vnp_core::settings::{AppConfig, Theme};
 use vnp_core::state::JobId;
@@ -35,30 +36,39 @@ pub enum Page {
     Tasks,
     /// The MCP server.
     Mcp,
+    /// The application's own log, live.
+    Log,
     /// Preferences.
     Settings,
     /// What this application is, and is not.
     About,
 }
 
+/// Every page, in rail order.
+///
+/// One list, named by both [`Page::ALL`] and the [`vn_ui::screen::Screen`] implementation:
+/// two copies would be two orders, and the rail and the keyboard would disagree.
+const PAGES: &[Page] = &[
+    Page::Overview,
+    Page::Activity,
+    Page::Apps,
+    Page::Docker,
+    Page::Documents,
+    Page::Downloads,
+    Page::Ai,
+    Page::Bibliography,
+    Page::Network,
+    Page::System,
+    Page::Tasks,
+    Page::Mcp,
+    Page::Log,
+    Page::Settings,
+    Page::About,
+];
+
 impl Page {
     /// Every page, in rail order.
-    pub const ALL: [Self; 14] = [
-        Self::Overview,
-        Self::Activity,
-        Self::Apps,
-        Self::Docker,
-        Self::Documents,
-        Self::Downloads,
-        Self::Ai,
-        Self::Bibliography,
-        Self::Network,
-        Self::System,
-        Self::Tasks,
-        Self::Mcp,
-        Self::Settings,
-        Self::About,
-    ];
+    pub const ALL: &'static [Self] = PAGES;
 
     /// The rail label.
     #[must_use]
@@ -76,6 +86,7 @@ impl Page {
             Self::System => "Sistema",
             Self::Tasks => "Tarefas",
             Self::Mcp => "MCP",
+            Self::Log => "Registo",
             Self::Settings => "Definições",
             Self::About => "Sobre",
         }
@@ -97,6 +108,7 @@ impl Page {
             Self::System => "A máquina e os repositórios git que lhe pertencem.",
             Self::Tasks => "As verificações nativas e os scripts do sistema, com o que corre e onde.",
             Self::Mcp => "As ferramentas que esta aplicação expõe a um agente.",
+            Self::Log => "O que a aplicação escreveu, ao vivo e filtrado pelo módulo.",
             Self::Settings => "A aparência, o Ollama e os caminhos.",
             Self::About => "O que esta aplicação faz, e o que nunca fará.",
         }
@@ -109,7 +121,7 @@ impl Page {
             Self::Overview | Self::Activity => "Geral",
             Self::Apps | Self::Docker | Self::Documents | Self::Downloads => "Aplicações",
             Self::Ai | Self::Bibliography | Self::Network | Self::System | Self::Tasks => "Ferramentas",
-            Self::Mcp | Self::Settings | Self::About => "Apoio",
+            Self::Mcp | Self::Log | Self::Settings | Self::About => "Apoio",
         }
     }
 
@@ -129,15 +141,67 @@ impl Page {
             Self::System => "system",
             Self::Tasks => "tasks",
             Self::Mcp => "mcp",
+            Self::Log => "log",
             Self::Settings => "settings",
             Self::About => "about",
+        }
+    }
+
+    /// The mark beside it in the rail.
+    #[must_use]
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Overview => Icon::Dashboard,
+            Self::Activity => Icon::Activity,
+            Self::Apps => Icon::Apps,
+            Self::Docker => Icon::Container,
+            Self::Documents => Icon::Document,
+            Self::Downloads => Icon::Download,
+            Self::Ai => Icon::Spark,
+            Self::Bibliography => Icon::Book,
+            Self::Network => Icon::Network,
+            Self::System => Icon::Chip,
+            Self::Tasks => Icon::Checklist,
+            Self::Mcp => Icon::Plug,
+            Self::Log => Icon::Rows,
+            Self::Settings => Icon::Sliders,
+            Self::About => Icon::Info,
         }
     }
 
     /// Find a page by slug.
     #[must_use]
     pub fn from_slug(slug: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|page| page.slug() == slug)
+        Self::ALL.iter().copied().find(|page| page.slug() == slug)
+    }
+}
+
+/// The rail, as `vn-shell` sees it.
+///
+/// The shell owns navigation as data: it iterates [`Screen::ALL`], groups by
+/// [`Screen::group`], paints [`Screen::icon`] and persists [`Screen::slug`]. The values are
+/// the same ones the pages have always used, so a page a person had open still resolves.
+impl vn_ui::screen::Screen for Page {
+    const ALL: &'static [Self] = PAGES;
+
+    fn slug(self) -> &'static str {
+        Page::slug(self)
+    }
+
+    fn label(self) -> &'static str {
+        Page::label(self)
+    }
+
+    fn subtitle(self) -> &'static str {
+        Page::subtitle(self)
+    }
+
+    fn group(self) -> &'static str {
+        Page::group(self)
+    }
+
+    fn icon(self) -> Icon {
+        Page::icon(self)
     }
 }
 
@@ -228,4 +292,53 @@ pub enum Action {
     CancelJob(JobId),
     /// Quit.
     Quit,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_page_has_a_unique_stable_slug() {
+        // The slug is written to `config.toml` and accepted by `--page`; two pages that
+        // share one would open the wrong page after a restart.
+        for (index, page) in Page::ALL.iter().enumerate() {
+            assert!(
+                !Page::ALL[..index].iter().any(|other| other.slug() == page.slug()),
+                "duplicate slug {}",
+                page.slug()
+            );
+            assert_eq!(Page::from_slug(page.slug()), Some(*page));
+        }
+    }
+
+    #[test]
+    fn the_rail_and_the_keyboard_use_one_order() {
+        // `Chrome` iterates `Screen::ALL`; `Page::ALL` is what `--page`, the tests and the
+        // badges use. They must be the same list, not two that agree today.
+        assert_eq!(Page::ALL, <Page as vn_ui::screen::Screen>::ALL);
+    }
+
+    #[test]
+    fn the_fourteen_pages_that_existed_still_resolve() {
+        for slug in [
+            "overview",
+            "activity",
+            "apps",
+            "docker",
+            "documents",
+            "downloads",
+            "ai",
+            "bibliography",
+            "network",
+            "system",
+            "tasks",
+            "mcp",
+            "settings",
+            "about",
+        ] {
+            assert!(Page::from_slug(slug).is_some(), "`--page {slug}` must still open");
+        }
+        assert_eq!(Page::from_slug("log"), Some(Page::Log));
+    }
 }

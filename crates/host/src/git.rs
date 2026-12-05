@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use vnp_core::output::LogEntry;
+use vn_core::output::LogEntry;
 use vnp_core::state::{GitRepo, GitReport};
 
 use crate::runner;

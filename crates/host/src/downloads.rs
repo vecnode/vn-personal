@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
+use vn_core::time::format_unix;
 use vnp_core::downloads::{extension_of, is_media};
 use vnp_core::state::{DownloadFile, DownloadsState};
-use vnp_core::time::format_unix;
 
 use crate::paths::Paths;
 

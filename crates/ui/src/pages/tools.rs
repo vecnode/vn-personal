@@ -4,8 +4,8 @@ use std::path::Path;
 
 use egui::{RichText, Ui};
 
+use vn_core::bytes::{format_bytes, percent};
 use vnp_core::state::{AiStatus, BibState, DockerState, GitReport, Load, SysFacts};
-use vnp_core::system::{format_bytes, percent};
 
 use crate::action::Action;
 use crate::app::{Confirm, Window};
