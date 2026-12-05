@@ -27,7 +27,7 @@ values the foundation now owns.
 | `crates/core/src/output.rs` | 203 | 0 | `vn_core::output` (`Stream`, `LogEntry`, `classify`, `strip_ansi`, `split_chunk`) |
 | `crates/core/src/tag.rs` | 0 | 99 | **new**: vn-personal's `[DOCKER]`/`[MCP]`/… markers |
 | `crates/core/src/state.rs` | 378 | 335 | job and notice types are `vn_core::{job, notice}`; `Load<T>` stays |
-| `crates/ui/src/app.rs` | 658 | 504 | the chrome is `vn_shell::chrome::Chrome` |
+| `crates/ui/src/app.rs` | 658 | 552 | the chrome is `vn_shell::chrome::Chrome` |
 | `crates/host/src/runner.rs` | 221 | 84 | an adapter over `vn_platform::runner` |
 | `crates/host/src/paths.rs` | 130 | 166 | `vn_platform::paths::Paths::for_app` + the app's policy |
 | `crates/host/src/sys.rs` | 28 | 44 | `vn_sys::snapshot` mapped into the page's `SysFacts` |
