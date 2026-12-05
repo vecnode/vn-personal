@@ -3562,6 +3562,7 @@ dependencies = [
  "egui",
  "egui_extras",
  "vn-core",
+ "vn-shell",
  "vn-ui",
  "vnp-core",
 ]

@@ -51,7 +51,16 @@ impl App {
         world.mcp.enabled = config.mcp.enabled;
         world.error = config_error.clone();
 
-        let mut window = Window::new(&cc.egui_ctx, &world);
+        // The suite's logger writes one file under the data folder, honours RUST_LOG's
+        // per-module directives and rotates it. The Log page is a view over what it
+        // wrote: the writer owns the thread, the view only reads what has arrived.
+        let log = vn_platform::log::init(
+            "vn-personal",
+            &paths.logs_dir,
+            if cfg!(debug_assertions) { "debug" } else { "info" },
+        )
+        .ok();
+        let mut window = Window::new(&cc.egui_ctx, &world, vn_shell::logs::Logs::new(log));
         if let Some(page) = page {
             window.set_page(page);
         }
