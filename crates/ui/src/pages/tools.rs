@@ -324,12 +324,46 @@ pub fn network(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         match &world.net.internet {
             Some(report) => {
                 ui.add_space(4.0);
-                widgets::caption(ui, report.verdict().sentence());
-                ui.add_space(6.0);
-                fact(ui, "Adaptadores", &adapters_summary(report));
-                fact(ui, "Alcance", &reach_summary(report));
+                ui.horizontal_wrapped(|ui| {
+                    widgets::caption(ui, report.verdict().sentence());
+                    if report.elapsed_ms > 0 {
+                        widgets::caption(ui, &format!("· verificado em {} ms", report.elapsed_ms));
+                    }
+                });
+                ui.add_space(8.0);
+
+                widgets::micro_label(ui, "Alcance", palette.text_4);
+                probe_rows(ui, report);
+                ui.add_space(8.0);
+
                 fact(ui, "Nomes", &dns_summary(report));
+                if let Some(answer) = &report.dns {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(answer.addresses.join("  ·  "))
+                                .size(theme::MONO)
+                                .monospace()
+                                .color(palette.text_2),
+                        )
+                        .wrap(),
+                    );
+                }
+                ui.add_space(8.0);
+
+                fact(
+                    ui,
+                    "Adaptadores",
+                    &format!("{} com endereço", report.connected_adapters()),
+                );
+                adapter_table(ui, report);
+                ui.add_space(8.0);
+
                 fact(ui, "Tráfego", &traffic_summary(report));
+                fact(ui, "Pacotes", &packet_summary(report));
+                ui.add_space(8.0);
+                if widgets::chip(ui, false, "copiar relatório").clicked() {
+                    actions.push(Action::CopyText(report_text(report)));
+                }
             }
             None => {
                 ui.add_space(4.0);
@@ -473,14 +507,77 @@ fn fact(ui: &mut Ui, label: &str, value: &str) {
     });
 }
 
+/// One row per probe: what answered, what did not, and how long each one took.
+fn probe_rows(ui: &mut Ui, report: &vnp_core::net::Connectivity) {
+    if report.probes.is_empty() {
+        widgets::caption(ui, "não houve sondas");
+        return;
+    }
+    let palette = theme::palette(ui.ctx());
+    for probe in &report.probes {
+        ui.horizontal_wrapped(|ui| {
+            let (label, tone) = if probe.ok {
+                ("respondeu", Tone::Ok)
+            } else {
+                ("sem resposta", Tone::Slate)
+            };
+            widgets::pill(ui, label, tone);
+            ui.label(
+                RichText::new(&probe.target)
+                    .size(theme::MONO)
+                    .monospace()
+                    .color(palette.text_2),
+            );
+            widgets::caption(ui, &format!("{} ms", probe.milliseconds));
+        });
+    }
+}
+
+/// Every interface the machine holds, with what it carries and how much went through it.
+fn adapter_table(ui: &mut Ui, report: &vnp_core::net::Connectivity) {
+    if report.adapters.is_empty() {
+        widgets::caption(ui, "Nenhum adaptador com endereço nem tráfego.");
+        return;
+    }
+    let columns = [
+        Column::new("Adaptador"),
+        Column::new("Endereços").optional(),
+        Column::at("Estado", 76.0),
+        Column::at("MTU", 56.0).right(),
+        Column::at("Recebido", 92.0).right(),
+        Column::at("Enviado", 92.0).right(),
+    ];
+    widgets::table(
+        ui,
+        &columns,
+        &report.adapters,
+        |_| false,
+        |cells, adapter| {
+            cells.strong(&adapter.name);
+            if adapter.addresses.is_empty() {
+                cells.muted("—");
+            } else {
+                cells.mono(&adapter.addresses.join(", "));
+            }
+            if adapter.up {
+                cells.pill("ligado", Tone::Ok);
+            } else {
+                cells.pill("parado", Tone::Slate);
+            }
+            cells.total(&adapter.mtu.to_string());
+            cells.total(&format_bytes(adapter.received));
+            cells.total(&format_bytes(adapter.transmitted));
+        },
+    );
+}
+
 fn adapters_summary(report: &vnp_core::net::Connectivity) -> String {
     let up: Vec<String> = report
         .adapters
         .iter()
         .filter_map(|adapter| {
             adapter
-                .address
-                .as_ref()
+                .primary()
                 .map(|address| format!("{} · {address}", adapter.name))
         })
         .collect();
@@ -518,6 +615,55 @@ fn traffic_summary(report: &vnp_core::net::Connectivity) -> String {
     )
 }
 
+fn packet_summary(report: &vnp_core::net::Connectivity) -> String {
+    format!(
+        "{} recebidos · {} enviados · {} erro(s) desde o arranque",
+        report.packets_received, report.packets_transmitted, report.errors
+    )
+}
+
+/// The same answer as one block of text, for the clipboard.
+///
+/// A person reporting a network problem should not have to retype six numbers from a
+/// table, and a copied report carries the addresses the window actually saw.
+fn report_text(report: &vnp_core::net::Connectivity) -> String {
+    let mut lines = vec![
+        format!("vn-personal · {}", report.verdict().sentence()),
+        format!("Alcance: {}", reach_summary(report)),
+    ];
+    for probe in &report.probes {
+        lines.push(format!(
+            "  {} · {} ms · {}",
+            probe.target,
+            probe.milliseconds,
+            if probe.ok { "respondeu" } else { "sem resposta" }
+        ));
+    }
+    lines.push(format!("Nomes: {}", dns_summary(report)));
+    if let Some(answer) = &report.dns {
+        for address in &answer.addresses {
+            lines.push(format!("  {address}"));
+        }
+    }
+    lines.push(format!("Adaptadores: {}", adapters_summary(report)));
+    for adapter in &report.adapters {
+        lines.push(format!(
+            "  {} · {} · {} · {} MTU · ↓ {} · ↑ {} · {}",
+            adapter.name,
+            adapter.addresses.join(", "),
+            if adapter.up { "ligado" } else { "parado" },
+            adapter.mtu,
+            format_bytes(adapter.received),
+            format_bytes(adapter.transmitted),
+            adapter.mac
+        ));
+    }
+    lines.push(format!("Tráfego: {}", traffic_summary(report)));
+    lines.push(format!("Pacotes: {}", packet_summary(report)));
+    lines.push(format!("Verificação: {} ms", report.elapsed_ms));
+    lines.join("\n")
+}
+
 /// The machine and its git repositories.
 pub fn system(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
@@ -538,12 +684,45 @@ pub fn system(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         Load::Ready(facts) => facts_block(ui, facts),
     }
     ui.add_space(18.0);
+    let root = match &world.git {
+        Load::Ready(report) => Some(report.root.as_str()),
+        _ => None,
+    };
     widgets::section(
         ui,
         "Repositórios git",
-        world.paths.repo.as_deref(),
-        Some("O estado de cada repositório em ~/dev, e um `git pull --ff-only` quando pedires."),
+        root,
+        Some(
+            "O estado de cada repositório na pasta escolhida, e um `git pull --ff-only` \
+             quando pedires.",
+        ),
     );
+    widgets::card(ui, |ui| {
+        widgets::micro_label(ui, "Pasta dos repositórios", theme::palette(ui.ctx()).text_4);
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut window.git_root)
+                    .hint_text(world.settings.git.label())
+                    .desired_width(360.0)
+                    .margin(egui::Margin::symmetric(9, 5)),
+            );
+            let wanted = window.git_root.trim().to_owned();
+            let saved = world.settings.git.root.trim().to_owned();
+            if widgets::button_enabled(ui, "Usar esta pasta", wanted != saved).clicked() {
+                actions.push(Action::SetGitRoot(wanted));
+            }
+            if widgets::button(ui, "Predefinido").clicked() {
+                window.git_root.clear();
+                actions.push(Action::SetGitRoot(String::new()));
+            }
+        });
+        widgets::caption(
+            ui,
+            "Cada subpasta com .git/ é um repositório. Vazio significa ~/dev; um ~ no início \
+             é a tua pasta de utilizador.",
+        );
+    });
+    ui.add_space(10.0);
     ui.horizontal(|ui| {
         if widgets::primary_button(ui, "Atualizar estado").clicked() {
             actions.push(Action::GitStatus);
@@ -570,7 +749,7 @@ pub fn system(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         None,
         Some(
             "Clona ou actualiza todos os repositórios públicos de uma conta ou organização. \
-             Guarda em <Ambiente de Trabalho>/git-backup-<…>; precisa de git e de curl.",
+             Guarda em <Ambiente de Trabalho>/git-backup-<…>; precisa de git e de internet.",
         ),
     );
     widgets::card(ui, |ui| {
@@ -827,7 +1006,12 @@ mod tests {
         Connectivity {
             adapters: vec![Adapter {
                 name: "Ethernet".to_owned(),
-                address: Some("192.168.1.92".to_owned()),
+                addresses: vec!["192.168.1.92".to_owned(), "fe80::c0de".to_owned()],
+                up: true,
+                mtu: 1500,
+                mac: "aa:bb:cc:dd:ee:ff".to_owned(),
+                received: 1_000_000,
+                transmitted: 200_000,
             }],
             dns: Some(DnsAnswer {
                 host: "www.microsoft.com".to_owned(),
@@ -848,6 +1032,10 @@ mod tests {
             ],
             received: 1_500_000,
             transmitted: 300_000,
+            packets_received: 12_000,
+            packets_transmitted: 8_000,
+            errors: 0,
+            elapsed_ms: 250,
         }
     }
 
@@ -859,6 +1047,20 @@ mod tests {
         assert_eq!(dns_summary(&report), "www.microsoft.com → 2 endereço(s) em 12 ms");
         assert!(traffic_summary(&report).contains("recebidos"));
         assert!(traffic_summary(&report).contains("enviados desde o arranque"));
+        assert!(packet_summary(&report).contains("12000 recebidos"));
+    }
+
+    #[test]
+    fn the_copied_report_holds_every_number_the_page_shows() {
+        let text = report_text(&report());
+        assert!(text.contains("Ligado à internet."));
+        assert!(text.contains("1.1.1.1:443 · 18 ms · respondeu"));
+        assert!(text.contains("8.8.8.8:53 · 1500 ms · sem resposta"));
+        assert!(text.contains("20.76.201.171"));
+        assert!(text.contains("Ethernet"));
+        assert!(text.contains("1500 MTU"));
+        assert!(text.contains("aa:bb:cc:dd:ee:ff"));
+        assert!(text.contains("Verificação: 250 ms"));
     }
 
     #[test]

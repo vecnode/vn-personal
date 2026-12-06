@@ -69,6 +69,12 @@ pub struct Window {
     pub reader_text: bool,
     /// The Markdown file or folder to convert.
     pub docproc_input: String,
+    /// The Markdown files the last drop brought in, in the order they arrived.
+    pub docproc_dropped: Vec<String>,
+    /// What the last drop refused, in one sentence.
+    pub docproc_drop_note: Option<String>,
+    /// The folder the git repositories are read from.
+    pub git_root: String,
     /// The paper size the converter uses.
     pub docproc_paper: vnp_core::docproc::Paper,
     /// The body size, in points.
@@ -113,6 +119,9 @@ impl Window {
             reader_texture_key: None,
             reader_text: false,
             docproc_input: String::new(),
+            docproc_dropped: Vec::new(),
+            docproc_drop_note: None,
+            git_root: world.settings.git.root.clone(),
             docproc_paper: vnp_core::docproc::Paper::default(),
             docproc_font: 11,
             docproc_margin: 25,
@@ -132,6 +141,13 @@ impl Window {
 
     /// Take the configuration the shell just read or saved.
     pub fn apply_config(&mut self, config: &AppConfig) {
+        // The git folder is typed on the System page. A save from anywhere else (a theme
+        // switch, say) must not overwrite a path that is half-written there, so the field
+        // follows the file only while it is empty or still holding the saved value.
+        let previous_git = self.settings.git.root.clone();
+        if self.git_root.trim().is_empty() || self.git_root == previous_git {
+            self.git_root = config.git.root.clone();
+        }
         self.settings = config.clone();
         self.settings_loaded = true;
         let dark = config.ui.theme.is_dark();
@@ -313,9 +329,13 @@ mod tests {
     /// `World`, with no window, no worker and no file. A page that panics, or that asks the
     /// chrome for something it cannot draw, fails here rather than on a desktop.
     fn frame(page: Page, records: &[vn_core::log::Record]) -> (usize, String) {
+        frame_world(page, records, &World::default())
+    }
+
+    /// The same frame, over a `World` a test built to show a state the pages must draw.
+    fn frame_world(page: Page, records: &[vn_core::log::Record], world: &World) -> (usize, String) {
         let context = egui::Context::default();
-        let world = World::default();
-        let mut window = Window::new(&context, &world, Logs::new(None));
+        let mut window = Window::new(&context, world, Logs::new(None));
         window.set_page(page);
         for record in records {
             window.log(record.clone());
@@ -326,7 +346,7 @@ mod tests {
         // it does in the window.
         for _ in 0..2 {
             let mut output = context.run_ui(egui::RawInput::default(), |ui| {
-                let _ = window.show(ui, &world);
+                let _ = window.show(ui, world);
             });
             output.textures_delta.clear();
             shapes = output.shapes.len();
@@ -377,5 +397,81 @@ mod tests {
         );
         assert!(shapes > 0);
         assert!(text.contains("the log page is alive"), "{text}");
+    }
+
+    #[test]
+    fn the_process_page_opens_on_a_drop_target() {
+        // The drop target is the page's first element: a person dragging a Markdown file
+        // onto the window has to see where it will land before they let go.
+        let (_, text) = frame(Page::Process, &[]);
+        assert!(text.contains("Arrasta ficheiros Markdown"), "{text}");
+        assert!(text.contains(".md"), "{text}");
+        assert!(text.contains("Converter"), "{text}");
+    }
+
+    #[test]
+    fn the_system_page_offers_the_git_folder() {
+        // The git root is a preference, not a constant: the page has to show the field and
+        // the default it falls back to. A micro-label is drawn in capitals, so the check
+        // folds the case rather than depending on it.
+        let (_, text) = frame(Page::System, &[]);
+        let text = text.to_lowercase();
+        assert!(text.contains("pasta dos repositórios"), "{text}");
+        assert!(text.contains("~/dev"), "{text}");
+        assert!(text.contains("usar esta pasta"), "{text}");
+        assert!(text.contains("predefinido"), "{text}");
+    }
+
+    #[test]
+    fn the_network_page_draws_the_report_it_was_given() {
+        use vnp_core::net::{Adapter, Connectivity, DnsAnswer, Probe};
+        let mut world = World::default();
+        world.net.internet = Some(Connectivity {
+            adapters: vec![Adapter {
+                name: "Ethernet".to_owned(),
+                addresses: vec!["192.168.1.92".to_owned(), "fe80::1".to_owned()],
+                up: true,
+                mtu: 1500,
+                mac: "aa:bb:cc:dd:ee:ff".to_owned(),
+                received: 539 * 1024 * 1024,
+                transmitted: 1_500_000_000,
+            }],
+            dns: Some(DnsAnswer {
+                host: "www.microsoft.com".to_owned(),
+                addresses: vec!["20.76.201.171".to_owned()],
+                milliseconds: 23,
+            }),
+            probes: vec![Probe {
+                target: "1.1.1.1:443".to_owned(),
+                ok: true,
+                milliseconds: 19,
+            }],
+            received: 565 * 1024 * 1024,
+            transmitted: 1_600_000_000,
+            packets_received: 1_200_000,
+            packets_transmitted: 900_000,
+            errors: 0,
+            elapsed_ms: 1_812,
+        });
+        let (_, text) = frame_world(Page::Network, &[], &world);
+        let text = text.to_lowercase();
+        for expected in [
+            "ligado à internet",
+            "alcance",
+            "1.1.1.1:443",
+            "19 ms",
+            "www.microsoft.com",
+            "ethernet",
+            "192.168.1.92",
+            "1500",
+            "tráfego",
+            "pacotes",
+            "copiar relatório",
+        ] {
+            assert!(
+                text.contains(expected),
+                "the report did not draw {expected:?}:\n{text}"
+            );
+        }
     }
 }

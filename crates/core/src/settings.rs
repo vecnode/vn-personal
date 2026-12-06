@@ -24,6 +24,9 @@ pub struct AppConfig {
     /// The window's own preferences.
     #[serde(default)]
     pub ui: UiConfig,
+    /// Where the git repositories live.
+    #[serde(default)]
+    pub git: GitConfig,
 }
 
 /// Ollama.
@@ -90,6 +93,27 @@ pub struct ZoteroConfig {
     /// The `.bib` to write; empty means the repository's `zotero/references.bib`.
     #[serde(default)]
     pub bib_path: Option<String>,
+}
+
+/// The git repositories the System page reads.
+///
+/// The folder is a preference, not a constant: the machine that keeps its checkout under
+/// `~/code` and the one that keeps it under `D:\work` must both be able to say so without
+/// rebuilding the window. Empty means the historical default, `~/dev`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GitConfig {
+    /// A folder, or empty for `~/dev`. A leading `~` means the user's home folder.
+    #[serde(default)]
+    pub root: String,
+}
+
+impl GitConfig {
+    /// The folder as the window shows it: the configured one, or the default.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        let root = self.root.trim();
+        if root.is_empty() { "~/dev" } else { root }
+    }
 }
 
 /// The window's preferences.
@@ -205,6 +229,9 @@ system = "be brief"
         assert_eq!(config.ollama.model, "llama3.2");
         assert_eq!(config.ui.theme, Theme::Light);
         assert_eq!(config.zotero.data_dir, None);
+        // A file written before the git table existed keeps the historical default.
+        assert_eq!(config.git.root, "");
+        assert_eq!(config.git.label(), "~/dev");
     }
 
     #[test]
@@ -223,5 +250,16 @@ system = "be brief"
         let back = AppConfig::from_toml(&text).unwrap();
         assert_eq!(back.ui.theme, Theme::Dark);
         assert_eq!(back.ui.last_page, "apps");
+    }
+
+    #[test]
+    fn the_git_root_round_trips_and_empty_means_the_default() {
+        let mut config = AppConfig::default();
+        config.git.root = "D:\\work".to_owned();
+        let back = AppConfig::from_toml(&config.to_toml().unwrap()).unwrap();
+        assert_eq!(back.git.root, "D:\\work");
+        assert_eq!(back.git.label(), "D:\\work");
+        config.git.root = "  ".to_owned();
+        assert_eq!(config.git.label(), "~/dev");
     }
 }

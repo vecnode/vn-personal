@@ -78,8 +78,26 @@ pub fn parse_greppable(lines: &[String]) -> Vec<OpenHost> {
 pub struct Adapter {
     /// The name the system gives the interface.
     pub name: String,
-    /// The first non-loopback address it holds, when it has one.
-    pub address: Option<String>,
+    /// Every non-loopback address it holds, a global IPv4 first.
+    pub addresses: Vec<String>,
+    /// Whether the interface itself says it can pass packets.
+    pub up: bool,
+    /// The largest packet it carries, in bytes.
+    pub mtu: u64,
+    /// The hardware address it was given; `00:00:00:00:00:00` when it has none.
+    pub mac: String,
+    /// Bytes it received since the system started.
+    pub received: u64,
+    /// Bytes it transmitted since the system started.
+    pub transmitted: u64,
+}
+
+impl Adapter {
+    /// The address a person would recognise, when the interface holds one.
+    #[must_use]
+    pub fn primary(&self) -> Option<&str> {
+        self.addresses.first().map(String::as_str)
+    }
 }
 
 /// A name the connectivity check resolved.
@@ -150,6 +168,14 @@ pub struct Connectivity {
     pub received: u64,
     /// Bytes transmitted on every interface since the system started.
     pub transmitted: u64,
+    /// Packets received on every interface since the system started.
+    pub packets_received: u64,
+    /// Packets transmitted on every interface since the system started.
+    pub packets_transmitted: u64,
+    /// Receive and transmit errors the interfaces counted.
+    pub errors: u64,
+    /// How long the whole check took, in milliseconds.
+    pub elapsed_ms: u64,
 }
 
 impl Connectivity {
@@ -164,7 +190,7 @@ impl Connectivity {
     pub fn connected_adapters(&self) -> usize {
         self.adapters
             .iter()
-            .filter(|adapter| adapter.address.is_some())
+            .filter(|adapter| !adapter.addresses.is_empty())
             .count()
     }
 
@@ -237,6 +263,34 @@ mod tests {
         assert_eq!(classify(false, false), Verdict::Offline);
         assert!(Verdict::Online.is_online());
         assert!(!Verdict::DnsOnly.is_online());
+    }
+
+    #[test]
+    fn an_interface_names_its_first_address() {
+        let adapter = Adapter {
+            name: "Ethernet".to_owned(),
+            addresses: vec!["192.168.1.92".to_owned(), "fe80::1".to_owned()],
+            up: true,
+            mtu: 1500,
+            mac: "aa:bb:cc:dd:ee:ff".to_owned(),
+            received: 10,
+            transmitted: 20,
+        };
+        assert_eq!(adapter.primary(), Some("192.168.1.92"));
+        let bare = Adapter {
+            addresses: Vec::new(),
+            ..adapter.clone()
+        };
+        assert_eq!(bare.primary(), None);
+        assert_eq!(
+            Connectivity {
+                adapters: vec![adapter],
+                ..Connectivity::default()
+            }
+            .connected_adapters(),
+            1
+        );
+        assert_eq!(Connectivity::default().connected_adapters(), 0);
     }
 
     #[test]

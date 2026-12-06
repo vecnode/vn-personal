@@ -221,9 +221,10 @@ impl State {
         });
         let events = self.events.clone();
         let paths = self.paths.clone();
+        let root = git_root(&self.config, &self.paths.home);
         thread::spawn(move || {
             let _ = events.send(Event::Git(Load::Loading));
-            let report = git::status(None, &paths.home).map_err(|error| error.to_string());
+            let report = git::status(root, &paths.home).map_err(|error| error.to_string());
             let _ = events.send(Event::Git(match report {
                 Ok(report) => {
                     let _ = events.send(Event::Line(LogEntry::Info(format!(
@@ -346,6 +347,11 @@ impl State {
             }
             Action::GitSync => self.git_sync(),
             Action::GitStatus => self.git_status(),
+            Action::SetGitRoot(root) => {
+                self.config.git.root = root.trim().to_owned();
+                self.save_config();
+                self.git_status();
+            }
             Action::RunNative(task) => self.run_native(task),
             Action::GithubSync(owners) => self.github_sync(&owners),
             Action::CancelJob(id) => {
@@ -675,9 +681,10 @@ impl State {
     fn git_status(&self) {
         let events = self.events.clone();
         let home = self.paths.home.clone();
+        let root = git_root(&self.config, &home);
         thread::spawn(move || {
             let _ = events.send(Event::Git(Load::Loading));
-            let report = git::status(None, &home).map_err(|error| error.to_string());
+            let report = git::status(root, &home).map_err(|error| error.to_string());
             let _ = events.send(Event::Git(match report {
                 Ok(report) => Load::Ready(report),
                 Err(reason) => Load::Failed(reason),
@@ -688,8 +695,9 @@ impl State {
     fn git_sync(&mut self) {
         let events = self.events.clone();
         let home = self.paths.home.clone();
+        let root = git_root(&self.config, &home);
         self.spawn_job("git pull --ff-only".to_owned(), move |_cancel, report| {
-            if let Err(error) = git::sync(None, &home, &mut |entry| report(entry)) {
+            if let Err(error) = git::sync(root, &home, &mut |entry| report(entry)) {
                 report(LogEntry::Error(error.to_string()));
             }
             let _ = events;
@@ -885,13 +893,33 @@ impl State {
                 || "sem alcance".to_owned(),
                 |probe| format!("{} em {} ms", probe.target, probe.milliseconds),
             );
+            let names = report.dns.as_ref().map_or_else(
+                || "sem nomes".to_owned(),
+                |dns| {
+                    format!(
+                        "{} → {} endereço(s) em {} ms",
+                        dns.host,
+                        dns.addresses.len(),
+                        dns.milliseconds
+                    )
+                },
+            );
             let _ = events.send(Event::Line(LogEntry::Info(format!(
-                "[NET] Internet: {} · {reach}",
-                report.verdict().sentence()
+                "[NET] Internet: {} · {reach} · {names} · {} adaptador(es) com endereço",
+                report.verdict().sentence(),
+                report.connected_adapters()
             ))));
             let _ = events.send(Event::NetCheck(report));
         });
     }
+}
+
+/// The folder the git repositories are read from, when the configuration names one.
+///
+/// Empty is not a folder: it is the historical default of `~/dev`, which `git` owns.
+fn git_root(config: &AppConfig, home: &std::path::Path) -> Option<std::path::PathBuf> {
+    let root = config.git.root.trim();
+    (!root.is_empty()).then(|| git::expand(root, home))
 }
 
 /// The pixel width a page is rendered at, for a zoom.

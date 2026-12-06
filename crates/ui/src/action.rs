@@ -95,7 +95,7 @@ impl Page {
             Self::Process => "Ficheiros Markdown transformados em PDF, dentro desta janela.",
             Self::Ai => "O Ollama local, os modelos e a conversa.",
             Self::Bibliography => "O Zotero e o ficheiro de referências do repositório.",
-            Self::Network => "Portas abertas na rede local, em Rust.",
+            Self::Network => "A ligação à internet e as portas abertas na rede local, em Rust.",
             Self::System => "A máquina e os repositórios git que lhe pertencem.",
             Self::Tasks => "As verificações nativas, com o que corre e o que encontrou.",
             Self::Log => "O que a aplicação escreveu, ao vivo e filtrado pelo módulo.",
@@ -255,6 +255,8 @@ pub enum Action {
     GitSync,
     /// Re-read the repository status.
     GitStatus,
+    /// Remember a different folder for the git repositories; empty means `~/dev`.
+    SetGitRoot(String),
     /// Run a task that lives in the process.
     RunNative(vnp_core::tasks::NativeTask),
     /// Clone or update every public repository of these GitHub accounts.

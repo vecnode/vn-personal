@@ -1,6 +1,6 @@
 //! Documentos, Transferências and Processar.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use egui::{RichText, Ui};
 
@@ -300,18 +300,32 @@ fn reader(
     actions
 }
 
+/// The extensions this page treats as Markdown.
+const MARKDOWN_EXTENSIONS: [&str; 5] = ["md", "markdown", "mdown", "mkd", "mkdn"];
+
 /// Markdown to PDF.
 pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
-    let dropped = ui.ctx().input(|input| {
-        input.raw.dropped_files.iter().find_map(|file| {
-            let path = file.path();
-            (!path.as_os_str().is_empty()).then(|| path.to_path_buf())
-        })
+    let hovering = hovered_names(ui.ctx());
+    let dropped: Vec<PathBuf> = ui.ctx().input(|input| {
+        input
+            .raw
+            .dropped_files
+            .iter()
+            .map(|file| file.path().to_path_buf())
+            .filter(|path| !path.as_os_str().is_empty())
+            .collect()
     });
-    if let Some(path) = dropped {
-        window.docproc_input = path.display().to_string();
+    if !dropped.is_empty() {
+        accept_drop(window, &dropped);
     }
+
+    drop_zone(window, ui, &hovering);
+    if let Some(note) = &window.docproc_drop_note {
+        ui.add_space(6.0);
+        widgets::caption(ui, note);
+    }
+    ui.add_space(12.0);
 
     widgets::card(ui, |ui| {
         widgets::micro_label(ui, "Fonte", theme::palette(ui.ctx()).text_4);
@@ -323,7 +337,8 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         );
         widgets::caption(
             ui,
-            "Arrasta um ficheiro ou uma pasta para esta janela, ou escreve o caminho.",
+            "Larga um ficheiro ou uma pasta na zona acima, ou escreve o caminho. \
+             Uma pasta converte todos os .md que tem dentro.",
         );
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
@@ -438,6 +453,163 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         }
     }
     actions
+}
+
+/// The drop target: a dashed area the whole page reads as "put a document here".
+///
+/// It is drawn from the window's state and from what the pointer is carrying, and it
+/// writes only the window's own fields: the conversion itself is an [`Action`].
+fn drop_zone(window: &mut Window, ui: &mut Ui, hovering: &[String]) {
+    let palette = theme::palette(ui.ctx());
+    let hot = !hovering.is_empty();
+    let border = if hot { palette.accent } else { palette.border_2 };
+    let (title, subtitle) = if hot {
+        let subtitle = match hovering {
+            [one] => one.clone(),
+            many => format!("{} ficheiros", many.len()),
+        };
+        ("Larga para processar".to_owned(), subtitle)
+    } else if window.docproc_dropped.is_empty() {
+        (
+            "Arrasta ficheiros Markdown para aqui".to_owned(),
+            "ou escreve o caminho abaixo · .md, .markdown, .mdown".to_owned(),
+        )
+    } else {
+        (
+            format!(
+                "{} ficheiro(s) Markdown carregado(s)",
+                window.docproc_dropped.len()
+            ),
+            "pronto a converter; larga outros para trocar".to_owned(),
+        )
+    };
+
+    let response = egui::Frame::new()
+        .fill(if hot { palette.accent_bg } else { palette.surface_2 })
+        .stroke(egui::Stroke::new(1.0, border))
+        .corner_radius(theme::radius())
+        .inner_margin(egui::Margin::symmetric(18, 18))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.vertical_centered(|ui| {
+                crate::icons::inline(
+                    ui,
+                    crate::icons::Icon::Document,
+                    24.0,
+                    if hot { palette.accent } else { palette.text_3 },
+                );
+                ui.add_space(6.0);
+                ui.label(RichText::new(&title).size(theme::BODY).strong().color(if hot {
+                    palette.accent
+                } else {
+                    palette.text_2
+                }));
+                ui.label(
+                    RichText::new(&subtitle)
+                        .size(theme::CAPTION)
+                        .color(palette.text_3),
+                );
+                if window.docproc_dropped.is_empty() {
+                    return;
+                }
+                ui.add_space(10.0);
+                let loaded = window.docproc_dropped.clone();
+                ui.horizontal_wrapped(|ui| {
+                    for path in &loaded {
+                        let selected = window.docproc_input == *path;
+                        if widgets::chip(ui, selected, &file_name(path)).clicked() {
+                            window.docproc_input = path.clone();
+                        }
+                    }
+                    if widgets::chip(ui, false, "limpar").clicked() {
+                        window.docproc_dropped.clear();
+                        window.docproc_drop_note = None;
+                    }
+                });
+            });
+        });
+
+    // A dashed edge is the one thing a frame cannot express; it is what reads as a target
+    // rather than as one more card.
+    let rect = response.response.rect;
+    ui.painter().add(egui::Shape::dashed_line(
+        &[
+            rect.left_bottom(),
+            rect.right_bottom(),
+            rect.right_top(),
+            rect.left_top(),
+            rect.left_bottom(),
+        ],
+        egui::Stroke::new(1.0, border),
+        4.0,
+        3.0,
+    ));
+}
+
+/// Take what a drop brought in: Markdown files (and folders) are loaded, the rest is named.
+///
+/// A folder has no extension, so an extensionless path is offered to the converter as a
+/// folder; every other extension has to be Markdown to reach the form.
+fn accept_drop(window: &mut Window, dropped: &[PathBuf]) {
+    let mut accepted: Vec<String> = Vec::new();
+    let mut refused: Vec<String> = Vec::new();
+    for path in dropped {
+        let text = path.display().to_string();
+        if is_markdown(path) || path.extension().is_none() {
+            if !accepted.contains(&text) {
+                accepted.push(text);
+            }
+        } else {
+            let name = file_name(&text);
+            if !refused.contains(&name) {
+                refused.push(name);
+            }
+        }
+    }
+    if accepted.is_empty() {
+        window.docproc_drop_note = Some(format!(
+            "Só aceito Markdown: {} não é .md nem uma pasta.",
+            refused.join(", ")
+        ));
+        return;
+    }
+    window.docproc_input = accepted[0].clone();
+    window.docproc_dropped = accepted;
+    window.docproc_drop_note =
+        (!refused.is_empty()).then(|| format!("Ficou de fora: {} — só Markdown.", refused.join(", ")));
+}
+
+/// Whether a path ends in one of the Markdown extensions, in any case.
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            MARKDOWN_EXTENSIONS
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+}
+
+/// The last component of a path, for a chip or a sentence.
+fn file_name(value: &str) -> String {
+    Path::new(value)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(value)
+        .to_owned()
+}
+
+/// The names of the files the pointer is carrying, when the platform says.
+fn hovered_names(ctx: &egui::Context) -> Vec<String> {
+    ctx.input(|input| {
+        input
+            .raw
+            .hovered_files
+            .iter()
+            .filter_map(|file| file.path.as_ref())
+            .map(|path| file_name(&path.display().to_string()))
+            .collect()
+    })
 }
 
 /// The link field, its progress and its result.
@@ -586,4 +758,68 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
         }
     }
     actions
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_markdown_file_is_recognised_in_any_case() {
+        assert!(is_markdown(Path::new("notes.md")));
+        assert!(is_markdown(Path::new("C:\\docs\\NOTES.MD")));
+        assert!(is_markdown(Path::new("a.markdown")));
+        assert!(is_markdown(Path::new("a.mdown")));
+        assert!(!is_markdown(Path::new("a.pdf")));
+        assert!(!is_markdown(Path::new("a")));
+    }
+
+    #[test]
+    fn a_drop_loads_the_markdown_and_names_what_it_refused() {
+        let context = egui::Context::default();
+        let world = World::default();
+        let mut window = Window::new(&context, &world, vn_shell::logs::Logs::new(None));
+        let folder = std::env::temp_dir();
+        let one = folder.join("one.md");
+        let two = folder.join("two.pdf");
+        let three = folder.join("three.md");
+
+        accept_drop(&mut window, &[one.clone(), two.clone(), three.clone()]);
+        assert_eq!(window.docproc_input, one.display().to_string());
+        assert_eq!(
+            window.docproc_dropped,
+            vec![one.display().to_string(), three.display().to_string()]
+        );
+        assert!(
+            window
+                .docproc_drop_note
+                .as_deref()
+                .unwrap_or_default()
+                .contains("two.pdf")
+        );
+
+        // A drop with nothing acceptable leaves the source that is already loaded alone and
+        // says why, instead of emptying the form.
+        let photo = folder.join("photo.png");
+        accept_drop(&mut window, &[photo]);
+        assert_eq!(window.docproc_input, one.display().to_string());
+        assert!(
+            window
+                .docproc_drop_note
+                .as_deref()
+                .unwrap_or_default()
+                .contains("photo.png")
+        );
+    }
+
+    #[test]
+    fn a_folder_is_accepted_without_an_extension() {
+        let context = egui::Context::default();
+        let world = World::default();
+        let mut window = Window::new(&context, &world, vn_shell::logs::Logs::new(None));
+        let folder = std::env::temp_dir().join("notes");
+        accept_drop(&mut window, std::slice::from_ref(&folder));
+        assert_eq!(window.docproc_input, folder.display().to_string());
+        assert!(window.docproc_drop_note.is_none());
+    }
 }

@@ -12,10 +12,10 @@
 //! the app may not use either. A TCP handshake answers the same question — "does a packet
 //! get there and back?" — without a privilege, a payload, or a dependency.
 
-use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
-use sysinfo::Networks;
+use sysinfo::{InterfaceOperationalState, Networks};
 use vnp_core::net::{Adapter, Connectivity, DnsAnswer, Probe};
 
 /// The public endpoints a probe tries, in order. One is enough to be reachable; all
@@ -31,43 +31,77 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
 /// Run the whole check.
 #[must_use]
 pub fn check() -> Connectivity {
+    let started = Instant::now();
     let mut report = Connectivity::default();
     let networks = Networks::new_with_refreshed_list();
     for (name, data) in &networks {
         report.received = report.received.saturating_add(data.total_received());
         report.transmitted = report.transmitted.saturating_add(data.total_transmitted());
-        let address = usable_address(data);
+        report.packets_received = report
+            .packets_received
+            .saturating_add(data.total_packets_received());
+        report.packets_transmitted = report
+            .packets_transmitted
+            .saturating_add(data.total_packets_transmitted());
+        report.errors = report
+            .errors
+            .saturating_add(data.total_errors_on_received())
+            .saturating_add(data.total_errors_on_transmitted());
+        let addresses = usable_addresses(data);
         // An interface with no address and no traffic is not part of the answer.
-        if address.is_none() && data.total_received() == 0 {
+        if addresses.is_empty() && data.total_received() == 0 {
             continue;
         }
         report.adapters.push(Adapter {
             name: name.clone(),
-            address: address.map(|address| address.to_string()),
+            addresses,
+            up: matches!(data.operational_state(), InterfaceOperationalState::Up),
+            mtu: data.mtu(),
+            mac: data.mac_address().to_string(),
+            received: data.total_received(),
+            transmitted: data.total_transmitted(),
         });
     }
     report.adapters.sort_by(|left, right| left.name.cmp(&right.name));
     report.dns = resolve_any();
     report.probes = probe_all();
+    report.elapsed_ms = elapsed_ms(started);
     report
 }
 
-/// The address a person would recognise for an interface.
+/// Every address an interface holds that a person would recognise.
 ///
 /// Windows lists a link-local IPv6 address for every interface, and a Wi-Fi card can hold
-/// four addresses at once; the first one is rarely the LAN address. The IPv4 address is
-/// the one to name, and a link-local IPv6 is a last resort.
-fn usable_address(data: &sysinfo::NetworkData) -> Option<IpAddr> {
-    let addresses: Vec<IpAddr> = data.ip_networks().iter().map(|network| network.addr).collect();
-    let ipv4 = addresses.iter().copied().find(
-        |address| matches!(address, IpAddr::V4(address) if !address.is_loopback() && !address.is_link_local()),
-    );
-    ipv4.or_else(|| {
-        addresses.into_iter().find(|address| match address {
-            IpAddr::V6(address) => !address.is_loopback() && (address.segments()[0] & 0xffc0) != 0xfe80,
-            IpAddr::V4(_) => false,
-        })
-    })
+/// four addresses at once; the first one is rarely the LAN address. The global IPv4
+/// addresses come first, then the global IPv6 ones, and only then the link-local pair —
+/// all of them, because "which address is this machine on" has more than one answer.
+fn usable_addresses(data: &sysinfo::NetworkData) -> Vec<String> {
+    let mut global_v4 = Vec::new();
+    let mut global_v6 = Vec::new();
+    let mut link_v4 = Vec::new();
+    let mut link_v6 = Vec::new();
+    for network in data.ip_networks() {
+        match network.addr {
+            IpAddr::V4(address) if address.is_loopback() => {}
+            IpAddr::V4(address) if address.is_link_local() => link_v4.push(address.to_string()),
+            IpAddr::V4(address) => global_v4.push(address.to_string()),
+            IpAddr::V6(address) if address.is_loopback() => {}
+            IpAddr::V6(address) if is_link_local_v6(address) => link_v6.push(address.to_string()),
+            IpAddr::V6(address) => global_v6.push(address.to_string()),
+        }
+    }
+    let mut addresses = Vec::new();
+    for mut group in [global_v4, global_v6, link_v4, link_v6] {
+        group.sort();
+        addresses.extend(group);
+    }
+    addresses.dedup();
+    addresses
+}
+
+/// Whether an IPv6 address is in `fe80::/10`, which is the link-local range.
+fn is_link_local_v6(address: Ipv6Addr) -> bool {
+    (address.segments()[0] & 0xffc0) == 0xfe80
 }
 
 /// Resolve the first name that answers, timing the lookup.

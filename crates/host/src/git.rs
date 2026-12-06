@@ -1,4 +1,7 @@
 //! `git pull` and `git status` across the repositories in one folder.
+//!
+//! The folder is a preference: the caller passes the one the person chose, or `None` for
+//! the historical default of `~/dev`. [`expand`] turns the configured text into a path.
 
 use std::path::{Path, PathBuf};
 
@@ -7,6 +10,25 @@ use vn_core::output::LogEntry;
 use vnp_core::state::{GitRepo, GitReport};
 
 use crate::runner;
+
+/// The folder a configured root names.
+///
+/// `~` is the user's home folder and `~/code` is a folder under it; anything else is taken
+/// as the path it is. An empty value is not a path — the caller asks for the default
+/// instead — and `status`/`sync` still refuse a `..` that would walk out of what was named.
+#[must_use]
+pub fn expand(value: &str, home: &Path) -> PathBuf {
+    let value = value.trim();
+    if value == "~" {
+        return home.to_path_buf();
+    }
+    for prefix in ["~/", "~\\"] {
+        if let Some(rest) = value.strip_prefix(prefix) {
+            return home.join(rest);
+        }
+    }
+    PathBuf::from(value)
+}
 
 /// Read the status of every repository under `root`, or under `~/dev`.
 ///
@@ -137,4 +159,25 @@ fn validate(path: &Path) -> Result<()> {
         anyhow::bail!("a git root may not contain '..': {}", path.display());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_configured_root_expands_the_tilde_and_keeps_everything_else() {
+        let home = Path::new("C:\\Users\\ana");
+        assert_eq!(expand("~", home), home);
+        assert_eq!(expand("~/code", home), home.join("code"));
+        assert_eq!(expand("  ~/dev  ", home), home.join("dev"));
+        assert_eq!(expand("D:\\work", home), PathBuf::from("D:\\work"));
+        assert_eq!(expand("/srv/git", home), PathBuf::from("/srv/git"));
+    }
+
+    #[test]
+    fn a_root_that_walks_out_of_itself_is_refused() {
+        assert!(validate(Path::new("~/dev/../secret")).is_err());
+        assert!(validate(Path::new("D:\\work")).is_ok());
+    }
 }
