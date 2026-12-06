@@ -45,10 +45,10 @@ jobs:
             exit 0
           fi
           cat > notes.md <<EOF
-          **vn-personal: OSS document convert app in pure Rust**
+          **vn-personal: OSS document converter app in pure Rust**
 
           A local-first window that reads PDFs, converts Markdown to PDF and downloads the
-          media a page names. No Docker, no scripts and no command line.
+          media a page names. No Docker, no scripts and no CLI: the window is the interface.
 
           Download the archive, check it against \`SHA256SUMS.txt\`, and run
           \`vn-personal.exe\`. There is no installer and no administrator consent: the data
