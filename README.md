@@ -1,13 +1,7 @@
-<div align="center">
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/vn-personal-white-512.png">
-  <img src="assets/logo/vn-personal-512.png" alt="vn-personal" width="112">
-</picture>
 
 # vn-personal
 
-**vn-personal: OSS document management app in pure Rust**
+**vn-personal: OSS document convert app in pure Rust**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-3fb950.svg)](LICENSE)
 [![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-dea584.svg?logo=rust&logoColor=white)](#build)
@@ -16,16 +10,6 @@
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-4c8dff.svg)](#install)
 [![Telemetry: none](https://img.shields.io/badge/telemetry-none-f26a21.svg)](#security--license)
 
-</div>
-
-vn-personal is a document management and processor for computer use that launches and
-controls Docker containers. It keeps the things a working machine accumulates — the PDFs
-in your library, the files a downloader leaves on the Desktop, the containers that serve
-them — and it says plainly what it is doing. It is the fourth application in the vecnode/vn
-suite: one window, one folder of data, no account.
-
-It is also what the old `vn` CLI became. The command line is still here, with the same
-grammar, and it is built from the same engine as the window:
 
 ```bash
 vn app open library      # build, start, wait and open in the browser
@@ -92,23 +76,6 @@ and for I/O outside the two layers that may have it, and the dependency audit.
 | [assets/logo/BRAND.md](assets/logo/BRAND.md) | The crystal, the verdigris and every file in the mark |
 | [AGENTS.md](AGENTS.md) | The rules a change to this repository has to keep |
 
-## Status
-
-`0.1.5` moves the foundation to `vn-core` `v0.3.5`. The graph document and the canvas are
-additive; the only source change is the modal close chip, which now goes through `show_with`
-with this window's own `fechar`.
-`0.1.4` puts the application on the suite's foundation at `vn-core` `v0.3.0`: the chrome,
-the widgets, the icons, the fonts, the theme, the modal surface, the processes, the
-folders, the opener and the machine snapshot are the suite's, and this repository keeps its
-domain, its pages, its brand and the TLS-free network half. The window gains a live Log
-page. [`docs/PORT-NOTES.md`](docs/PORT-NOTES.md) records what left and what stayed.
-`0.1.3` takes the checks off the shell: the internet check, the dependency and peripheral
-checks, the Ollama and Docker launches and the GitHub backup are Rust modules now, every
-modal goes through one surface, and the Tarefas page draws what each native check found.
-`0.1.2` was the interface release: the window, the six Docker apps, the library and
-Downloads views, Ollama chat, the system and task pages, the CLI and the package. The
-Zotero writer (the pure-Rust SQLite reader) and the embedded MCP server are the next
-engine work; the Bibliografia and MCP pages state that plainly rather than pretending.
 
 ## Security & license
 

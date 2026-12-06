@@ -125,6 +125,7 @@ impl App {
                 self.world.reader.image = image;
             }
             Event::Downloads(load) => self.world.downloads = load,
+            Event::DocProc(load) => self.world.docproc = load,
             Event::Bib(state) => self.world.bib = state,
             Event::Ai(status) => {
                 if self.world.ai.selected.is_none()

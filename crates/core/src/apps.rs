@@ -10,20 +10,17 @@ use std::path::PathBuf;
 pub enum AppId {
     /// The media downloader.
     MediaDownloader,
-    /// The PDF processing suite.
-    DocProcessor,
 }
 
 impl AppId {
     /// Every application, in the order the page draws them.
-    pub const ALL: [Self; 2] = [Self::MediaDownloader, Self::DocProcessor];
+    pub const ALL: [Self; 1] = [Self::MediaDownloader];
 
     /// The name used on the command line.
     #[must_use]
     pub fn slug(self) -> &'static str {
         match self {
             Self::MediaDownloader => "media-downloader",
-            Self::DocProcessor => "doc-processor",
         }
     }
 
@@ -32,7 +29,6 @@ impl AppId {
     pub fn title(self) -> &'static str {
         match self {
             Self::MediaDownloader => "Media downloader",
-            Self::DocProcessor => "Doc processor",
         }
     }
 
@@ -41,7 +37,6 @@ impl AppId {
     pub fn summary(self) -> &'static str {
         match self {
             Self::MediaDownloader => "Paste a link; the file lands on the Desktop.",
-            Self::DocProcessor => "Render Markdown files to PDF with a small local API.",
         }
     }
 
@@ -56,7 +51,6 @@ impl AppId {
     pub fn container_name(self) -> &'static str {
         match self {
             Self::MediaDownloader => "media-downloader",
-            Self::DocProcessor => "vn-personal-doc-processor",
         }
     }
 
@@ -65,7 +59,6 @@ impl AppId {
     pub fn port(self) -> u16 {
         match self {
             Self::MediaDownloader => 8095,
-            Self::DocProcessor => 8085,
         }
     }
 
@@ -200,32 +193,6 @@ pub fn plan(id: AppId, roots: &Roots) -> AppPlan {
             open_url: "http://localhost:8095".to_owned(),
             info: "Downloads are saved to your Desktop.",
         },
-        AppId::DocProcessor => AppPlan {
-            id,
-            container: "vn-personal-doc-processor".to_owned(),
-            image: "vn-personal-doc-processor:latest".to_owned(),
-            build: Some(Build {
-                context: roots.repo.clone(),
-                dockerfile: Some(
-                    roots
-                        .repo
-                        .join("docker")
-                        .join("media-processor")
-                        .join("Dockerfile"),
-                ),
-            }),
-            lifecycle: Lifecycle::Recreate { rm_on_exit: true },
-            harden: true,
-            pids_limit: Some(512),
-            linux_user: true,
-            ports: vec![(8085, 8085), (8086, 8086)],
-            env: vec![("HOST_DESKTOP_DIR".to_owned(), "/host/Desktop".to_owned())],
-            mounts: vec![(desktop, "/host/Desktop".to_owned())],
-            wait_port: 8086,
-            wait_tries: 20,
-            open_url: "http://localhost:8085".to_owned(),
-            info: "API on 8086; PDF output goes to your Desktop.",
-        },
     }
 }
 
@@ -314,14 +281,6 @@ mod tests {
         ] {
             assert!(args.iter().any(|argument| argument == wanted), "missing {wanted}");
         }
-    }
-
-    #[test]
-    fn the_doc_processor_build_uses_its_own_dockerfile() {
-        let plan = plan(AppId::DocProcessor, &roots());
-        let args = build_args(&plan).unwrap();
-        assert!(args.iter().any(|argument| argument == "-f"));
-        assert!(args.iter().any(|argument| argument.ends_with("Dockerfile")));
     }
 
     #[test]

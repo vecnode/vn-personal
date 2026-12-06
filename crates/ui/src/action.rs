@@ -5,6 +5,7 @@
 
 use vn_ui::icons::Icon;
 use vnp_core::apps::AppId;
+use vnp_core::docproc::ConvertOptions;
 use vnp_core::settings::{AppConfig, Theme};
 use vnp_core::state::JobId;
 
@@ -24,6 +25,8 @@ pub enum Page {
     Documents,
     /// The Desktop downloads.
     Downloads,
+    /// Markdown to PDF.
+    Process,
     /// Ollama.
     Ai,
     /// Zotero and the `.bib`.
@@ -53,6 +56,7 @@ const PAGES: &[Page] = &[
     Page::Docker,
     Page::Documents,
     Page::Downloads,
+    Page::Process,
     Page::Ai,
     Page::Bibliography,
     Page::Network,
@@ -77,6 +81,7 @@ impl Page {
             Self::Docker => "Docker",
             Self::Documents => "Documentos",
             Self::Downloads => "Transferências",
+            Self::Process => "Processar",
             Self::Ai => "IA",
             Self::Bibliography => "Bibliografia",
             Self::Network => "Rede",
@@ -98,6 +103,7 @@ impl Page {
             Self::Docker => "Contentores, imagens e o espaço que ocupam.",
             Self::Documents => "Os PDFs na tua biblioteca, com os seus metadados.",
             Self::Downloads => "O que o descarregador deixou no Ambiente de Trabalho.",
+            Self::Process => "Ficheiros Markdown transformados em PDF, dentro desta janela.",
             Self::Ai => "O Ollama local, os modelos e a conversa.",
             Self::Bibliography => "O Zotero e o ficheiro de referências do repositório.",
             Self::Network => "Portas abertas na rede local, com RustScan.",
@@ -114,7 +120,7 @@ impl Page {
     pub fn group(self) -> &'static str {
         match self {
             Self::Overview | Self::Activity => "Geral",
-            Self::Apps | Self::Docker | Self::Documents | Self::Downloads => "Aplicações",
+            Self::Apps | Self::Docker | Self::Documents | Self::Downloads | Self::Process => "Aplicações",
             Self::Ai | Self::Bibliography | Self::Network | Self::System | Self::Tasks => "Ferramentas",
             Self::Log | Self::Settings | Self::About => "Apoio",
         }
@@ -130,6 +136,7 @@ impl Page {
             Self::Docker => "docker",
             Self::Documents => "documents",
             Self::Downloads => "downloads",
+            Self::Process => "process",
             Self::Ai => "ai",
             Self::Bibliography => "bibliography",
             Self::Network => "network",
@@ -151,6 +158,7 @@ impl Page {
             Self::Docker => Icon::Container,
             Self::Documents => Icon::Document,
             Self::Downloads => Icon::Download,
+            Self::Process => Icon::Document,
             Self::Ai => Icon::Spark,
             Self::Bibliography => Icon::Book,
             Self::Network => Icon::Network,
@@ -245,6 +253,13 @@ pub enum Action {
     ReaderZoom(u16),
     /// Close the reader and return to the list.
     ReaderClose,
+    /// Convert a Markdown file or folder to PDF.
+    ConvertMarkdown {
+        /// The file or folder to read.
+        input: String,
+        /// Page size, type size, margin and link colour.
+        options: ConvertOptions,
+    },
     /// Open the media downloader.
     OpenDownloader,
     /// Open a path with the OS handler.

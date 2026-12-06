@@ -22,6 +22,7 @@ pub mod browser;
 pub mod connectivity;
 pub mod dependencies;
 pub mod docker;
+pub mod docproc;
 pub mod downloads;
 pub mod git;
 pub mod github;

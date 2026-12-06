@@ -62,6 +62,8 @@ sha2 = "0.11"
 sysinfo = "0.39.6"
 tempfile = "3.27"
 hayro = "0.9"
+pulldown-cmark = "0.13"
+printpdf = "0.13"
 
 # The interface, pinned to the versions the rest of the suite draws with.
 egui = "0.37.0"

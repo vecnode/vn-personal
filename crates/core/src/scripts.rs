@@ -243,7 +243,6 @@ pub fn native_alias(name: &str) -> Option<NativeOp> {
     match stripped {
         "open-media-downloader" => Some(NativeOp::Open(AppId::MediaDownloader)),
         "stop-media-downloader" => Some(NativeOp::Stop(AppId::MediaDownloader)),
-        "open-doc-processor" => Some(NativeOp::Open(AppId::DocProcessor)),
         "check-docker" => Some(NativeOp::DockerCheck),
         "stop-all-containers" => Some(NativeOp::DockerStopAll),
         "remove-containers" | "remove-all-containers" => Some(NativeOp::DockerRemoveContainers),

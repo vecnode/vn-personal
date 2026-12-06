@@ -5,6 +5,7 @@
 
 use vn_core::output::LogEntry;
 use vnp_core::apps::{self, AppId};
+use vnp_core::docproc::ConvertReport;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, AppRunState, BibState, ChatTurn, DockerState, DownloadsState, GitReport, JobRow,
@@ -160,6 +161,8 @@ pub struct World {
     pub reader: ReaderView,
     /// The Desktop downloads.
     pub downloads: Load<DownloadsState>,
+    /// The last Markdown-to-PDF run.
+    pub docproc: Load<ConvertReport>,
     /// The programs the dependency check found, when it has run.
     pub dependencies: Option<Vec<vnp_core::dependencies::Dependency>>,
     /// The peripherals the check found, when it has run.
@@ -210,6 +213,7 @@ impl Default for World {
             library: Load::Unknown,
             reader: ReaderView::default(),
             downloads: Load::Unknown,
+            docproc: Load::Unknown,
             dependencies: None,
             peripherals: None,
             settings: AppConfig::default(),

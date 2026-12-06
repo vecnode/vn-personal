@@ -170,6 +170,16 @@ pub struct Window {
     pub reader_texture_key: Option<(String, usize, u32)>,
     /// Whether the reader shows the page's text beside the image.
     pub reader_text: bool,
+    /// The Markdown file or folder to convert.
+    pub docproc_input: String,
+    /// The paper size the converter uses.
+    pub docproc_paper: vnp_core::docproc::Paper,
+    /// The body size, in points.
+    pub docproc_font: u8,
+    /// The margin, in millimetres.
+    pub docproc_margin: u16,
+    /// Whether links print black.
+    pub docproc_black_links: bool,
 }
 
 impl Window {
@@ -206,6 +216,11 @@ impl Window {
             reader_texture: None,
             reader_texture_key: None,
             reader_text: false,
+            docproc_input: String::new(),
+            docproc_paper: vnp_core::docproc::Paper::default(),
+            docproc_font: 11,
+            docproc_margin: 25,
+            docproc_black_links: false,
         }
     }
 

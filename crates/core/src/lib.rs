@@ -13,6 +13,7 @@
 pub mod apps;
 pub mod dependencies;
 pub mod docker;
+pub mod docproc;
 pub mod downloads;
 pub mod library;
 

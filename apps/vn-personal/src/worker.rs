@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use vn_core::output::LogEntry;
 use vnp_core::apps::AppId;
+use vnp_core::docproc::{ConvertOptions, ConvertReport};
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, BibState, ChatRole, ChatTurn, DockerState, DownloadsState, GitReport, JobId,
@@ -18,7 +19,7 @@ use vnp_core::state::{
 };
 
 use vnp_host::{
-    apps, bib, browser, dependencies, docker, downloads, git, github, library, net, ollama, paths,
+    apps, bib, browser, dependencies, docker, docproc, downloads, git, github, library, net, ollama, paths,
     peripherals, reader, scripts, store, sys,
 };
 use vnp_ui::Action;
@@ -51,6 +52,8 @@ pub enum Event {
     },
     /// The Desktop.
     Downloads(Load<DownloadsState>),
+    /// The last Markdown-to-PDF run.
+    DocProc(Load<ConvertReport>),
     /// The bibliography.
     Bib(BibState),
     /// Ollama.
@@ -384,6 +387,7 @@ impl State {
             Action::ReaderPage(page) => self.reader_page(page),
             Action::ReaderZoom(zoom) => self.reader_zoom(zoom),
             Action::ReaderClose => self.reader_close(),
+            Action::ConvertMarkdown { input, options } => self.convert_markdown(&input, options),
             Action::OpenDownloader => self.open_app(AppId::MediaDownloader, false),
             Action::OpenPath(path) => self.open_path(&path),
             Action::RevealPath(path) => {
@@ -523,6 +527,33 @@ impl State {
         if let Some(rel) = self.reader_rel.clone() {
             self.render_reader_page(rel, self.reader_page, zoom);
         }
+    }
+
+    /// Convert a Markdown file or folder to PDF on the Desktop.
+    fn convert_markdown(&mut self, input: &str, options: ConvertOptions) {
+        let paths = self.paths.clone();
+        let desktop = self.paths.desktop.clone();
+        let input = input.to_owned();
+        let events = self.events.clone();
+        let _ = events.send(Event::DocProc(Load::Loading));
+        self.spawn_job(
+            "Markdown → PDF".to_owned(),
+            move |cancel, report| match docproc::convert(&paths, &input, &desktop, &options, cancel, report) {
+                Ok(result) => {
+                    let count = result.files.len();
+                    let warnings = result.warnings;
+                    let _ = events.send(Event::DocProc(Load::Ready(result)));
+                    let _ = events.send(Event::Notice(
+                        format!("{count} PDF(s) criados; {warnings} aviso(s)."),
+                        Tone::Ok,
+                    ));
+                }
+                Err(error) => {
+                    report(LogEntry::Error(format!("[DOC] {error}")));
+                    let _ = events.send(Event::DocProc(Load::Failed(error.to_string())));
+                }
+            },
+        );
     }
 
     fn reader_close(&mut self) {

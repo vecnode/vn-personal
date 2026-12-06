@@ -6,6 +6,7 @@ use egui::{RichText, Ui};
 
 use vn_core::bytes::format_bytes;
 use vnp_core::apps::AppId;
+use vnp_core::docproc::{ConvertOptions, LinkColour, Paper};
 use vnp_core::state::{AppRunState, DockerState, LibraryState, Load};
 
 use crate::action::Action;
@@ -586,6 +587,146 @@ fn reader(
             widgets::caption(ui, &format!("{} página(s)", total));
         });
     });
+    actions
+}
+
+/// Markdown to PDF.
+pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
+    let mut actions = Vec::new();
+    let dropped = ui.ctx().input(|input| {
+        input.raw.dropped_files.iter().find_map(|file| {
+            let path = file.path();
+            (!path.as_os_str().is_empty()).then(|| path.to_path_buf())
+        })
+    });
+    if let Some(path) = dropped {
+        window.docproc_input = path.display().to_string();
+    }
+
+    widgets::card(ui, |ui| {
+        widgets::micro_label(ui, "Fonte", theme::palette(ui.ctx()).text_4);
+        ui.add(
+            egui::TextEdit::singleline(&mut window.docproc_input)
+                .hint_text("um ficheiro .md ou uma pasta")
+                .desired_width(f32::INFINITY)
+                .margin(egui::Margin::symmetric(9, 6)),
+        );
+        widgets::caption(
+            ui,
+            "Arrasta um ficheiro ou uma pasta para esta janela, ou escreve o caminho.",
+        );
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
+            widgets::micro_label(ui, "Papel", theme::palette(ui.ctx()).text_4);
+            for paper in [Paper::A4, Paper::Letter] {
+                if widgets::chip(ui, window.docproc_paper == paper, paper.label()).clicked() {
+                    window.docproc_paper = paper;
+                }
+            }
+            ui.add_space(8.0);
+            widgets::micro_label(ui, "Corpo", theme::palette(ui.ctx()).text_4);
+            for size in [10_u8, 11, 12] {
+                if widgets::chip(ui, window.docproc_font == size, &format!("{size} pt")).clicked() {
+                    window.docproc_font = size;
+                }
+            }
+            ui.add_space(8.0);
+            widgets::micro_label(ui, "Margem", theme::palette(ui.ctx()).text_4);
+            for margin in [19_u16, 25, 32] {
+                if widgets::chip(ui, window.docproc_margin == margin, &format!("{margin} mm")).clicked() {
+                    window.docproc_margin = margin;
+                }
+            }
+            ui.add_space(8.0);
+            if widgets::chip(ui, window.docproc_black_links, "ligações pretas").clicked() {
+                window.docproc_black_links = !window.docproc_black_links;
+            }
+        });
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            let ready = !window.docproc_input.trim().is_empty() && !matches!(world.docproc, Load::Loading);
+            if widgets::primary_button_enabled(ui, "Converter", ready).clicked() {
+                actions.push(Action::ConvertMarkdown {
+                    input: window.docproc_input.trim().to_owned(),
+                    options: ConvertOptions {
+                        paper: window.docproc_paper,
+                        font_size: window.docproc_font,
+                        margin_mm: window.docproc_margin,
+                        link_colour: if window.docproc_black_links {
+                            LinkColour::Black
+                        } else {
+                            LinkColour::Blue
+                        },
+                    },
+                });
+            }
+            if let Load::Ready(report) = &world.docproc
+                && widgets::button(ui, "Abrir pasta").clicked()
+            {
+                actions.push(Action::OpenPath(report.folder.clone()));
+            }
+        });
+    });
+
+    ui.add_space(12.0);
+    match &world.docproc {
+        Load::Unknown => {
+            widgets::footnote(
+                ui,
+                "O Markdown é convertido nesta janela: sem pandoc, sem TeX e sem contentor. \
+                 Os PDFs ficam numa pasta nova no Ambiente de Trabalho.",
+            );
+        }
+        Load::Loading => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                widgets::caption(ui, "A converter…");
+            });
+        }
+        Load::Failed(reason) => {
+            widgets::accented_card(ui, Tone::Danger, |ui| {
+                ui.label(RichText::new("A conversão falhou").size(theme::BODY).strong());
+                widgets::caption(ui, reason);
+            });
+        }
+        Load::Ready(report) => {
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        widgets::micro_label(ui, "Saída", theme::palette(ui.ctx()).text_4);
+                        widgets::path(ui, &report.folder);
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        widgets::caption(
+                            ui,
+                            &format!(
+                                "{} ficheiro(s) · {} aviso(s)",
+                                report.files.len(),
+                                report.warnings
+                            ),
+                        );
+                    });
+                });
+            });
+            ui.add_space(10.0);
+            let columns = [Column::new("Fonte"), Column::new("PDF")];
+            widgets::table(
+                ui,
+                &columns,
+                &report.files,
+                |_| false,
+                |cells, file| {
+                    cells.muted(&file.source);
+                    cells.strong(
+                        Path::new(&file.output)
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or(&file.output),
+                    );
+                },
+            );
+        }
+    }
     actions
 }
 

@@ -1,0 +1,111 @@
+//! The Markdown-to-PDF request, as data.
+//!
+//! The conversion itself is machine work and lives in `vnp-host`; this module is what a
+//! page hands over and what the worker hands back.
+
+/// The page size a document is rendered on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Paper {
+    /// A4, 210 x 297 mm.
+    #[default]
+    A4,
+    /// US Letter, 215.9 x 279.4 mm.
+    Letter,
+}
+
+impl Paper {
+    /// The width and height, in millimetres.
+    #[must_use]
+    pub fn millimetres(self) -> (f32, f32) {
+        match self {
+            Self::A4 => (210.0, 297.0),
+            Self::Letter => (215.9, 279.4),
+        }
+    }
+
+    /// The word the page shows.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::A4 => "A4",
+            Self::Letter => "Letter",
+        }
+    }
+}
+
+/// The colour links are printed in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LinkColour {
+    /// The accent blue.
+    #[default]
+    Blue,
+    /// Black, for a document that is going to a printer.
+    Black,
+}
+
+impl LinkColour {
+    /// The CSS colour.
+    #[must_use]
+    pub fn css(self) -> &'static str {
+        match self {
+            Self::Blue => "#1f6feb",
+            Self::Black => "#1f1f1a",
+        }
+    }
+}
+
+/// Everything the page asks the converter for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConvertOptions {
+    /// The page size.
+    pub paper: Paper,
+    /// The body size, in points.
+    pub font_size: u8,
+    /// The margin, in millimetres.
+    pub margin_mm: u16,
+    /// The link colour.
+    pub link_colour: LinkColour,
+}
+
+impl Default for ConvertOptions {
+    fn default() -> Self {
+        Self {
+            paper: Paper::A4,
+            font_size: 11,
+            margin_mm: 25,
+            link_colour: LinkColour::Blue,
+        }
+    }
+}
+
+/// One Markdown file that became a PDF.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConvertedFile {
+    /// The source path, as the person named it.
+    pub source: String,
+    /// The PDF's path.
+    pub output: String,
+}
+
+/// What one conversion run produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConvertReport {
+    /// The folder the PDFs were written to.
+    pub folder: String,
+    /// One entry per converted file.
+    pub files: Vec<ConvertedFile>,
+    /// How many warnings the PDF writer reported.
+    pub warnings: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a4_is_the_default_and_has_its_own_size() {
+        assert_eq!(Paper::default(), Paper::A4);
+        assert_eq!(Paper::A4.millimetres(), (210.0, 297.0));
+        assert_eq!(Paper::Letter.millimetres(), (215.9, 279.4));
+    }
+}
