@@ -46,6 +46,7 @@ vnp-ui = { path = "crates/ui" }
 # its one internet read (the GitHub listing) goes through the system curl. Do not add
 # it back without changing SECURITY.md and the dependency audit in the same commit.
 vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-core" }
+vn-pdf = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-pdf" }
 vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-platform" }
 vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-ui" }
 vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-shell" }
@@ -60,6 +61,7 @@ toml = "0.8"
 sha2 = "0.11"
 sysinfo = "0.39.6"
 tempfile = "3.27"
+hayro = "0.9"
 
 # The interface, pinned to the versions the rest of the suite draws with.
 egui = "0.37.0"

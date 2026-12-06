@@ -118,6 +118,12 @@ impl App {
             Event::Sys(load) => self.world.system = load,
             Event::Git(load) => self.world.git = load,
             Event::Library(load) => self.world.library = load,
+            Event::ReaderDoc(load) => self.world.reader.doc = load,
+            Event::ReaderImage { page, zoom, image } => {
+                self.world.reader.page = page;
+                self.world.reader.zoom = zoom;
+                self.world.reader.image = image;
+            }
             Event::Downloads(load) => self.world.downloads = load,
             Event::Bib(state) => self.world.bib = state,
             Event::Ai(status) => {

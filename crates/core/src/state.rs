@@ -302,6 +302,45 @@ pub struct LibraryState {
     pub problem: Option<String>,
 }
 
+/// One page of a PDF, as `vn-pdf` read it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReaderPage {
+    /// One-based page number.
+    pub number: u32,
+    /// The page width in PDF points.
+    pub width: f32,
+    /// The page height in PDF points.
+    pub height: f32,
+    /// The text the page holds, one row per line. Empty for a scan.
+    pub text: String,
+}
+
+/// A PDF open in the reader.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReaderDocument {
+    /// The path relative to `library/`.
+    pub rel: String,
+    /// The title the document reports, or the file name.
+    pub title: String,
+    /// The pages that were read.
+    pub pages: Vec<ReaderPage>,
+    /// Everything the text reader could not use.
+    pub problems: Vec<String>,
+}
+
+/// One page rendered to pixels by `hayro`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenderedPage {
+    /// The page number this image belongs to.
+    pub number: u32,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Premultiplied RGBA8, one buffer per page.
+    pub rgba: Vec<u8>,
+}
+
 /// One downloaded file on the Desktop.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DownloadFile {

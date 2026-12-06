@@ -8,8 +8,6 @@ use std::path::PathBuf;
 /// The applications the Open page knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AppId {
-    /// The PDF library portal.
-    Library,
     /// The media downloader.
     MediaDownloader,
     /// The PDF processing suite.
@@ -18,13 +16,12 @@ pub enum AppId {
 
 impl AppId {
     /// Every application, in the order the page draws them.
-    pub const ALL: [Self; 3] = [Self::Library, Self::MediaDownloader, Self::DocProcessor];
+    pub const ALL: [Self; 2] = [Self::MediaDownloader, Self::DocProcessor];
 
     /// The name used on the command line.
     #[must_use]
     pub fn slug(self) -> &'static str {
         match self {
-            Self::Library => "library",
             Self::MediaDownloader => "media-downloader",
             Self::DocProcessor => "doc-processor",
         }
@@ -34,7 +31,6 @@ impl AppId {
     #[must_use]
     pub fn title(self) -> &'static str {
         match self {
-            Self::Library => "Library",
             Self::MediaDownloader => "Media downloader",
             Self::DocProcessor => "Doc processor",
         }
@@ -44,7 +40,6 @@ impl AppId {
     #[must_use]
     pub fn summary(self) -> &'static str {
         match self {
-            Self::Library => "Browse, tag and open the PDFs in library/.",
             Self::MediaDownloader => "Paste a link; the file lands on the Desktop.",
             Self::DocProcessor => "Render Markdown files to PDF with a small local API.",
         }
@@ -60,7 +55,6 @@ impl AppId {
     #[must_use]
     pub fn container_name(self) -> &'static str {
         match self {
-            Self::Library => "library",
             Self::MediaDownloader => "media-downloader",
             Self::DocProcessor => "vn-personal-doc-processor",
         }
@@ -70,7 +64,6 @@ impl AppId {
     #[must_use]
     pub fn port(self) -> u16 {
         match self {
-            Self::Library => 8090,
             Self::MediaDownloader => 8095,
             Self::DocProcessor => 8085,
         }
@@ -187,26 +180,6 @@ impl AppPlan {
 pub fn plan(id: AppId, roots: &Roots) -> AppPlan {
     let desktop = roots.desktop();
     match id {
-        AppId::Library => AppPlan {
-            id,
-            container: "library".to_owned(),
-            image: "vn-personal-library:latest".to_owned(),
-            build: Some(Build {
-                context: roots.repo.join("docker").join("library-portal"),
-                dockerfile: None,
-            }),
-            lifecycle: Lifecycle::Recreate { rm_on_exit: false },
-            harden: true,
-            pids_limit: Some(512),
-            linux_user: true,
-            ports: vec![(8090, 8090)],
-            env: Vec::new(),
-            mounts: vec![(roots.repo.join("library"), "/library".to_owned())],
-            wait_port: 8090,
-            wait_tries: 20,
-            open_url: "http://localhost:8090".to_owned(),
-            info: "No PDFs enter the image; state lives in library/.portal/.",
-        },
         AppId::MediaDownloader => AppPlan {
             id,
             container: "media-downloader".to_owned(),
@@ -325,8 +298,8 @@ mod tests {
     }
 
     #[test]
-    fn the_library_is_hardened_and_loopback_only() {
-        let plan = plan(AppId::Library, &roots());
+    fn the_downloader_is_hardened_and_loopback_only() {
+        let plan = plan(AppId::MediaDownloader, &roots());
         let args = run_args(&plan, Some((1000, 1000)));
         for wanted in [
             "--cap-drop",
@@ -334,8 +307,8 @@ mod tests {
             "--security-opt",
             "no-new-privileges",
             "--pids-limit",
-            "127.0.0.1:8090:8090",
-            "C:\\repo\\library:/library",
+            "127.0.0.1:8095:8095",
+            "C:\\Users\\me\\Desktop:/output",
             "--user",
             "1000:1000",
         ] {

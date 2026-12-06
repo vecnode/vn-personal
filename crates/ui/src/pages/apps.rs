@@ -305,6 +305,35 @@ pub fn docker(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
 
 /// The library.
 pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
+    match &world.reader.doc {
+        Load::Loading => {
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    widgets::caption(ui, "A abrir o documento…");
+                });
+            });
+            return Vec::new();
+        }
+        Load::Failed(reason) => {
+            let mut actions = Vec::new();
+            widgets::accented_card(ui, Tone::Danger, |ui| {
+                ui.label(
+                    RichText::new("O documento não pôde ser aberto")
+                        .size(theme::BODY)
+                        .strong(),
+                );
+                widgets::caption(ui, reason);
+                ui.add_space(6.0);
+                if widgets::button(ui, "Voltar à biblioteca").clicked() {
+                    actions.push(Action::ReaderClose);
+                }
+            });
+            return actions;
+        }
+        Load::Ready(doc) => return reader(window, ui, world, doc),
+        Load::Unknown => {}
+    }
     let mut actions = Vec::new();
     match &world.library {
         Load::Unknown | Load::Loading => {
@@ -323,7 +352,7 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
             return actions;
         }
         Load::Ready(library) => {
-            library_header(window, ui, world, library, &mut actions);
+            library_header(ui, world, library, &mut actions);
             ui.add_space(12.0);
             let needle = window.library_filter.trim().to_lowercase();
             let docs: Vec<&vnp_core::state::LibraryDoc> = library
@@ -344,7 +373,7 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                     } else {
                         "Nada corresponde à procura"
                     },
-                    "Abre o portal para arrastar PDFs para library/ ou para os organizar em pastas.",
+                    "Coloca PDFs em library/; esta página lê-os sem os alterar.",
                 );
                 return actions;
             }
@@ -355,7 +384,7 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                 Column::new("Etiquetas").optional(),
                 Column::at("Tamanho", 92.0).right(),
                 Column::new("Pasta").optional(),
-                Column::at("", 76.0),
+                Column::at("", 150.0),
             ];
             widgets::table(
                 ui,
@@ -379,7 +408,10 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                         &doc.folder
                     });
                     cells.custom(|ui| {
-                        if widgets::chip(ui, false, "abrir").clicked()
+                        if widgets::chip(ui, false, "ler").clicked() {
+                            actions.push(Action::OpenDocument(doc.rel.clone()));
+                        }
+                        if widgets::chip(ui, false, "sistema").clicked()
                             && let Some(folder) = &world.paths.library
                         {
                             let path = Path::new(folder).join(&doc.rel);
@@ -391,21 +423,15 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
             ui.add_space(8.0);
             widgets::footnote(
                 ui,
-                "Abrir entrega o PDF ao leitor do sistema. Editar, etiquetar e mover acontece no portal, \
-                 que é também quem escreve o portal.json.",
+                "O leitor abre o PDF dentro da janela: o texto vem do vn-pdf e a página é \
+                 desenhada pelo hayro. Nada é escrito no ficheiro.",
             );
         }
     }
     actions
 }
 
-fn library_header(
-    window: &mut Window,
-    ui: &mut Ui,
-    world: &World,
-    library: &LibraryState,
-    actions: &mut Vec<Action>,
-) {
+fn library_header(ui: &mut Ui, world: &World, library: &LibraryState, actions: &mut Vec<Action>) {
     widgets::card(ui, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -413,18 +439,154 @@ fn library_header(
                 widgets::path(ui, library.folder.as_deref().unwrap_or("—"));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::primary_button(ui, "Abrir portal").clicked() {
-                    actions.push(Action::OpenLibraryPortal);
-                }
                 if let Some(folder) = &world.paths.library
                     && widgets::button(ui, "Abrir pasta").clicked()
                 {
                     actions.push(Action::OpenPath(folder.clone()));
                 }
-                let _ = window;
+                if widgets::button(ui, "Atualizar").clicked() {
+                    actions.push(Action::RefreshAll);
+                }
             });
         });
     });
+}
+
+/// The open document: one page drawn, its text one click away.
+fn reader(
+    window: &mut Window,
+    ui: &mut Ui,
+    world: &World,
+    doc: &vnp_core::state::ReaderDocument,
+) -> Vec<Action> {
+    let mut actions = Vec::new();
+    let page = world.reader.page.min(doc.pages.len().saturating_sub(1));
+    let total = doc.pages.len();
+    let zoom = world.reader.zoom;
+    widgets::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            if widgets::button(ui, "Biblioteca").clicked() {
+                actions.push(Action::ReaderClose);
+            }
+            ui.vertical(|ui| {
+                ui.label(RichText::new(&doc.title).size(theme::BODY).strong());
+                widgets::caption(
+                    ui,
+                    &format!("página {} de {total} · {:.0}%", page + 1, zoom * 100.0),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(folder) = &world.paths.library
+                    && widgets::button(ui, "Abrir no sistema").clicked()
+                {
+                    let path = Path::new(folder).join(&doc.rel);
+                    actions.push(Action::OpenPath(path.display().to_string()));
+                }
+                if widgets::button(ui, "−").clicked() {
+                    actions.push(Action::ReaderZoom(((zoom - 0.25).max(0.5) * 100.0).round() as u16));
+                }
+                if widgets::button(ui, "+").clicked() {
+                    actions.push(Action::ReaderZoom(((zoom + 0.25).min(3.0) * 100.0).round() as u16));
+                }
+                if widgets::chip(ui, window.reader_text, "texto").clicked() {
+                    window.reader_text = !window.reader_text;
+                }
+            });
+        });
+        if !doc.problems.is_empty() {
+            ui.add_space(4.0);
+            widgets::caption(ui, &format!("O leitor avisou: {}", doc.problems.join("; ")));
+        }
+    });
+
+    ui.add_space(10.0);
+    if window.reader_text {
+        if let Some(page_text) = doc.pages.get(page) {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .max_height(620.0)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(if page_text.text.trim().is_empty() {
+                                "Esta página não tem texto; é uma imagem."
+                            } else {
+                                &page_text.text
+                            })
+                            .size(theme::BODY_SMALL)
+                            .monospace(),
+                        )
+                        .selectable(true),
+                    );
+                });
+        }
+    } else {
+        match &world.reader.image {
+            Load::Ready(image) => {
+                let key = (doc.rel.clone(), page, (zoom * 100.0).round() as u32);
+                if window.reader_texture_key.as_ref() != Some(&key) {
+                    let (width, height) = (image.width as usize, image.height as usize);
+                    if width > 0 && height > 0 && image.rgba.len() == width * height * 4 {
+                        let pixels = egui::ColorImage::from_rgba_unmultiplied([width, height], &image.rgba);
+                        window.reader_texture = Some(ui.ctx().load_texture(
+                            format!("reader-{}-{page}", doc.rel),
+                            pixels,
+                            egui::TextureOptions::LINEAR,
+                        ));
+                        window.reader_texture_key = Some(key);
+                    }
+                }
+                if let Some(texture) = &window.reader_texture {
+                    let size = texture.size_vec2();
+                    egui::ScrollArea::both()
+                        .auto_shrink([false, false])
+                        .max_height(640.0)
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::Image::new(egui::load::SizedTexture::from_handle(texture))
+                                    .fit_to_exact_size(size),
+                            );
+                        });
+                } else {
+                    widgets::caption(ui, "A página não pôde ser desenhada.");
+                }
+            }
+            Load::Loading => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    widgets::caption(ui, "A desenhar a página…");
+                });
+            }
+            Load::Failed(reason) => {
+                widgets::accented_card(ui, Tone::Warn, |ui| {
+                    ui.label(RichText::new("A página não pôde ser desenhada").strong());
+                    widgets::caption(ui, reason);
+                    if let Some(page_text) = doc.pages.get(page)
+                        && !page_text.text.trim().is_empty()
+                    {
+                        widgets::caption(ui, "O texto da página está disponível no botão «texto».");
+                    }
+                });
+            }
+            Load::Unknown => {
+                widgets::caption(ui, "Ainda não há página desenhada.");
+            }
+        }
+    }
+
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        if widgets::button_enabled(ui, "← Anterior", page > 0).clicked() {
+            actions.push(Action::ReaderPage(page.saturating_sub(1)));
+        }
+        if widgets::button_enabled(ui, "Seguinte →", page + 1 < total).clicked() {
+            actions.push(Action::ReaderPage(page + 1));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            widgets::caption(ui, &format!("{} página(s)", total));
+        });
+    });
+    actions
 }
 
 /// The Desktop downloads.

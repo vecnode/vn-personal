@@ -237,8 +237,14 @@ pub enum Action {
     DockerRemoveContainers,
     /// Remove every image.
     DockerRemoveImages,
-    /// Open the library portal.
-    OpenLibraryPortal,
+    /// Open one document in the reader.
+    OpenDocument(String),
+    /// Show another page of the open document.
+    ReaderPage(usize),
+    /// Change the reader's zoom, as a percentage between 50 and 300.
+    ReaderZoom(u16),
+    /// Close the reader and return to the list.
+    ReaderClose,
     /// Open the media downloader.
     OpenDownloader,
     /// Open a path with the OS handler.

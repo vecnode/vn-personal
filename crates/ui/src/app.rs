@@ -164,6 +164,12 @@ pub struct Window {
     pub confirm_word: String,
     /// The container whose logs are open.
     pub logs_for: Option<String>,
+    /// The reader's last uploaded page.
+    pub reader_texture: Option<egui::TextureHandle>,
+    /// The document, page and zoom the texture belongs to.
+    pub reader_texture_key: Option<(String, usize, u32)>,
+    /// Whether the reader shows the page's text beside the image.
+    pub reader_text: bool,
 }
 
 impl Window {
@@ -197,6 +203,9 @@ impl Window {
             confirm: None,
             confirm_word: String::new(),
             logs_for: None,
+            reader_texture: None,
+            reader_texture_key: None,
+            reader_text: false,
         }
     }
 

@@ -241,8 +241,6 @@ pub fn native_alias(name: &str) -> Option<NativeOp> {
         .or_else(|| key.strip_prefix("ubuntu22-"))
         .unwrap_or(&key);
     match stripped {
-        "open-library" => Some(NativeOp::Open(AppId::Library)),
-        "stop-library" => Some(NativeOp::Stop(AppId::Library)),
         "open-media-downloader" => Some(NativeOp::Open(AppId::MediaDownloader)),
         "stop-media-downloader" => Some(NativeOp::Stop(AppId::MediaDownloader)),
         "open-doc-processor" => Some(NativeOp::Open(AppId::DocProcessor)),
@@ -434,8 +432,8 @@ mod tests {
     #[test]
     fn old_app_names_route_natively() {
         assert_eq!(
-            native_alias("win11-open-library"),
-            Some(NativeOp::Open(AppId::Library))
+            native_alias("win11-open-media-downloader"),
+            Some(NativeOp::Open(AppId::MediaDownloader))
         );
         assert_eq!(native_alias("stop-all-containers"), Some(NativeOp::DockerStopAll));
         assert_eq!(native_alias("nonsense"), None);

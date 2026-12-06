@@ -8,7 +8,7 @@ use vnp_core::apps::{self, AppId};
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, AppRunState, BibState, ChatTurn, DockerState, DownloadsState, GitReport, JobRow,
-    LibraryState, Load, Notice, SysFacts,
+    LibraryState, Load, Notice, ReaderDocument, RenderedPage, SysFacts,
 };
 
 use crate::action::Page;
@@ -107,6 +107,30 @@ pub struct NetView {
     pub internet: Option<vnp_core::net::Connectivity>,
 }
 
+/// The PDF reader.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReaderView {
+    /// The document's text and page sizes.
+    pub doc: Load<ReaderDocument>,
+    /// The page currently drawn.
+    pub image: Load<RenderedPage>,
+    /// The zero-based page index.
+    pub page: usize,
+    /// How far the page is scaled.
+    pub zoom: f32,
+}
+
+impl Default for ReaderView {
+    fn default() -> Self {
+        Self {
+            doc: Load::Unknown,
+            image: Load::Unknown,
+            page: 0,
+            zoom: 1.0,
+        }
+    }
+}
+
 /// The whole window's data.
 #[derive(Debug, Clone)]
 pub struct World {
@@ -132,6 +156,8 @@ pub struct World {
     pub net: NetView,
     /// `library/`.
     pub library: Load<LibraryState>,
+    /// The open PDF, when one is.
+    pub reader: ReaderView,
     /// The Desktop downloads.
     pub downloads: Load<DownloadsState>,
     /// The programs the dependency check found, when it has run.
@@ -182,6 +208,7 @@ impl Default for World {
             git: Load::Unknown,
             net: NetView::default(),
             library: Load::Unknown,
+            reader: ReaderView::default(),
             downloads: Load::Unknown,
             dependencies: None,
             peripherals: None,

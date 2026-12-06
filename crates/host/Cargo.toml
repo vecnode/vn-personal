@@ -16,6 +16,8 @@ vnp-core = { workspace = true }
 vn-core = { workspace = true }
 vn-platform = { workspace = true }
 vn-sys = { workspace = true }
+vn-pdf = { workspace = true }
+hayro = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 sysinfo = { workspace = true }

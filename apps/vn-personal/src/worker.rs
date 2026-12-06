@@ -14,12 +14,12 @@ use vnp_core::apps::AppId;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, BibState, ChatRole, ChatTurn, DockerState, DownloadsState, GitReport, JobId,
-    JobOutcome, JobRow, LibraryState, Load, SysFacts, Tone,
+    JobOutcome, JobRow, LibraryState, Load, ReaderDocument, RenderedPage, SysFacts, Tone,
 };
 
 use vnp_host::{
     apps, bib, browser, dependencies, docker, downloads, git, github, library, net, ollama, paths,
-    peripherals, scripts, store, sys,
+    peripherals, reader, scripts, store, sys,
 };
 use vnp_ui::Action;
 
@@ -38,6 +38,17 @@ pub enum Event {
     Git(Load<GitReport>),
     /// The library.
     Library(Load<LibraryState>),
+    /// The document open in the reader.
+    ReaderDoc(Load<ReaderDocument>),
+    /// One rendered page of the open document.
+    ReaderImage {
+        /// The zero-based page index.
+        page: usize,
+        /// The zoom the page was rendered at.
+        zoom: f32,
+        /// The image, or why it could not be drawn.
+        image: Load<RenderedPage>,
+    },
     /// The Desktop.
     Downloads(Load<DownloadsState>),
     /// The bibliography.
@@ -126,6 +137,9 @@ struct State {
     selected_model: Option<String>,
     net_cancel: Option<Arc<AtomicBool>>,
     net_lines: Vec<String>,
+    reader_rel: Option<String>,
+    reader_page: usize,
+    reader_zoom: f32,
 }
 
 fn run(paths: paths::Paths, config: AppConfig, actions: mpsc::Receiver<Action>, events: mpsc::Sender<Event>) {
@@ -140,6 +154,9 @@ fn run(paths: paths::Paths, config: AppConfig, actions: mpsc::Receiver<Action>, 
         selected_model: None,
         net_cancel: None,
         net_lines: Vec::new(),
+        reader_rel: None,
+        reader_page: 0,
+        reader_zoom: 1.0,
     };
     let mut state = state;
     state.refresh_static();
@@ -363,7 +380,10 @@ impl State {
             Action::DockerRemoveImages => {
                 self.maintenance("Removing every image", |report| docker::remove_images(report));
             }
-            Action::OpenLibraryPortal => self.open_app(AppId::Library, false),
+            Action::OpenDocument(rel) => self.open_document(rel),
+            Action::ReaderPage(page) => self.reader_page(page),
+            Action::ReaderZoom(zoom) => self.reader_zoom(zoom),
+            Action::ReaderClose => self.reader_close(),
             Action::OpenDownloader => self.open_app(AppId::MediaDownloader, false),
             Action::OpenPath(path) => self.open_path(&path),
             Action::RevealPath(path) => {
@@ -443,6 +463,108 @@ impl State {
             }
             Err(error) => self.notice(format!("A configuração não foi guardada: {error}"), Tone::Danger),
         }
+    }
+
+    /// Open a PDF from `library/` in the reader.
+    fn open_document(&mut self, rel: String) {
+        self.reader_rel = Some(rel.clone());
+        self.reader_page = 0;
+        self.reader_zoom = 1.0;
+        let _ = self.events.send(Event::ReaderDoc(Load::Loading));
+        let _ = self.events.send(Event::ReaderImage {
+            page: 0,
+            zoom: 1.0,
+            image: Load::Loading,
+        });
+        let paths = self.paths.clone();
+        let events = self.events.clone();
+        let label = format!("Abrir {rel}");
+        self.spawn_job(label, move |cancel, report| {
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            match reader::open(&paths, &rel) {
+                Ok(document) => {
+                    report(LogEntry::Info(format!(
+                        "[LIBRARY] {} · {} página(s)",
+                        document.title,
+                        document.pages.len()
+                    )));
+                    let _ = events.send(Event::ReaderDoc(Load::Ready(document)));
+                    let image = reader::render(&paths, &rel, 0, render_width(1.0));
+                    let _ = events.send(Event::ReaderImage {
+                        page: 0,
+                        zoom: 1.0,
+                        image: match image {
+                            Ok(image) => Load::Ready(image),
+                            Err(error) => Load::Failed(error.to_string()),
+                        },
+                    });
+                }
+                Err(error) => {
+                    report(LogEntry::Error(format!("[LIBRARY] {error}")));
+                    let _ = events.send(Event::ReaderDoc(Load::Failed(error.to_string())));
+                }
+            }
+        });
+    }
+
+    fn reader_page(&mut self, page: usize) {
+        let Some(rel) = self.reader_rel.clone() else {
+            return;
+        };
+        self.reader_page = page;
+        self.render_reader_page(rel, page, self.reader_zoom);
+    }
+
+    fn reader_zoom(&mut self, percent: u16) {
+        let zoom = (f32::from(percent) / 100.0).clamp(0.5, 3.0);
+        self.reader_zoom = zoom;
+        if let Some(rel) = self.reader_rel.clone() {
+            self.render_reader_page(rel, self.reader_page, zoom);
+        }
+    }
+
+    fn reader_close(&mut self) {
+        self.reader_rel = None;
+        self.reader_page = 0;
+        self.reader_zoom = 1.0;
+        let _ = self.events.send(Event::ReaderDoc(Load::Unknown));
+        let _ = self.events.send(Event::ReaderImage {
+            page: 0,
+            zoom: 1.0,
+            image: Load::Unknown,
+        });
+    }
+
+    fn render_reader_page(&mut self, rel: String, page: usize, zoom: f32) {
+        let paths = self.paths.clone();
+        let events = self.events.clone();
+        let _ = events.send(Event::ReaderImage {
+            page,
+            zoom,
+            image: Load::Loading,
+        });
+        let label = format!("Página {}", page + 1);
+        self.spawn_job(label, move |_cancel, report| {
+            match reader::render(&paths, &rel, page, render_width(zoom)) {
+                Ok(image) => {
+                    let _ = events.send(Event::ReaderImage {
+                        page,
+                        zoom,
+                        image: Load::Ready(image),
+                    });
+                }
+                Err(error) => {
+                    report(LogEntry::Error(format!("[LIBRARY] {error}")));
+                    let _ = events.send(Event::ReaderImage {
+                        page,
+                        zoom,
+                        image: Load::Failed(error.to_string()),
+                    });
+                }
+            }
+        });
     }
 
     fn open_app(&mut self, id: AppId, no_open: bool) {
@@ -848,6 +970,11 @@ impl State {
             let _ = events.send(Event::NetCheck(report));
         });
     }
+}
+
+/// The pixel width a page is rendered at, for a zoom.
+fn render_width(zoom: f32) -> u32 {
+    (760.0 * zoom).clamp(400.0, 2400.0) as u32
 }
 
 /// Read Docker and tell the window what it found.
