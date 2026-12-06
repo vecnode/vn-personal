@@ -1,4 +1,4 @@
-//! The fourteen pages.
+//! The thirteen pages.
 //!
 //! A page draws and returns what it wants done. It never writes: the shell carries the
 //! actions out and the next frame draws the result.

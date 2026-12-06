@@ -6,10 +6,11 @@
 //!
 //! Three modules stay here on purpose, and they are the half a TLS-free application has to
 //! own: [`ollama`] is a plain-HTTP/1.1 loopback client over `std::net::TcpStream` with no
-//! TLS, proxy, redirect or cookie jar; [`github`] lists a public account through the system
-//! `curl` and parses the answer with `serde_json` rather than by a shell; [`connectivity`]
-//! answers "is this machine on the internet?" with a name lookup and a TCP handshake, not a
-//! raw socket, a ping or a bundled HTTP stack. None of them adds a dependency to the tree.
+//! TLS, proxy, redirect or cookie jar; [`media`] owns the one `rustls` client, and
+//! [`github`] lists a public account through it and parses the answer with `serde_json`
+//! rather than by a shell; [`connectivity`] answers "is this machine on the internet?" with
+//! a name lookup and a TCP handshake, not a raw socket, a ping or a bundled HTTP stack.
+//! None of them adds a dependency to the tree.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]

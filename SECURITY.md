@@ -11,12 +11,16 @@ claim. It describes the code in this repository, not a future release.
 - No `unsafe` in anything this repository writes.
 - No C build dependency in the default build.
 - No container, no `yt-dlp`, no ffmpeg and no audio library.
-- No scripts, no shell and no command line. Every action is a Rust module in
-  `vnp-host`; the external programs that remain are `git` for a repository clone/pull,
-  `pnputil` or `lsusb` for the peripheral list, and the Ollama app when you ask for it.
+- No scripts, no shell and no CLI — no subcommands, no TUI. The binary reads four startup
+  flags for the window (`--page`, `--theme`, `--version`, `--diagnose`) and nothing else.
+  Every action is a Rust module in `vnp-host`; the external programs that remain are `git`
+  for a repository clone/pull, the system opener for a file or a link, `pnputil` or `lsusb`
+  for the peripheral list, and the Ollama app when you ask for it. The dependency check
+  also asks `git`, `ollama` and `winget` for their version.
 - The only HTTP clients are the downloader's and the GitHub listing's: `rustls` with the
-  pure-Rust RustCrypto provider, to the address you chose. The only other socket is Ollama
-  on this machine.
+  pure-Rust RustCrypto provider, to the address you chose. The only other sockets are
+  Ollama on this machine, the internet check's resolver lookup and TCP handshakes, and the
+  port scan you start.
 - The window opens no listening port.
 - No account, no telemetry, no update ping, no elevation.
 
@@ -24,7 +28,7 @@ claim. It describes the code in this repository, not a future release.
 
 | Surface | What it can do | What it cannot |
 |---|---|---|
-| The window | read `library/` and the Desktop, write its own data and the PDFs it converts, write the files it downloads, call Ollama on loopback, scan a TCP port | write a library PDF, run elevated, open a port |
+| The window | read `library/` and the Desktop, write its own data and the PDFs it converts, write the files it downloads, call Ollama on loopback, resolve a name, probe a public endpoint, scan a TCP port | write a library PDF, run elevated, open a port |
 | The reader | read a PDF's text and draw its pages | change the file, follow a link inside it, or run JavaScript |
 | The converter | read Markdown and images, write a PDF | run pandoc, TeX, or a process |
 | The downloader | fetch one URL you choose, follow up to five redirects to public addresses, write the result to the Desktop | reach a loopback, private, link-local or reserved address; run a site's JavaScript; decrypt DRM; transcode |
@@ -69,6 +73,11 @@ The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
   once, every returned address is checked, the connection goes to the validated address, and
   each redirect is checked again. Only `http` and `https` are accepted. There is no proxy,
   no cookie jar, no third-party service and no telemetry.
+- **Internet check:** the system resolver for two well-known names, and a TCP handshake to
+  `1.1.1.1:443`, `8.8.8.8:53` and `1.1.1.1:53`, each with a 1.5 s timeout. It sends no
+  payload and uses no ICMP — a ping would need a raw socket, which this application does not
+  take. The addresses the interfaces hold and the traffic counters behind them are read from
+  the machine, not from the network.
 - **Port scan:** a TCP connect to each chosen port, with a 300–400 ms timeout and bounded
   threads. It is not a stealth scan and does not send a payload.
 - **No other socket.** The window opens no listening port. There is no MCP server, no

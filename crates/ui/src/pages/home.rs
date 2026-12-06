@@ -40,8 +40,8 @@ pub fn overview(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
             );
             widgets::caption(
                 ui,
-                "A biblioteca e os scripts vivem num repositório com scripts/ e library/. \
-                 Abre a aplicação a partir dessa pasta, ou define VN_PERSONAL_REPO_ROOT.",
+                "A biblioteca vive num repositório com library/. Abre a aplicação a partir \
+                 dessa pasta, ou define VN_PERSONAL_REPO_ROOT.",
             );
         });
         ui.add_space(14.0);

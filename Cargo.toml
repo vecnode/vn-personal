@@ -1,8 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
-# A bare `cargo build` builds the window, not the CLI and not the build tool. The CLI is a
-# first-class binary but not the default one: `cargo build -p vn` names it.
+# A bare `cargo build` builds the window and nothing else: the workspace has one binary.
 default-members = ["apps/vn-personal"]
 
 [workspace.package]
@@ -14,7 +13,7 @@ repository = "https://github.com/vecnode/vn-personal"
 homepage = "https://github.com/vecnode/vn-personal"
 authors = ["vecnode"]
 keywords = ["personal", "documents", "pdf", "egui", "local-first"]
-categories = ["gui", "command-line-utilities"]
+categories = ["gui"]
 
 # The "safe Rust" promise in machine-checkable form. `unsafe_code = "forbid"` covers every
 # crate we write; the clippy table removes the panicking escape hatches from library code.
@@ -42,9 +41,9 @@ vnp-ui = { path = "crates/ui" }
 # The suite's foundation at one exact tag. The local crates above are what this port
 # replaces; both exist in this commit so the deletion is reviewable on its own.
 #
-# vn-net is deliberately absent: this project promises no TLS stack in the tree, and
-# its one internet read (the GitHub listing) goes through the system curl. Do not add
-# it back without changing SECURITY.md and the dependency audit in the same commit.
+# vn-net is deliberately absent: the tree has exactly one TLS stack, the downloader's
+# `rustls` with the RustCrypto provider, and vn-net would be a second one. Do not add it
+# back without changing SECURITY.md and the dependency audit in the same commit.
 vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-core" }
 vn-pdf = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-pdf" }
 vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.3.5", package = "vn-platform" }

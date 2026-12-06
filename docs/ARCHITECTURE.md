@@ -63,13 +63,17 @@ epoch, a leap day and a known date.
 ## Configuration and data
 
 ```
-<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui
+<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui, git
 <data_local_dir>/vn/sessions/      one JSON file per chat session
 <data_local_dir>/vn/logs/          vn-personal.log (append-only)
 <data_local_dir>/vn/window.lock    the single-instance lock
 <repo>/library/                    the PDFs, with .portal/portal.json
 <repo>/zotero/references.bib       the bibliography
 ```
+
+`[git] root` is where the System page looks for repositories; empty is `~/dev`, and a
+leading `~` is expanded in `host::git::expand`. It is a preference because a machine's
+checkouts are not always in the same folder.
 
 `config.toml` predates this port. Every new table is `#[serde(default)]`; `load_or_init`
 never rewrites an existing file. A save is atomic: a temporary file in the same directory,
@@ -96,11 +100,11 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 | Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages, a rename |
 | Downloader | `host::media` | `rustls` with a pure-Rust provider; resolve, validate, stream |
 | Ollama | `host::ollama` | plain HTTP/1.1 over `TcpStream`; no TLS, no proxy, no redirect |
-| git | `host::git` | `~/dev` by default; `pull --ff-only` |
+| git | `host::git` | `[git] root` from the configuration, `~/dev` by default; `pull --ff-only` |
 | Network | `host::net` | a native TCP connect scan; common ports for a subnet |
 | Library | `host::library` | read-only; nothing in this application writes it |
 | Downloads | `host::downloads` | read-only; the downloader writes the Desktop |
-| Bibliography | `host::bib` | status only in 0.1.4; the writer is the next engine release |
+| Bibliography | `host::bib` | status only in 0.1.5; the writer is the next engine release |
 | Instance | `host::instance` | advisory lock; a second launch wakes the first |
 
 ## What is tested
@@ -118,8 +122,10 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 The Zotero writer (the pure-Rust SQLite reader). The page says so instead of pretending;
 `docs/PORT-PLAN.md` has the order it arrives in.
 
-There is no command line and no script catalogue. The window is the only binary, and every
-action is a Rust module in `vnp-host`.
+There is no CLI, no TUI and no script catalogue: the window is the only binary and every
+action is a Rust module in `vnp-host`. The four startup flags (`--page`, `--theme`,
+`--version`, `--diagnose`) are window arguments, not a second interface — they choose the
+page the window opens on, its palette, or print a diagnosis and exit.
 
 The downloader is deliberately narrow: a direct media file, an HTML5 `<video>`/`<audio>`
 page, or an unencrypted HLS playlist. A site that needs JavaScript, a signature or DRM is

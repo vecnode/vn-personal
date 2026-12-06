@@ -96,7 +96,7 @@ pub fn settings(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
                 Def {
                     label: "repositório",
                     value: world.paths.repo.as_deref().unwrap_or("—"),
-                    small: Some("scripts/, library/ e zotero/"),
+                    small: Some("library/ e zotero/"),
                 },
                 Def {
                     label: "biblioteca",
@@ -152,7 +152,7 @@ pub fn about(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                     "Lê a biblioteca e as transferências sem as alterar.".to_owned(),
                     "Fala com o Ollama desta máquina, sem nuvem.".to_owned(),
                     "Lê o estado do Zotero e do .bib versionável.".to_owned(),
-                    "Corre os scripts do sistema por nome, nunca por caminho.".to_owned(),
+                    "Corre as verificações do sistema como módulos Rust, nunca por caminho.".to_owned(),
                 ],
             );
         });
@@ -163,9 +163,9 @@ pub fn about(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                 Tone::Slate,
                 &[
                     "Não pede conta, telemetria nem atualizações.".to_owned(),
-                    "Não abre uma porta para fora de 127.0.0.1.".to_owned(),
+                    "Não abre nenhuma porta à escuta: o Ollama fica em 127.0.0.1.".to_owned(),
                     "Não escreve num PDF, numa fatura ou num .bib sem pedir.".to_owned(),
-                    "Não eleva a janela: os scripts pedem o que precisam.".to_owned(),
+                    "Não eleva a janela: não há serviço, driver nem pedido de administrador.".to_owned(),
                     "Não esconde o que fez: tudo vai para a Atividade.".to_owned(),
                 ],
             );

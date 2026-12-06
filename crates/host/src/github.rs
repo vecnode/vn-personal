@@ -1,10 +1,9 @@
 //! The GitHub backup: list a public account or organisation, then clone or update it all.
 //!
-//! The listing is the one place the window reads an HTTP API, and it does it through the
-//! system `curl`: a TLS stack in the dependency tree is what this project forbids, and
-//! the answer is parsed here with `serde_json` rather than by a shell. The cloning and
-//! the updating are `git`'s own command line, streamed through the runner like every
-//! other child of the window.
+//! The listing is the one place the window reads a public HTTP API, and it goes through
+//! [`crate::media`]'s own `rustls` client: the answer is parsed here with `serde_json`
+//! rather than by a shell. The cloning and the updating are `git`'s own command line,
+//! streamed through the runner like every other child of the window.
 
 use std::collections::BTreeSet;
 use std::path::Path;

@@ -10,7 +10,9 @@ local-first desktop window** for the things a working machine accumulates: the P
 `library/`, the PDFs it converts from Markdown, the media it downloads to the Desktop, and
 the local Ollama.
 
-There is no command line: the window is the interface. It opens on a page directly:
+There is no CLI — no subcommands, no TUI and no script. The window is the interface, and
+the binary's only flags are startup flags for the window itself (`--page <slug>`,
+`--theme light|dark`, `--version`, `--diagnose`):
 
 ```bash
 vn-personal --page documents
@@ -29,7 +31,7 @@ crates/
   host/                    vnp-host   the only crate that touches the machine
   ui/                      vnp-ui     egui: World in, Action out; no I/O
 apps/
-  vn-personal/             the window: eframe shell, worker, tray, instance lock
+  vn-personal/             the window: eframe shell, worker, instance lock
 xtask/                     cargo xtask ci | fmt-fix | lint | test | audit
 assets/
   logo/                    the crystal in verdigris, BRAND.md, MANIFEST.toml
@@ -51,7 +53,7 @@ There is no `scripts/` folder and no `dotfiles/` folder in this repository.
   build a command line. It draws a `World` and returns `Action`s.
 - Only `apps/vn-personal` knows about all three.
 
-`cargo xtask ci` enforces the first, third and fifth of these by scanning the sources.
+`cargo xtask ci` enforces the first and the third of these by scanning the sources.
 
 ## Build, run, check
 
@@ -105,7 +107,9 @@ times out, or a full disk must produce an outcome a person can act on — never 
 ### Never phone home
 
 - The only HTTP clients are plain `http://` to Ollama on this machine and the downloader's
-  `rustls` client, which talks only to the address the person pasted.
+  `rustls` client, which talks to the address the person pasted and to `api.github.com`
+  when a backup was asked for. The internet check adds a resolver lookup and three TCP
+  handshakes with no payload; the port scan connects to the ports the person chose.
 - `xtask` fails the build if `reqwest`, `ring`, `aws-lc-sys` or a similar C-backed crate
   enters the build graph.
 - No telemetry, no update ping, no account.
@@ -172,6 +176,8 @@ shows the outcome the job returned.
   `#[cfg(target_os = "windows")]`; a `#[cfg]` on a *statement* is a bug that CI's
   cross-target clippy exists to catch.
 - The data folder is documented and the person can open or delete it.
+- A folder the window scans is a preference, never a constant: the git root is `[git] root`
+  in the configuration, empty means `~/dev`, and the System page edits it.
 - Commit on `dev`; open one pull request to `main` when the change is ready. Do not commit
   `target/`.
 

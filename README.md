@@ -1,7 +1,7 @@
 
 # vn-personal
 
-**vn-personal: OSS document convert app in pure Rust**
+**vn-personal: OSS document converter app in pure Rust**
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-3fb950.svg)](LICENSE)
 [![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-dea584.svg?logo=rust&logoColor=white)](#build)
@@ -11,15 +11,21 @@
 [![Telemetry: none](https://img.shields.io/badge/telemetry-none-f26a21.svg)](#security--license)
 
 
+The window is the interface: there is no CLI, no TUI and no script. The binary takes four
+startup flags for the window itself — `--page <slug>`, `--theme light|dark`, `--version`
+and `--diagnose` — and nothing else:
+
 ```bash
-vn-personal --page documents   # the reader
-vn-personal --page process     # Markdown to PDF
-vn-personal --page downloads   # one link, saved as it comes
+vn-personal --page documents   # opens the window on Documentos
+vn-personal --page process     # … on Processar (Markdown → PDF)
+vn-personal --page downloads   # … on Transferências
 ```
 
-There is no telemetry, no account and no cloud, and there is no command line: the window is
-the interface. The only socket the application opens is the Ollama endpoint on this machine;
-a download opens the one address you paste and refuses private, loopback and reserved ones.
+There is no telemetry, no account and no cloud. The sockets are the Ollama endpoint on this
+machine, the one address you paste into the downloader (and `api.github.com` when you ask
+for a GitHub backup), the internet check's resolver lookup and TCP handshakes to `1.1.1.1`
+and `8.8.8.8`, and the LAN scan you start yourself. A download refuses private, loopback
+and reserved addresses; the window opens no listening port.
 
 ## Install
 
@@ -82,10 +88,12 @@ for `unsafe` and for I/O outside the two layers that may have it, and the depend
   workspace lint table and `cargo xtask ci` checks the sources. OS access goes through safe
   crates.
 - **No C build dependency** in the default build. The window and the engine are Rust; the
-  only external programs are `git` for a repository clone/pull, `pnputil` or `lsusb` for the
-  peripheral list, and the Ollama app when you ask for it. There are no scripts and no shell.
-  The PDF engine (`printpdf`), the PDF rasteriser (`hayro`) and the downloader's TLS
-  (`rustls` with the RustCrypto provider) are pure Rust.
+  only external programs it starts are `git` for a repository clone/pull, the system opener
+  (or Chrome) when you open a file or a link, `pnputil` or `lsusb` for the peripheral list,
+  and the Ollama app when you ask for it. The dependency check asks `git`, `ollama` and
+  `winget` for their version. There are no scripts and no shell. The PDF engine
+  (`printpdf`), the PDF rasteriser (`hayro`) and the downloader's TLS (`rustls` with the
+  RustCrypto provider) are pure Rust.
 - **No container.** There is no Docker, no `yt-dlp`, no ffmpeg and no audio library. The
   reader, the Markdown converter, the port scan and the downloader run inside the window.
 - **The downloader refuses private addresses.** The host resolves once, rejects loopback,
