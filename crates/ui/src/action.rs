@@ -220,7 +220,7 @@ pub enum Action {
         input: String,
         /// Page size, type size, margin and link colour.
         options: ConvertOptions,
-        /// The folder the PDFs go in; `None` is the Desktop.
+        /// The folder the PDFs go in; `None` is `output/` beside the executable.
         output: Option<String>,
     },
     /// Close the folder prompt without converting.

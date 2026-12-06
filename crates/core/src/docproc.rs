@@ -106,8 +106,8 @@ pub struct ConvertReport {
 
 /// A conversion the operating system refused to start.
 ///
-/// The Desktop — or the folder the person chose — would not take the output folder, so the
-/// page asks for another one instead of ending in an error nobody can act on.
+/// The output folder — or the one the person chose — would not take the PDFs, so the page
+/// asks for another one instead of ending in an error nobody can act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderPrompt {
     /// The file or folder the person asked to convert.
@@ -116,7 +116,7 @@ pub struct FolderPrompt {
     pub options: ConvertOptions,
     /// The folder that refused the write, as the person named it.
     pub refused: String,
-    /// The folder the prompt starts on: the Desktop, so the field is never empty.
+    /// The folder the prompt starts on: `output/` beside the executable.
     pub default: String,
     /// The operating system's own words.
     pub reason: String,

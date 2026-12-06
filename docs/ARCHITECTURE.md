@@ -67,6 +67,7 @@ epoch, a leap day and a known date.
 <data_local_dir>/vn/sessions/      one JSON file per chat session
 <data_local_dir>/vn/logs/          vn-personal.log (append-only)
 <data_local_dir>/vn/window.lock    the single-instance lock
+<exe>/output/                      the PDFs the converter writes, one folder per run
 <repo>/library/                    the PDFs, with .portal/portal.json
 <repo>/zotero/references.bib       the bibliography
 ```

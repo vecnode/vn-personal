@@ -110,6 +110,8 @@ jobs:
           cp "target/${{ matrix.target }}/release/vn-personal.exe" "dist/${ROOT}/"
           # The empty folder is the marker the window uses to find the distribution root.
           mkdir -p "dist/${ROOT}/library"
+          # Where the converted PDFs go, on the first run; the window makes it if it is absent.
+          mkdir -p "dist/${ROOT}/output"
           "/c/Windows/System32/tar.exe" -a -c -f "dist/${NAME}.zip" -C dist "${ROOT}"
           cp "dist/${NAME}.${{ matrix.ext }}" .
           echo "ASSET=${NAME}.${{ matrix.ext }}" >> "$GITHUB_ENV"

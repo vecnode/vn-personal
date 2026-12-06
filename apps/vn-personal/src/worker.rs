@@ -505,13 +505,13 @@ impl State {
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .map_or_else(|| self.paths.desktop.clone(), PathBuf::from);
-        if let Err(error) = docproc::check_output_root(&root) {
+            .map_or_else(|| self.paths.output_dir.clone(), PathBuf::from);
+        if let Err(error) = docproc::prepare_output_root(&root) {
             let _ = self.events.send(Event::DocProcPrompt(Box::new(FolderPrompt {
                 input: input.to_owned(),
                 options,
                 refused: root.display().to_string(),
-                default: self.paths.desktop.display().to_string(),
+                default: self.paths.output_dir.display().to_string(),
                 reason: error.to_string(),
                 suggested: docproc::suggested_roots(&self.paths),
             })));

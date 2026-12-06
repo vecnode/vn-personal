@@ -410,8 +410,8 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
             widgets::footnote(
                 ui,
                 "O Markdown é convertido nesta janela: sem pandoc, sem TeX e sem contentor. \
-                 Os PDFs ficam numa pasta nova no Ambiente de Trabalho; se o Windows a \
-                 recusar, a janela pergunta onde os guardar.",
+                 Os PDFs ficam em output/, ao lado do executável; se o Windows recusar essa \
+                 pasta, a janela pergunta onde os guardar.",
             );
         }
         Load::Loading => {
@@ -446,7 +446,7 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                 });
             });
             ui.add_space(10.0);
-            let columns = [Column::new("Fonte"), Column::new("PDF")];
+            let columns = [Column::new("Fonte"), Column::new("PDF"), Column::at("", 150.0)];
             widgets::table(
                 ui,
                 &columns,
@@ -460,6 +460,16 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                             .and_then(|name| name.to_str())
                             .unwrap_or(&file.output),
                     );
+                    cells.custom(|ui| {
+                        ui.horizontal(|ui| {
+                            if widgets::chip(ui, false, "abrir").clicked() {
+                                actions.push(Action::OpenPath(file.output.clone()));
+                            }
+                            if widgets::chip(ui, false, "mostrar").clicked() {
+                                actions.push(Action::RevealPath(file.output.clone()));
+                            }
+                        });
+                    });
                 },
             );
         }

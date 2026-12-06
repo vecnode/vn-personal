@@ -73,7 +73,7 @@ pub struct Window {
     pub docproc_dropped: Vec<String>,
     /// What the last drop refused, in one sentence.
     pub docproc_drop_note: Option<String>,
-    /// The folder typed into the prompt Windows opens when it refuses the Desktop.
+    /// The folder typed into the prompt Windows opens when it refuses the output folder.
     pub docproc_output: String,
     /// Which refused folder the prompt's field was filled for.
     pub docproc_prompt_for: Option<String>,
@@ -432,6 +432,31 @@ mod tests {
         assert!(text.contains("~/dev"), "{text}");
         assert!(text.contains("usar esta pasta"), "{text}");
         assert!(text.contains("predefinido"), "{text}");
+    }
+
+    #[test]
+    fn a_converted_document_offers_to_open_each_pdf() {
+        // The output folder is the point of the page; a person who converted a document
+        // has to be able to open it from here, not go looking for it.
+        let world = World {
+            docproc: vnp_core::state::Load::Ready(vnp_core::docproc::ConvertReport {
+                folder: "C:\\app\\output\\pdf-2026".to_owned(),
+                files: vec![vnp_core::docproc::ConvertedFile {
+                    source: "C:\\docs\\note.md".to_owned(),
+                    output: "C:\\app\\output\\pdf-2026\\note.pdf".to_owned(),
+                }],
+                warnings: 0,
+            }),
+            ..World::default()
+        };
+        let (_, text) = frame_world(Page::Process, &[], &world);
+        let text = text.to_lowercase();
+        for expected in ["note.pdf", "abrir", "mostrar", "abrir pasta"] {
+            assert!(
+                text.contains(expected),
+                "the result did not offer {expected:?}:\n{text}"
+            );
+        }
     }
 
     #[test]

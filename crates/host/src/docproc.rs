@@ -2,7 +2,7 @@
 //!
 //! The converter is `pulldown-cmark` for the Markdown and `printpdf` for the page: the
 //! prose becomes HTML, the HTML is paginated by `printpdf`'s own layout engine, and the PDF
-//! is written beside the Desktop. No pandoc, no TeX, no container.
+//! is written in `output/` beside the executable. No pandoc, no TeX, no container.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -38,7 +38,8 @@ const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 /// Convert every Markdown file under `input` to PDF.
 ///
 /// `input` is a file or a folder. A folder is walked recursively; the PDFs keep the
-/// folder's relative structure under a timestamped folder on the Desktop.
+/// folder's relative structure under a timestamped folder in the output root, which is
+/// `output/` beside the executable unless the person named another one.
 ///
 /// # Errors
 ///
@@ -97,6 +98,20 @@ pub fn convert(
         files,
         warnings,
     })
+}
+
+/// Create the output folder when it is missing, then ask it to take a file.
+///
+/// The default output is `output/` beside the executable, which a fresh distribution does
+/// not ship; the folder is made once, and the write test then proves it is usable rather
+/// than merely present.
+///
+/// # Errors
+///
+/// The folder cannot be created, or a file cannot be written in it.
+pub fn prepare_output_root(root: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(root)?;
+    check_output_root(root)
 }
 
 /// Whether a folder can take the PDFs, without leaving anything behind.
@@ -455,11 +470,9 @@ fn collect_links(markdown: &str) -> Vec<(String, String)> {
                 if let Some((label, url)) = current.take() {
                     let label = label.trim().to_owned();
                     if !label.is_empty()
-                        && (url.starts_with("http://")
-                            || url.starts_with("https://")
-                            || url.starts_with("mailto:"))
+                        && let Some(address) = link_address(&url)
                     {
-                        links.push((label, url));
+                        links.push((label, address));
                     }
                 }
             }
@@ -467,6 +480,28 @@ fn collect_links(markdown: &str) -> Vec<(String, String)> {
         }
     }
     links
+}
+
+/// The address a clickable link should open, when the destination can open one.
+///
+/// An absolute `http`, `https` or `mailto` address is taken as it is; a bare address such
+/// as `l.pintoarandas@arts.ac.uk` — which is how a CV writes an email — becomes `mailto:`,
+/// because that is what a reader means by clicking it. A relative page has no address to
+/// open and stays plain text.
+fn link_address(destination: &str) -> Option<String> {
+    let destination = destination.trim();
+    if destination.starts_with("http://")
+        || destination.starts_with("https://")
+        || destination.starts_with("mailto:")
+    {
+        return Some(destination.to_owned());
+    }
+    let (local, domain) = destination.split_once('@')?;
+    let looks_like_email = !local.is_empty()
+        && domain.contains('.')
+        && !destination.contains('/')
+        && !destination.chars().any(char::is_whitespace);
+    looks_like_email.then(|| format!("mailto:{destination}"))
 }
 
 /// Add a clickable rectangle over every link label the PDF actually drew.
@@ -598,6 +633,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_output_folder_is_created_and_then_must_take_a_file() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
+        let directory = tempfile::Builder::new()
+            .prefix("vn-personal-output-")
+            .tempdir_in(&root)
+            .expect("a temporary directory");
+        let output = directory.path().join("output");
+        assert!(!output.exists());
+        assert!(prepare_output_root(&output).is_ok());
+        assert!(output.is_dir(), "the folder is made on the first run");
+
+        let file = directory.path().join("not-a-folder");
+        std::fs::write(&file, b"x").expect("a file");
+        assert!(
+            prepare_output_root(&file).is_err(),
+            "a file cannot become the output folder"
+        );
+    }
+
+    #[test]
     fn the_write_test_names_a_folder_that_cannot_take_a_file() {
         // The workspace's own `target/tmp`, not the system temp: a sandboxed test process
         // on Windows may be refused the latter, and a test that cannot create a folder says
@@ -626,6 +682,7 @@ mod tests {
     #[test]
     fn the_links_a_document_names_are_the_absolute_ones() {
         let markdown = "A [site](https://example.com/) and [mail](mailto:a@b.test), \
+                        and a bare [address](l.pintoarandas@arts.ac.uk), \
                         but [local](#award) is not a page.";
         let links = collect_links(markdown);
         assert_eq!(
@@ -633,6 +690,10 @@ mod tests {
             vec![
                 ("site".to_owned(), "https://example.com/".to_owned()),
                 ("mail".to_owned(), "mailto:a@b.test".to_owned()),
+                (
+                    "address".to_owned(),
+                    "mailto:l.pintoarandas@arts.ac.uk".to_owned()
+                ),
             ]
         );
     }

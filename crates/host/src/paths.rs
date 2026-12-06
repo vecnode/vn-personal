@@ -4,8 +4,9 @@
 //! per-platform rules, the `VN_PERSONAL_DATA_DIR` override, the writability probe and the
 //! fallback to a folder this session can write. What stays here is the application's own
 //! policy: the configuration file keeps the location existing installs know, the
-//! repository is found by the two folders a distribution ships, and `library/` and the
-//! Desktop are derived from it.
+//! repository is found by the two folders a distribution ships, `library/` and the
+//! Desktop are derived from it, and the converted PDFs go to `output/` beside the
+//! executable — the one folder a distribution can always write to.
 //!
 //! [`Paths`] dereferences to the platform's value, so `paths.data_dir`, `paths.home` and
 //! `paths.log_dir` are the suite's, not a second copy that could disagree about where the
@@ -31,6 +32,12 @@ pub struct Paths {
     pub repo_root: Option<PathBuf>,
     /// The Desktop folder.
     pub desktop: PathBuf,
+    /// Where the converted PDFs go: `output/` beside the executable.
+    ///
+    /// Beside the executable rather than on the Desktop because the folder the program
+    /// lives in is the folder it can always write to, including when Windows has lowered
+    /// the process's integrity; a zip a person unpacked is their own folder.
+    pub output_dir: PathBuf,
 }
 
 impl Deref for Paths {
@@ -66,9 +73,17 @@ impl Paths {
         let desktop = directories::UserDirs::new()
             .and_then(|dirs| dirs.desktop_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| platform.home.join("Desktop"));
+        // The folder the executable sits in. A `cargo run` writes under `target/`, a
+        // distribution zip writes inside the folder the person unpacked.
+        let output_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| platform.home.clone())
+            .join("output");
         Self {
             sessions_dir: platform.data_dir.join("sessions"),
             desktop,
+            output_dir,
             config_file,
             library_dir,
             repo_root,
@@ -77,8 +92,9 @@ impl Paths {
     }
 
     /// The same paths with the data folder moved, keeping the configuration, repository,
-    /// home and Desktop. Used when the configured data folder is not writable: the window
-    /// still opens, with a notice, instead of exiting behind a hidden console.
+    /// home, Desktop and output folder. Used when the configured data folder is not
+    /// writable: the window still opens, with a notice, instead of exiting behind a hidden
+    /// console.
     #[must_use]
     pub fn with_data_dir(&self, data_dir: PathBuf) -> Self {
         let platform = vn_platform::paths::Paths {
@@ -142,6 +158,10 @@ mod tests {
         let paths = Paths::resolve(None, None);
         assert!(paths.config_file.ends_with(Path::new("vn").join("config.toml")));
         assert_eq!(paths.sessions_dir, paths.data_dir.join("sessions"));
+        assert!(
+            paths.output_dir.ends_with("output"),
+            "the PDFs go to output/ beside the executable"
+        );
     }
 
     #[test]

@@ -169,6 +169,7 @@ fn diagnose(paths: &Paths) {
     println!("config:  {}", paths.config_file.display());
     println!("data:    {}", paths.data_dir.display());
     println!("desktop: {}", paths.desktop.display());
+    println!("output:  {}", paths.output_dir.display());
     println!(
         "repo:    {}",
         paths

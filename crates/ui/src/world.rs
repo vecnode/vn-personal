@@ -26,6 +26,8 @@ pub struct PathsView {
     pub library: Option<String>,
     /// The Desktop.
     pub desktop: String,
+    /// `output/` beside the executable, where the converted PDFs go.
+    pub output: String,
 }
 
 /// The assistant's view.
