@@ -14,6 +14,7 @@ use vn_shell::chrome::{Chrome, ShellEvent, View};
 use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
+use vn_ui::labels::Labels;
 
 use vnp_core::apps::AppId;
 use vnp_core::settings::{AppConfig, Theme};
@@ -25,6 +26,12 @@ use crate::pages;
 use crate::theme;
 use crate::widgets::{self, Tone};
 use crate::world::World;
+
+/// The one word this window changes on the modal surface: the close chip.
+const MODAL_LABELS: Labels = Labels {
+    close: "fechar",
+    ..Labels::ENGLISH
+};
 
 /// A destructive action waiting for its word.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -361,11 +368,12 @@ impl Window {
         };
         let mut cancel = false;
         let mut run = false;
-        let shown = crate::modal::show(
+        let shown = crate::modal::show_with(
             ctx,
             "confirm",
             &confirm.title(),
             crate::modal::Size::width(480.0),
+            &MODAL_LABELS,
             |ui| {
                 ui.label(
                     RichText::new(confirm.sentence())
@@ -415,11 +423,12 @@ impl Window {
         let Some(container) = self.logs_for.clone() else {
             return;
         };
-        let shown = crate::modal::show(
+        let shown = crate::modal::show_with(
             ctx,
             "logs",
             &format!("Logs · {container}"),
             crate::modal::Size::fixed(760.0, 460.0),
+            &MODAL_LABELS,
             |ui| {
                 if widgets::button(ui, "Recarregar").clicked() {
                     actions.push(Action::DockerLogs(container.clone()));

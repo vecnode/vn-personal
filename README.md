@@ -94,6 +94,9 @@ and for I/O outside the two layers that may have it, and the dependency audit.
 
 ## Status
 
+`0.1.5` moves the foundation to `vn-core` `v0.3.5`. The graph document and the canvas are
+additive; the only source change is the modal close chip, which now goes through `show_with`
+with this window's own `fechar`.
 `0.1.4` puts the application on the suite's foundation at `vn-core` `v0.3.0`: the chrome,
 the widgets, the icons, the fonts, the theme, the modal surface, the processes, the
 folders, the opener and the machine snapshot are the suite's, and this repository keeps its

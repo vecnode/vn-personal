@@ -4,6 +4,7 @@
 **Branch:** `port/vn-core-0.3.0`
 **Foundation:** `vecnode/vn-core` at tag `v0.3.0`, pinned in the workspace `Cargo.toml`.
 **Status:** complete for the steps below; `cargo xtask ci` is green.
+**Later:** 0.1.5 moves the same tree to `v0.3.5`; this record of the 0.3.0 port is unchanged.
 
 This file records what the port deleted, what it kept and why, and how the result was
 checked. The plan it finishes is [`PORT-PLAN.md`](PORT-PLAN.md); the foundation's own plan
