@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::docproc::{ConvertOptions, LinkColour, Paper, Template};
+
 /// The whole configuration file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct AppConfig {
@@ -27,6 +29,9 @@ pub struct AppConfig {
     /// Where the git repositories live.
     #[serde(default)]
     pub git: GitConfig,
+    /// The Markdown converter's template and its overrides.
+    #[serde(default)]
+    pub doc: DocConfig,
 }
 
 /// Ollama.
@@ -169,6 +174,80 @@ pub enum BrowserPreference {
     System,
 }
 
+/// The Markdown converter's preferences.
+///
+/// The template is stored by name, so a configuration file written by one version keeps
+/// opening in the next; a template this build does not know falls back to the reading one.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocConfig {
+    /// The page template.
+    #[serde(default)]
+    pub template: Template,
+    /// The page size.
+    #[serde(default)]
+    pub paper: Paper,
+    /// The body size, in points.
+    #[serde(default = "default_body_pt")]
+    pub body: u8,
+    /// The margin, in millimetres.
+    #[serde(default = "default_margin_mm")]
+    pub margin: u16,
+    /// The link colour.
+    #[serde(default)]
+    pub link_colour: LinkColour,
+    /// Draw a page number in the footer.
+    #[serde(default = "default_true")]
+    pub page_numbers: bool,
+    /// Make a link clickable in the PDF.
+    #[serde(default = "default_true")]
+    pub clickable_links: bool,
+}
+
+const fn default_body_pt() -> u8 {
+    11
+}
+
+const fn default_margin_mm() -> u16 {
+    25
+}
+
+impl Default for DocConfig {
+    fn default() -> Self {
+        Self::from_options(&ConvertOptions::default())
+    }
+}
+
+impl DocConfig {
+    /// The conversion the configuration describes.
+    #[must_use]
+    pub fn to_options(&self) -> ConvertOptions {
+        ConvertOptions {
+            template: self.template,
+            flow: self.template.spec().flow,
+            paper: self.paper,
+            font_size: self.body,
+            margin_mm: self.margin,
+            link_colour: self.link_colour,
+            page_numbers: self.page_numbers,
+            clickable_links: self.clickable_links,
+        }
+    }
+
+    /// The configuration a conversion leaves behind.
+    #[must_use]
+    pub fn from_options(options: &ConvertOptions) -> Self {
+        Self {
+            template: options.template,
+            paper: options.paper,
+            body: options.font_size,
+            margin: options.margin_mm,
+            link_colour: options.link_colour,
+            page_numbers: options.page_numbers,
+            clickable_links: options.clickable_links,
+        }
+    }
+}
+
 impl AppConfig {
     /// Parse a configuration file.
     ///
@@ -232,6 +311,10 @@ system = "be brief"
         // A file written before the git table existed keeps the historical default.
         assert_eq!(config.git.root, "");
         assert_eq!(config.git.label(), "~/dev");
+        // A file written before the converter had templates opens on Fólio.
+        assert_eq!(config.doc.template, Template::Folio);
+        assert_eq!(config.doc.paper, Paper::A4);
+        assert_eq!(config.doc.body, 11);
     }
 
     #[test]
@@ -261,5 +344,30 @@ system = "be brief"
         assert_eq!(back.git.label(), "D:\\work");
         config.git.root = "  ".to_owned();
         assert_eq!(config.git.label(), "~/dev");
+    }
+
+    #[test]
+    fn the_document_choice_round_trips_through_the_file() {
+        let mut config = AppConfig::default();
+        config.doc = DocConfig::from_options(&ConvertOptions::for_template(Template::Report));
+        let text = config.to_toml().unwrap();
+        assert!(text.contains("template = \"report\""), "{text}");
+        let back = AppConfig::from_toml(&text).unwrap();
+        assert_eq!(back.doc.template, Template::Report);
+        assert_eq!(back.doc.body, 10, "the report's body size is kept");
+        assert_eq!(back.doc.margin, 22);
+        assert!(back.doc.page_numbers);
+    }
+
+    #[test]
+    fn the_options_a_config_describes_carry_its_flow() {
+        let doc = DocConfig {
+            template: Template::Report,
+            ..DocConfig::default()
+        };
+        let options = doc.to_options();
+        assert_eq!(options.template, Template::Report);
+        assert!(options.flow.cover, "the report brings its cover back");
+        assert!(options.flow.contents);
     }
 }
