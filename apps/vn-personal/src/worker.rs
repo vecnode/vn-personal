@@ -511,6 +511,7 @@ impl State {
                 input: input.to_owned(),
                 options,
                 refused: root.display().to_string(),
+                default: self.paths.desktop.display().to_string(),
                 reason: error.to_string(),
                 suggested: docproc::suggested_roots(&self.paths),
             })));

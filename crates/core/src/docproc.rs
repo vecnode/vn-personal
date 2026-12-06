@@ -116,6 +116,8 @@ pub struct FolderPrompt {
     pub options: ConvertOptions,
     /// The folder that refused the write, as the person named it.
     pub refused: String,
+    /// The folder the prompt starts on: the Desktop, so the field is never empty.
+    pub default: String,
     /// The operating system's own words.
     pub reason: String,
     /// Folders that answered a write test, best first.

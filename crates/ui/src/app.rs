@@ -444,6 +444,7 @@ mod tests {
                 input: "C:\\docs\\portfolio.md".to_owned(),
                 options: vnp_core::docproc::ConvertOptions::default(),
                 refused: "C:\\Users\\ana\\Desktop".to_owned(),
+                default: "C:\\Users\\ana\\Desktop".to_owned(),
                 reason: "Access is denied. (os error 5)".to_owned(),
                 suggested: vec!["C:\\Users\\ana\\AppData\\Local\\Temp\\vn-personal-pdf".to_owned()],
             }),

@@ -497,15 +497,15 @@ fn folder_prompt(
     });
 
     // The field follows the prompt, not every frame: a new refused folder refills it, a
-    // retry of the folder the person just typed keeps what they typed. The Desktop is the
-    // default, so the field is never empty even when no folder answered the write test.
+    // retry of the folder the person just typed keeps what they typed. It starts on the
+    // Desktop, so the field is never empty even when no folder answered the write test.
     if window.docproc_prompt_for.as_deref() != Some(prompt.refused.as_str()) {
         if window.docproc_output.trim() != prompt.refused {
-            window.docproc_output = prompt
-                .suggested
-                .first()
-                .cloned()
-                .unwrap_or_else(|| prompt.refused.clone());
+            window.docproc_output = if prompt.default.trim().is_empty() {
+                prompt.refused.clone()
+            } else {
+                prompt.default.clone()
+            };
         }
         window.docproc_prompt_for = Some(prompt.refused.clone());
     }
