@@ -142,13 +142,6 @@ pub const SCRIPTS: &[ScriptSpec] = &[
         Hosts::Any,
         true,
     ),
-    spec(
-        "tools-alpine",
-        "scripts/tools-cli/alpine/main.sh",
-        "",
-        Hosts::Unix,
-        false,
-    ),
 ];
 
 /// Find a script by name.
@@ -278,13 +271,6 @@ pub const TASKS: &[Task] = &[
         "Dotfiles",
         Hosts::Any,
         true,
-    ),
-    task(
-        "tools-alpine",
-        "Ferramentas CLI (Alpine)",
-        "Sistema",
-        Hosts::Unix,
-        false,
     ),
 ];
 

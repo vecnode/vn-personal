@@ -1,8 +1,10 @@
 # Third-party notices
 
-Every crate the build resolves, with the licence it keeps. Generated from
-`cargo metadata` at version 0.1.4. The build gate keeps the tree inside the licence
-policy in `AGENTS.md`.
+Every crate the build resolves, with the licence it keeps. The table below is the 0.1.4
+snapshot. `0.1.5` adds `printpdf`, `hayro`, `vn-pdf`, `rustls` with the RustCrypto provider,
+`scraper`, `m3u8-rs` and `image`, and removes the Docker-facing crates; regenerate this
+table from `cargo metadata` before a release. The build gate keeps the tree inside the
+licence policy in `AGENTS.md`.
 
 | Crate | Version | Licence |
 |---|---|---|
