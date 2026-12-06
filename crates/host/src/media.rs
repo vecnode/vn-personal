@@ -473,11 +473,14 @@ fn extract_media(body: &[u8], base: &Url) -> anyhow::Result<Url> {
     let selectors = [
         ("meta[property=\"og:video\"]", "content"),
         ("meta[property=\"og:video:url\"]", "content"),
+        ("meta[property=\"og:video:secure_url\"]", "content"),
+        ("meta[itemprop=\"contentUrl\"]", "content"),
         ("meta[name=\"twitter:player:stream\"]", "content"),
         ("video[src]", "src"),
         ("video source[src]", "src"),
         ("audio[src]", "src"),
         ("source[src]", "src"),
+        ("a[href$=\".mp4\"]", "href"),
         ("link[rel=\"alternate\"][type=\"application/x-mpegURL\"]", "href"),
     ];
     for (selector, attribute) in selectors {
@@ -676,6 +679,14 @@ mod tests {
         let mut text = String::new();
         reader.read_to_string(&mut text).expect("the body");
         assert_eq!(text, "Wikipedia");
+    }
+
+    #[test]
+    fn open_graph_can_name_the_media() {
+        let base = Url::parse("https://example.com/watch").expect("a URL");
+        let html = br#"<html><head><meta property="og:video:secure_url" content="https://cdn.example.com/a.mp4"></head></html>"#;
+        let media = extract_media(html, &base).expect("a media URL");
+        assert_eq!(media.as_str(), "https://cdn.example.com/a.mp4");
     }
 
     #[test]
