@@ -1,4 +1,4 @@
-//! The six Dockerized applications, described once as data.
+//! The three local applications that still need a container, described once as data.
 //!
 //! Adding an app is adding one arm to [`plan`] and one row to [`AppId::ALL`]. The security
 //! posture is applied by [`run_args`], so no caller can forget it.
@@ -8,41 +8,25 @@ use std::path::PathBuf;
 /// The applications the Open page knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AppId {
-    /// The mdBook documentation portal.
-    Docs,
-    /// The self-hosted PDF toolkit.
-    BentoPdf,
     /// The PDF library portal.
     Library,
-    /// The yt-dlp downloader.
+    /// The media downloader.
     MediaDownloader,
     /// The PDF processing suite.
     DocProcessor,
-    /// The LibreTranslate server.
-    Translator,
 }
 
 impl AppId {
     /// Every application, in the order the page draws them.
-    pub const ALL: [Self; 6] = [
-        Self::Library,
-        Self::MediaDownloader,
-        Self::DocProcessor,
-        Self::BentoPdf,
-        Self::Translator,
-        Self::Docs,
-    ];
+    pub const ALL: [Self; 3] = [Self::Library, Self::MediaDownloader, Self::DocProcessor];
 
     /// The name used on the command line.
     #[must_use]
     pub fn slug(self) -> &'static str {
         match self {
-            Self::Docs => "docs",
-            Self::BentoPdf => "bentopdf",
             Self::Library => "library",
             Self::MediaDownloader => "media-downloader",
             Self::DocProcessor => "doc-processor",
-            Self::Translator => "translator",
         }
     }
 
@@ -50,12 +34,9 @@ impl AppId {
     #[must_use]
     pub fn title(self) -> &'static str {
         match self {
-            Self::Docs => "Docs",
-            Self::BentoPdf => "BentoPDF",
             Self::Library => "Library",
             Self::MediaDownloader => "Media downloader",
             Self::DocProcessor => "Doc processor",
-            Self::Translator => "Translator",
         }
     }
 
@@ -63,12 +44,9 @@ impl AppId {
     #[must_use]
     pub fn summary(self) -> &'static str {
         match self {
-            Self::Docs => "The repository's mdBook, served locally.",
-            Self::BentoPdf => "A self-hosted PDF toolkit: merge, split, sign, redact.",
             Self::Library => "Browse, tag and open the PDFs in library/.",
-            Self::MediaDownloader => "Paste a link; the file lands on the Desktop as MP3, WAV or MP4.",
-            Self::DocProcessor => "OCR and PDF processing with a small local API.",
-            Self::Translator => "LibreTranslate, offline after its first model download.",
+            Self::MediaDownloader => "Paste a link; the file lands on the Desktop.",
+            Self::DocProcessor => "Render Markdown files to PDF with a small local API.",
         }
     }
 
@@ -82,12 +60,9 @@ impl AppId {
     #[must_use]
     pub fn container_name(self) -> &'static str {
         match self {
-            Self::Docs => "vn-personal-docs",
-            Self::BentoPdf => "bentopdf",
             Self::Library => "library",
             Self::MediaDownloader => "media-downloader",
             Self::DocProcessor => "vn-personal-doc-processor",
-            Self::Translator => "translator",
         }
     }
 
@@ -95,12 +70,9 @@ impl AppId {
     #[must_use]
     pub fn port(self) -> u16 {
         match self {
-            Self::Docs => 3000,
-            Self::BentoPdf => 8080,
             Self::Library => 8090,
             Self::MediaDownloader => 8095,
             Self::DocProcessor => 8085,
-            Self::Translator => 5000,
         }
     }
 
@@ -113,19 +85,13 @@ impl AppId {
     /// Whether the image is built here rather than pulled.
     #[must_use]
     pub fn builds_locally(self) -> bool {
-        matches!(
-            self,
-            Self::Docs | Self::Library | Self::MediaDownloader | Self::DocProcessor
-        )
+        true
     }
 
     /// Whether a second open rebuilds the container.
     #[must_use]
     pub fn recreates(self) -> bool {
-        matches!(
-            self,
-            Self::Docs | Self::Library | Self::MediaDownloader | Self::DocProcessor
-        )
+        true
     }
 }
 
@@ -221,43 +187,6 @@ impl AppPlan {
 pub fn plan(id: AppId, roots: &Roots) -> AppPlan {
     let desktop = roots.desktop();
     match id {
-        AppId::Docs => AppPlan {
-            id,
-            container: "vn-personal-docs".to_owned(),
-            image: "vn-personal-docs:latest".to_owned(),
-            build: Some(Build {
-                context: roots.repo.join("docs"),
-                dockerfile: Some(roots.repo.join("docs").join("Dockerfile")),
-            }),
-            lifecycle: Lifecycle::Recreate { rm_on_exit: false },
-            harden: true,
-            pids_limit: Some(512),
-            linux_user: false,
-            ports: vec![(3000, 3000)],
-            env: Vec::new(),
-            mounts: Vec::new(),
-            wait_port: 3000,
-            wait_tries: 20,
-            open_url: "http://localhost:3000".to_owned(),
-            info: "Built from docs/ on every open, so edits to the book are picked up.",
-        },
-        AppId::BentoPdf => AppPlan {
-            id,
-            container: "bentopdf".to_owned(),
-            image: "ghcr.io/alam00000/bentopdf-simple:latest".to_owned(),
-            build: None,
-            lifecycle: Lifecycle::Reuse,
-            harden: false,
-            pids_limit: None,
-            linux_user: false,
-            ports: vec![(8080, 8080)],
-            env: Vec::new(),
-            mounts: Vec::new(),
-            wait_port: 8080,
-            wait_tries: 40,
-            open_url: "http://localhost:8080".to_owned(),
-            info: "The self-hosted AGPL-3.0 build, not the commercial one.",
-        },
         AppId::Library => AppPlan {
             id,
             container: "library".to_owned(),
@@ -323,23 +252,6 @@ pub fn plan(id: AppId, roots: &Roots) -> AppPlan {
             wait_tries: 20,
             open_url: "http://localhost:8085".to_owned(),
             info: "API on 8086; PDF output goes to your Desktop.",
-        },
-        AppId::Translator => AppPlan {
-            id,
-            container: "translator".to_owned(),
-            image: "libretranslate/libretranslate:latest".to_owned(),
-            build: None,
-            lifecycle: Lifecycle::Reuse,
-            harden: false,
-            pids_limit: None,
-            linux_user: false,
-            ports: vec![(5000, 5000)],
-            env: Vec::new(),
-            mounts: Vec::new(),
-            wait_port: 5000,
-            wait_tries: 400,
-            open_url: "http://localhost:5000".to_owned(),
-            info: "First run downloads every language's model (~9-10 GB, 5-10 minutes); the container is reused after that.",
         },
     }
 }
@@ -429,13 +341,6 @@ mod tests {
         ] {
             assert!(args.iter().any(|argument| argument == wanted), "missing {wanted}");
         }
-    }
-
-    #[test]
-    fn a_pulled_vendor_image_is_not_hardened() {
-        let plan = plan(AppId::BentoPdf, &roots());
-        let args = run_args(&plan, None);
-        assert!(!args.iter().any(|argument| argument == "--cap-drop"));
     }
 
     #[test]

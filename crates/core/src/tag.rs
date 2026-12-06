@@ -2,10 +2,10 @@
 //!
 //! The foundation classifies a line by what it *is* — a command, a failure, ordinary
 //! output on one stream or the other. This application also prefixes some of the lines it
-//! writes with a marker in square brackets (`[DOCKER]`, `[MCP]`, `[AI]`, …) so the
-//! activity page can colour and group them. Those markers are this application's
-//! vocabulary, not the suite's: the foundation has no `[MCP]` entry and no `Tag` enum, and
-//! adding one would make every other application carry a word it never writes.
+//! writes with a marker in square brackets (`[DOCKER]`, `[AI]`, …) so the activity page
+//! can colour and group them. Those markers are this application's vocabulary, not the
+//! suite's: the foundation has no `Tag` enum, and adding one would make every other
+//! application carry a word it never writes.
 //!
 //! A tagged line is still ordinary output to [`vn_core::output`]. The marker is read from
 //! the text when a page draws the line, which is why nothing here changes the entry a
@@ -18,8 +18,6 @@ use vn_core::output::{LogEntry, Stream};
 pub enum Tag {
     /// `[DOCKER]`
     Docker,
-    /// `[MCP]` or `[MCP: …]`
-    Mcp,
     /// `[AI]` or `[OLLAMA]`
     Ai,
     /// `[SCRIPT]`
@@ -36,8 +34,6 @@ pub fn tag(text: &str) -> Option<Tag> {
     let text = text.trim_start();
     if text.starts_with("[DOCKER]") {
         Some(Tag::Docker)
-    } else if text.starts_with("[MCP") {
-        Some(Tag::Mcp)
     } else if text.starts_with("[AI]") || text.starts_with("[OLLAMA]") {
         Some(Tag::Ai)
     } else if text.starts_with("[SCRIPT]") {
@@ -59,9 +55,9 @@ pub fn is_tagged(text: &str) -> bool {
 
 /// Classify one line from a child process.
 ///
-/// The foundation's classifier decides what the line is; the `[MCP]` marker does not make
-/// it a different kind of entry here, it makes it a tagged one. The wrapper exists so the
-/// call sites keep one entry point and the decision is written down once.
+/// The foundation's classifier decides what the line is; the marker does not make it a
+/// different kind of entry here, it makes it a tagged one. The wrapper exists so the call
+/// sites keep one entry point and the decision is written down once.
 #[must_use]
 pub fn classify(stream: Stream, line: &str) -> LogEntry {
     vn_core::output::classify(stream, line)
@@ -74,8 +70,6 @@ mod tests {
     #[test]
     fn every_marker_is_recognised() {
         assert_eq!(tag("[DOCKER] pull ok"), Some(Tag::Docker));
-        assert_eq!(tag("[MCP] listed"), Some(Tag::Mcp));
-        assert_eq!(tag("[MCP: NONE] no tools"), Some(Tag::Mcp));
         assert_eq!(tag("[AI] thinking"), Some(Tag::Ai));
         assert_eq!(tag("[OLLAMA] model loaded"), Some(Tag::Ai));
         assert_eq!(tag("[SCRIPT] done"), Some(Tag::Script));
@@ -87,16 +81,16 @@ mod tests {
     fn a_plain_line_carries_no_marker() {
         assert_eq!(tag("docker pull nginx"), None);
         assert!(!is_tagged("docker pull nginx"));
-        assert!(is_tagged("  [MCP] indented still counts"));
+        assert!(is_tagged("  [AI] indented still counts"));
     }
 
     #[test]
-    fn an_mcp_line_is_ordinary_output_with_a_marker() {
-        // The foundation has no Mcp variant, and this application does not add one: the
+    fn a_tagged_line_is_ordinary_output_with_a_marker() {
+        // The foundation has no Tag variant, and this application does not add one: the
         // line keeps the stream it arrived on and the marker is read from its text.
-        let entry = classify(Stream::Stdout, "[MCP] twelve tools");
+        let entry = classify(Stream::Stdout, "[AI] thinking");
         assert!(matches!(entry, LogEntry::Stdout(_)));
-        assert_eq!(tag(entry.text()), Some(Tag::Mcp));
+        assert_eq!(tag(entry.text()), Some(Tag::Ai));
     }
 
     #[test]

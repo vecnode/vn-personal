@@ -48,8 +48,6 @@ impl App {
         };
         world.version = env!("CARGO_PKG_VERSION").to_owned();
         world.today = vn_core::time::date_unix(store::now_unix());
-        world.mcp.port = config.mcp.port;
-        world.mcp.enabled = config.mcp.enabled;
         world.error = config_error.clone();
 
         // The suite's logger writes one file under the data folder, honours RUST_LOG's
@@ -202,7 +200,6 @@ impl App {
             }
             Event::Dependencies(found) => self.world.dependencies = Some(found),
             Event::Peripherals(devices) => self.world.peripherals = Some(devices),
-            Event::Mcp(state) => self.world.mcp = state,
             Event::ClearOutput => self.world.output.clear(),
         }
     }

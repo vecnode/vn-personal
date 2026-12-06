@@ -34,8 +34,6 @@ pub enum Page {
     System,
     /// The OS scripts.
     Tasks,
-    /// The MCP server.
-    Mcp,
     /// The application's own log, live.
     Log,
     /// Preferences.
@@ -60,7 +58,6 @@ const PAGES: &[Page] = &[
     Page::Network,
     Page::System,
     Page::Tasks,
-    Page::Mcp,
     Page::Log,
     Page::Settings,
     Page::About,
@@ -85,7 +82,6 @@ impl Page {
             Self::Network => "Rede",
             Self::System => "Sistema",
             Self::Tasks => "Tarefas",
-            Self::Mcp => "MCP",
             Self::Log => "Registo",
             Self::Settings => "Definições",
             Self::About => "Sobre",
@@ -107,7 +103,6 @@ impl Page {
             Self::Network => "Portas abertas na rede local, com RustScan.",
             Self::System => "A máquina e os repositórios git que lhe pertencem.",
             Self::Tasks => "As verificações nativas e os scripts do sistema, com o que corre e onde.",
-            Self::Mcp => "As ferramentas que esta aplicação expõe a um agente.",
             Self::Log => "O que a aplicação escreveu, ao vivo e filtrado pelo módulo.",
             Self::Settings => "A aparência, o Ollama e os caminhos.",
             Self::About => "O que esta aplicação faz, e o que nunca fará.",
@@ -121,7 +116,7 @@ impl Page {
             Self::Overview | Self::Activity => "Geral",
             Self::Apps | Self::Docker | Self::Documents | Self::Downloads => "Aplicações",
             Self::Ai | Self::Bibliography | Self::Network | Self::System | Self::Tasks => "Ferramentas",
-            Self::Mcp | Self::Log | Self::Settings | Self::About => "Apoio",
+            Self::Log | Self::Settings | Self::About => "Apoio",
         }
     }
 
@@ -140,7 +135,6 @@ impl Page {
             Self::Network => "network",
             Self::System => "system",
             Self::Tasks => "tasks",
-            Self::Mcp => "mcp",
             Self::Log => "log",
             Self::Settings => "settings",
             Self::About => "about",
@@ -162,7 +156,6 @@ impl Page {
             Self::Network => Icon::Network,
             Self::System => Icon::Chip,
             Self::Tasks => Icon::Checklist,
-            Self::Mcp => Icon::Plug,
             Self::Log => Icon::Rows,
             Self::Settings => Icon::Sliders,
             Self::About => Icon::Info,
@@ -333,7 +326,6 @@ mod tests {
             "network",
             "system",
             "tasks",
-            "mcp",
             "settings",
             "about",
         ] {

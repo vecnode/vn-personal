@@ -8,7 +8,7 @@ use vnp_core::apps::{self, AppId};
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, AppRunState, BibState, ChatTurn, DockerState, DownloadsState, GitReport, JobRow,
-    LibraryState, Load, McpState, Notice, SysFacts,
+    LibraryState, Load, Notice, SysFacts,
 };
 
 use crate::action::Page;
@@ -114,7 +114,7 @@ pub struct World {
     pub docker: DockerState,
     /// Docker Desktop was started and the engine has not answered yet.
     pub docker_starting: bool,
-    /// The six applications.
+    /// The three applications.
     pub apps: Vec<AppCard>,
     /// The running and finished jobs.
     pub jobs: Vec<JobRow>,
@@ -138,8 +138,6 @@ pub struct World {
     pub dependencies: Option<Vec<vnp_core::dependencies::Dependency>>,
     /// The peripherals the check found, when it has run.
     pub peripherals: Option<Vec<vnp_core::peripherals::Device>>,
-    /// The MCP server.
-    pub mcp: McpState,
     /// The configuration.
     pub settings: AppConfig,
     /// The paths.
@@ -187,13 +185,6 @@ impl Default for World {
             downloads: Load::Unknown,
             dependencies: None,
             peripherals: None,
-            mcp: McpState {
-                enabled: true,
-                running: false,
-                port: 7332,
-                tools: vnp_core::mcp::TOOLS.to_vec(),
-                approvals: Vec::new(),
-            },
             settings: AppConfig::default(),
             paths: PathsView::default(),
             notice: None,

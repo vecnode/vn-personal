@@ -1,4 +1,4 @@
-//! MCP, Definições and Sobre.
+//! Definições and Sobre.
 
 use egui::{RichText, Ui};
 
@@ -9,89 +9,6 @@ use crate::app::Window;
 use crate::theme;
 use crate::widgets::{self, Def, Tone};
 use crate::world::World;
-
-/// The MCP server and its tools.
-pub fn mcp(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
-    let mut actions = Vec::new();
-    widgets::card(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                widgets::micro_label(ui, "Servidor", theme::palette(ui.ctx()).text_4);
-                ui.horizontal(|ui| {
-                    widgets::pill(
-                        ui,
-                        if world.mcp.running { "a escutar" } else { "parado" },
-                        if world.mcp.running { Tone::Ok } else { Tone::Slate },
-                    );
-                    ui.label(
-                        RichText::new(format!("127.0.0.1:{}", world.mcp.port))
-                            .size(theme::MONO)
-                            .monospace()
-                            .color(theme::palette(ui.ctx()).text_2),
-                    );
-                });
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                widgets::caption(ui, &format!("{} ferramenta(s)", world.mcp.tools.len()));
-            });
-        });
-        ui.add_space(6.0);
-        widgets::caption(
-            ui,
-            "O servidor arranca com `vn mcp serve`; esta janela mostra o contrato e as \
-             aprovações que daria. As destrutivas nunca correm sem uma palavra tua.",
-        );
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if widgets::button(ui, "Copiar comando").clicked() {
-                actions.push(Action::CopyText("vn mcp serve".to_owned()));
-            }
-            if widgets::button(ui, "Copiar comando HTTP").clicked() {
-                actions.push(Action::CopyText(format!(
-                    "vn mcp serve --http --port {}",
-                    world.mcp.port
-                )));
-            }
-        });
-    });
-    ui.add_space(16.0);
-    widgets::section(
-        ui,
-        "Ferramentas",
-        Some(&format!("{} no total", world.mcp.tools.len())),
-        Some("Os nomes são o contrato: um cliente MCP e o chat desta janela veem exatamente a mesma lista."),
-    );
-    let columns = [
-        widgets::Column::new("Ferramenta"),
-        widgets::Column::new("O que faz"),
-        widgets::Column::at("Aprovação", 110.0),
-    ];
-    widgets::table(
-        ui,
-        &columns,
-        &world.mcp.tools,
-        |tool| tool.approval,
-        |cells, tool| {
-            cells.mono(tool.name);
-            cells.muted(tool.description);
-            if tool.approval {
-                cells.pill("sim", Tone::Warn);
-            } else {
-                cells.pill("não", Tone::Slate);
-            }
-        },
-    );
-    if !world.mcp.approvals.is_empty() {
-        ui.add_space(14.0);
-        widgets::accented_card(ui, Tone::Warn, |ui| {
-            ui.label(RichText::new("À espera de resposta").size(theme::BODY).strong());
-            for approval in &world.mcp.approvals {
-                widgets::caption(ui, &format!("{} · {}", approval.tool, approval.description));
-            }
-        });
-    }
-    actions
-}
 
 /// Preferences.
 pub fn settings(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
@@ -142,19 +59,6 @@ pub fn settings(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
         &mut window.settings.ollama.host,
     );
     widgets::field(ui, "Modelo", "llama3.2", &mut window.settings.ollama.model);
-    ui.add_space(8.0);
-    widgets::section(ui, "MCP", None, None);
-    ui.horizontal(|ui| {
-        if widgets::chip(ui, window.settings.mcp.enabled, "ligado").clicked() {
-            window.settings.mcp.enabled = !window.settings.mcp.enabled;
-        }
-        widgets::caption(ui, "porta");
-        ui.add(
-            egui::DragValue::new(&mut window.settings.mcp.port)
-                .range(1024..=65535)
-                .speed(1.0),
-        );
-    });
     ui.add_space(16.0);
     ui.horizontal(|ui| {
         if widgets::primary_button(ui, "Guardar").clicked() {
@@ -245,7 +149,6 @@ pub fn about(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                 ui,
                 Tone::Ok,
                 &[
-                    "Abre e para as aplicações locais em Docker.".to_owned(),
                     "Lê a biblioteca e as transferências sem as alterar.".to_owned(),
                     "Fala com o Ollama desta máquina, sem nuvem.".to_owned(),
                     "Lê o estado do Zotero e do .bib versionável.".to_owned(),

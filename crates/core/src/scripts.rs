@@ -241,16 +241,11 @@ pub fn native_alias(name: &str) -> Option<NativeOp> {
         .or_else(|| key.strip_prefix("ubuntu22-"))
         .unwrap_or(&key);
     match stripped {
-        "open-docs" => Some(NativeOp::Open(AppId::Docs)),
-        "open-bentopdf" => Some(NativeOp::Open(AppId::BentoPdf)),
-        "stop-bentopdf" => Some(NativeOp::Stop(AppId::BentoPdf)),
         "open-library" => Some(NativeOp::Open(AppId::Library)),
         "stop-library" => Some(NativeOp::Stop(AppId::Library)),
         "open-media-downloader" => Some(NativeOp::Open(AppId::MediaDownloader)),
         "stop-media-downloader" => Some(NativeOp::Stop(AppId::MediaDownloader)),
         "open-doc-processor" => Some(NativeOp::Open(AppId::DocProcessor)),
-        "open-translator" => Some(NativeOp::Open(AppId::Translator)),
-        "stop-translator" => Some(NativeOp::Stop(AppId::Translator)),
         "check-docker" => Some(NativeOp::DockerCheck),
         "stop-all-containers" => Some(NativeOp::DockerStopAll),
         "remove-containers" | "remove-all-containers" => Some(NativeOp::DockerRemoveContainers),
@@ -438,7 +433,10 @@ mod tests {
 
     #[test]
     fn old_app_names_route_natively() {
-        assert_eq!(native_alias("win11-open-docs"), Some(NativeOp::Open(AppId::Docs)));
+        assert_eq!(
+            native_alias("win11-open-library"),
+            Some(NativeOp::Open(AppId::Library))
+        );
         assert_eq!(native_alias("stop-all-containers"), Some(NativeOp::DockerStopAll));
         assert_eq!(native_alias("nonsense"), None);
     }

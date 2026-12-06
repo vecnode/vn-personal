@@ -15,7 +15,7 @@ use crate::theme;
 use crate::widgets::{self, Column, Tone};
 use crate::world::World;
 
-/// The six applications.
+/// The three applications.
 pub fn applications(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     if let DockerState::Down { reason } = &world.docker {

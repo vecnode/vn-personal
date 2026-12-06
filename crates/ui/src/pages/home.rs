@@ -302,7 +302,6 @@ pub(crate) fn entry_line(ui: &mut Ui, entry: &LogEntry) {
     let palette = theme::palette(ui.ctx());
     let tag_colour = match tag(entry.text()) {
         Some(Tag::Docker | Tag::Script | Tag::Net) => Some(palette.accent),
-        Some(Tag::Mcp) => Some(palette.tool),
         Some(Tag::Ai) => Some(palette.accent_2),
         Some(Tag::Bib) => Some(palette.ok),
         None => None,
@@ -310,9 +309,6 @@ pub(crate) fn entry_line(ui: &mut Ui, entry: &LogEntry) {
     let (colour, prefix) = match entry {
         LogEntry::Command(_) => (palette.accent, "› "),
         LogEntry::Error(_) => (palette.danger, ""),
-        // An MCP line arrived as an ordinary stream entry; its marker is what colours it,
-        // even when the tool wrote it to standard error.
-        LogEntry::Stderr(_) if tag(entry.text()) == Some(Tag::Mcp) => (palette.tool, ""),
         LogEntry::Stderr(_) => (palette.warn, ""),
         LogEntry::Info(_) | LogEntry::Stdout(_) => (tag_colour.unwrap_or(palette.text_2), ""),
     };

@@ -14,7 +14,7 @@ use vnp_core::apps::AppId;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, AppCard, BibState, ChatRole, ChatTurn, DockerState, DownloadsState, GitReport, JobId,
-    JobOutcome, JobRow, LibraryState, Load, McpState, SysFacts, Tone,
+    JobOutcome, JobRow, LibraryState, Load, SysFacts, Tone,
 };
 
 use vnp_host::{
@@ -30,7 +30,7 @@ pub enum Event {
     Docker(DockerState),
     /// Docker Desktop is being started and the engine has not answered yet.
     DockerStarting(bool),
-    /// The six cards.
+    /// The three cards.
     Apps(Vec<AppCard>),
     /// The machine.
     Sys(Load<SysFacts>),
@@ -80,8 +80,6 @@ pub enum Event {
     Dependencies(Vec<vnp_core::dependencies::Dependency>),
     /// What the peripheral check found.
     Peripherals(Vec<vnp_core::peripherals::Device>),
-    /// The MCP server's state.
-    Mcp(McpState),
     /// Forget the activity log.
     ClearOutput,
 }
@@ -186,14 +184,6 @@ impl State {
             )));
         }
         let _ = self.events.send(Event::Bib(bib_state));
-        let mcp = McpState {
-            enabled: self.config.mcp.enabled,
-            running: false,
-            port: self.config.mcp.port,
-            tools: vnp_core::mcp::TOOLS.to_vec(),
-            approvals: Vec::new(),
-        };
-        let _ = self.events.send(Event::Mcp(mcp));
     }
 
     fn refresh_async(&self) {

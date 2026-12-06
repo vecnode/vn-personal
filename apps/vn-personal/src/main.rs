@@ -213,5 +213,4 @@ fn diagnose(paths: &Paths) {
         Ok(status) => println!("ollama:  {status:?}"),
         Err(error) => println!("ollama:  {error}"),
     }
-    println!("mcp:     127.0.0.1:7332 when the window exposes it");
 }

@@ -15,7 +15,7 @@ pub mod dependencies;
 pub mod docker;
 pub mod downloads;
 pub mod library;
-pub mod mcp;
+
 pub mod net;
 pub mod peripherals;
 pub mod scripts;

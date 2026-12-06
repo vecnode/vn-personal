@@ -24,9 +24,6 @@ pub struct AppConfig {
     /// The window's own preferences.
     #[serde(default)]
     pub ui: UiConfig,
-    /// The loopback MCP server.
-    #[serde(default)]
-    pub mcp: McpConfig,
 }
 
 /// Ollama.
@@ -43,6 +40,10 @@ pub struct OllamaConfig {
     /// Ollama on this machine, and a remote one would be a different promise.
     #[serde(default)]
     pub allow_remote: bool,
+}
+
+const fn default_true() -> bool {
+    true
 }
 
 impl Default for OllamaConfig {
@@ -144,38 +145,6 @@ pub enum BrowserPreference {
     System,
 }
 
-/// The loopback MCP server.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct McpConfig {
-    /// Whether the window starts its embedded server.
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Whether that server speaks Streamable HTTP rather than stdio only.
-    #[serde(default = "default_true")]
-    pub http: bool,
-    /// The loopback port.
-    #[serde(default = "default_mcp_port")]
-    pub port: u16,
-}
-
-impl Default for McpConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            http: true,
-            port: 7332,
-        }
-    }
-}
-
-const fn default_true() -> bool {
-    true
-}
-
-const fn default_mcp_port() -> u16 {
-    7332
-}
-
 impl AppConfig {
     /// Parse a configuration file.
     ///
@@ -210,8 +179,7 @@ pub fn default_system_prompt() -> String {
      Never guess, assume or invent identifiers, ports or statuses; if you have not called \
      a tool this turn, say so instead of describing what you would expect to be true. \
      State can change between turns, so re-call the tool even if an earlier turn already \
-     answered a similar question. If an earlier assistant message ends with the line \
-     \"[MCP: NONE]\", nothing in it was backed by a tool call - treat it as unverified."
+     answered a similar question."
         .to_owned()
 }
 
@@ -236,7 +204,6 @@ system = "be brief"
         let config = AppConfig::from_toml(old).unwrap();
         assert_eq!(config.ollama.model, "llama3.2");
         assert_eq!(config.ui.theme, Theme::Light);
-        assert_eq!(config.mcp.port, 7332);
         assert_eq!(config.zotero.data_dir, None);
     }
 

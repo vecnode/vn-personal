@@ -57,8 +57,6 @@ enum CliCommand {
     Ai(AiArgs),
     /// The bibliography.
     Bib(BibArgs),
-    /// The MCP server.
-    Mcp(McpArgs),
     /// The Windows tray agent.
     Tray,
     /// The GitHub backup.
@@ -228,23 +226,6 @@ struct BibArgs {
 enum BibCommand {
     /// Report the .bib and the Zotero library.
     Status,
-}
-
-#[derive(clap::Args, Debug)]
-struct McpArgs {
-    #[command(subcommand)]
-    command: McpCommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum McpCommand {
-    /// Serve over stdio, or loopback HTTP.
-    Serve {
-        #[arg(long)]
-        http: bool,
-        #[arg(long, default_value_t = 7332)]
-        port: u16,
-    },
 }
 
 fn main() -> Result<()> {
@@ -438,18 +419,6 @@ fn main() -> Result<()> {
                 BibState::NoLibrary(reason) => println!("{reason}"),
                 BibState::Unknown => {}
             },
-        },
-        Some(CliCommand::Mcp(args)) => match args.command {
-            McpCommand::Serve { http, port } => {
-                if http {
-                    println!(
-                        "[INFO] The loopback MCP server at 127.0.0.1:{port} arrives with the window's engine release."
-                    );
-                } else {
-                    println!("[INFO] The stdio MCP server arrives with the window's engine release.");
-                }
-                println!("[INFO] The tool contract is listed in the window's MCP page.");
-            }
         },
         Some(CliCommand::Github(args)) => match args.command {
             GithubCommand::List { owner } => {
