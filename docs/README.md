@@ -1,19 +1,18 @@
 # vn-personal Docs
 
-This folder is a small Markdown book: the architecture, the interface, the MCP contract and
-the plan the application came from.
+This folder is a small Markdown book: the architecture, the interface, and the plan the
+application came from.
 
 - [Architecture](ARCHITECTURE.md) — the layers, the job protocol, the invariants
 - [The interface](UI.md) — the verdigris palette, type, rail, pages and states
-- [MCP functions](MCP-FUNCTIONS.md) — the twelve tools and the approval policy
-- [Port plan](PORT-PLAN.md) — where it came from and the order the work happens in
+- [Port plan](PORT-PLAN.md) — where it came from and the order the work happened in
 
-The book can be served with the Dockerfile in this folder:
+The book can be rendered with mdBook on a developer machine:
 
 ```bash
-docker build -t vn-personal-docs -f docs/Dockerfile docs
-docker run --rm -p 3000:3000 vn-personal-docs
+cargo install mdbook --version 0.4.48 --locked
+mdbook serve docs --port 3000
 ```
 
-Then open `http://localhost:3000`, or use the Aplicações page's **Docs** card, which does
-the same build and opens the browser for you.
+Then open `http://localhost:3000`. The window has no Docs page: it is a developer book, not
+one of the application's tools, and `docs/Dockerfile` was removed with the containers.

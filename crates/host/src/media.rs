@@ -5,7 +5,7 @@
 //! and the bytes are written straight to the Desktop. What this cannot do is a site whose
 //! player needs JavaScript, a signature, or DRM: those are reported, not guessed.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -163,17 +163,83 @@ fn request(url: &Url) -> anyhow::Result<Response> {
     .context("could not send the request")?;
 
     let (status, headers) = read_headers(&mut stream)?;
+    let chunked = headers
+        .iter()
+        .any(|(name, value)| name == "transfer-encoding" && value.to_ascii_lowercase().contains("chunked"));
+    let stream: Box<dyn Read> = stream;
+    let reader: Box<dyn Read> = if chunked {
+        Box::new(ChunkedReader::new(stream))
+    } else {
+        stream
+    };
     Ok(Response {
         url: url.clone(),
         status,
         headers,
-        reader: stream,
+        reader,
     })
 }
 
 /// A stream that can be read and written, so TLS and plain TCP share one type.
 trait ReadWrite: Read + Write {}
 impl<T: Read + Write> ReadWrite for T {}
+
+/// Decode an HTTP/1.1 chunked body into a plain byte stream.
+struct ChunkedReader {
+    inner: BufReader<Box<dyn Read>>,
+    remaining: usize,
+    done: bool,
+    needs_crlf: bool,
+}
+
+impl ChunkedReader {
+    fn new(inner: Box<dyn Read>) -> Self {
+        Self {
+            inner: BufReader::new(inner),
+            remaining: 0,
+            done: false,
+            needs_crlf: false,
+        }
+    }
+
+    fn chunk_size(&mut self) -> std::io::Result<usize> {
+        let mut line = String::new();
+        self.inner.read_line(&mut line)?;
+        let size = line.trim().split(';').next().unwrap_or("0").trim();
+        usize::from_str_radix(size, 16)
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "bad chunk size"))
+    }
+}
+
+impl Read for ChunkedReader {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.done {
+            return Ok(0);
+        }
+        if self.remaining == 0 {
+            if self.needs_crlf {
+                let mut crlf = [0_u8; 2];
+                self.inner.read_exact(&mut crlf)?;
+                self.needs_crlf = false;
+            }
+            let size = self.chunk_size()?;
+            if size == 0 {
+                self.done = true;
+                return Ok(0);
+            }
+            self.remaining = size;
+            self.needs_crlf = true;
+        }
+        let take = buffer.len().min(self.remaining);
+        let read = self.inner.read(&mut buffer[..take])?;
+        if read == 0 {
+            self.done = true;
+            return Ok(0);
+        }
+        self.remaining -= read;
+        Ok(read)
+    }
+}
 
 fn read_headers(stream: &mut dyn ReadWrite) -> anyhow::Result<(u16, Vec<(String, String)>)> {
     let mut buffer = Vec::with_capacity(4096);
@@ -311,6 +377,7 @@ fn download_hls_body(
 ) -> anyhow::Result<PathBuf> {
     let playlist = m3u8_rs::parse_playlist_res(body)
         .map_err(|error| anyhow::anyhow!("the HLS playlist could not be read: {error:?}"))?;
+    let mut media_base = base.clone();
     let media = match playlist {
         m3u8_rs::Playlist::MasterPlaylist(master) => {
             let variant = master
@@ -322,6 +389,7 @@ fn download_hls_body(
                 .join(&variant.uri)
                 .with_context(|| format!("bad variant URL: {}", variant.uri))?;
             let mut response = open(url, cancel)?;
+            media_base = response.url.clone();
             let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
             match m3u8_rs::parse_playlist_res(&body) {
                 Ok(m3u8_rs::Playlist::MediaPlaylist(media)) => media,
@@ -366,7 +434,7 @@ fn download_hls_body(
             let _ = std::fs::remove_file(&path);
             bail!("cancelled");
         }
-        let url = base
+        let url = media_base
             .join(uri)
             .with_context(|| format!("bad segment URL: {uri}"))?;
         let mut response = open(url, cancel)?;
@@ -578,6 +646,15 @@ mod tests {
         let html = br#"<html><body><video src="/media/clip.mp4"></video></body></html>"#;
         let media = extract_media(html, &base).expect("a media URL");
         assert_eq!(media.as_str(), "https://example.com/media/clip.mp4");
+    }
+
+    #[test]
+    fn a_chunked_body_is_decoded() {
+        let body = b"4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n";
+        let mut reader = ChunkedReader::new(Box::new(std::io::Cursor::new(body.to_vec())));
+        let mut text = String::new();
+        reader.read_to_string(&mut text).expect("the body");
+        assert_eq!(text, "Wikipedia");
     }
 
     #[test]
