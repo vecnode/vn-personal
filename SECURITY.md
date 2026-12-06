@@ -51,6 +51,12 @@ The document engine is pure Rust: `vn-pdf` reads text, `hayro` rasterises pages,
 `rustls-rustcrypto`, the provider maintained by RustCrypto; the C-backed `ring` and
 `aws-lc-rs` providers are not compiled into the binary.
 
+That provider is a pre-release (`0.1.0-pre.0`) and its authors say it is not yet for
+production. It implements the common TLS 1.2/1.3 suites (AES-GCM and ChaCha20-Poly1305)
+and covers most sites; a server that negotiates a suite it does not implement fails with a
+sentence rather than falling back to a C provider. This is the honest cost of "no C": a
+mature pure-Rust TLS stack with a broader audit history does not exist yet.
+
 The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
 `assets/fonts/` and `THIRD-PARTY-NOTICES.md`.
 
