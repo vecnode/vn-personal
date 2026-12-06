@@ -540,8 +540,8 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                 widgets::empty(
                     ui,
                     "Ainda não há transferências",
-                    "O descarregador guarda MP3, WAV e MP4 diretamente no Ambiente de Trabalho. \
-                     Abre-o, cola um link e o ficheiro aparece aqui.",
+                    "Cola um link acima. O ficheiro original fica no Ambiente de Trabalho, \
+                     sem conversão e sem serviços pelo meio.",
                 );
                 return actions;
             }
