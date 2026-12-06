@@ -171,6 +171,12 @@ fn audit_dependencies() -> Result<(), String> {
     // The lock file lists optional dependencies that are never compiled (rustls names ring
     // as an optional provider, for example). What matters is the graph cargo actually
     // builds, on every target this workspace supports.
+    //
+    // `--target all` resolves every platform, and a crate only another platform uses (an
+    // accessibility backend, say) may never have been fetched by a Windows build. Cargo
+    // reaches the network only for a manifest it does not have, so a machine with a warm
+    // cache makes no request; a fresh CI runner fetches the one it is missing instead of
+    // failing the audit. The audit is about banned crates, not about being offline.
     let output = Command::new("cargo")
         .args([
             "tree",
@@ -181,7 +187,6 @@ fn audit_dependencies() -> Result<(), String> {
             "all",
             "--prefix",
             "none",
-            "--offline",
         ])
         .output()
         .map_err(|error| format!("could not run cargo tree: {error}"))?;
