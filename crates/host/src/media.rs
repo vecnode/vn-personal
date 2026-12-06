@@ -23,6 +23,9 @@ const MAX_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
 /// The largest single response body, when it is streamed to a file.
 const MAX_MEDIA_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
+/// The largest single HLS segment that will be read into memory.
+const MAX_SEGMENT_BYTES: u64 = 256 * 1024 * 1024;
+
 /// How many redirects are followed.
 const MAX_REDIRECTS: usize = 5;
 
@@ -76,6 +79,9 @@ pub fn download(
     if content_type.contains("text/html") {
         let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
         let media = extract_media(&body, &response.url)?;
+        if media.as_str() == response.url.as_str() {
+            bail!("the page points at itself instead of a media file");
+        }
         return download(media.as_str(), out_dir, cancel, progress);
     }
     if !content_type.is_empty() && !is_media_type(&content_type) && !content_type.contains("octet-stream") {
@@ -130,8 +136,14 @@ fn request(url: &Url) -> anyhow::Result<Response> {
     if addresses.is_empty() {
         bail!("refusing to connect to a private, loopback or reserved address for {host}");
     }
-    let tcp = TcpStream::connect_timeout(&addresses[0], Duration::from_secs(15))
-        .with_context(|| format!("could not connect to {host}"))?;
+    let mut connected = None;
+    for address in &addresses {
+        if let Ok(tcp) = TcpStream::connect_timeout(address, Duration::from_secs(15)) {
+            connected = Some(tcp);
+            break;
+        }
+    }
+    let tcp = connected.with_context(|| format!("could not connect to {host}"))?;
     tcp.set_read_timeout(Some(Duration::from_secs(60)))?;
     tcp.set_write_timeout(Some(Duration::from_secs(30)))?;
 
@@ -398,6 +410,12 @@ fn download_hls_body(
         }
         m3u8_rs::Playlist::MediaPlaylist(media) => media,
     };
+    if media.segments.is_empty() {
+        bail!("the HLS playlist has no segments");
+    }
+    if media.segments.iter().any(|segment| segment.byte_range.is_some()) {
+        bail!("this HLS playlist uses byte ranges; it is not supported");
+    }
     if media.segments.iter().any(|segment| {
         segment
             .key
@@ -438,7 +456,7 @@ fn download_hls_body(
             .join(uri)
             .with_context(|| format!("bad segment URL: {uri}"))?;
         let mut response = open(url, cancel)?;
-        let body = read_limited(&mut response.reader, MAX_MEDIA_BYTES, cancel)?;
+        let body = read_limited(&mut response.reader, MAX_SEGMENT_BYTES, cancel)?;
         received += body.len() as u64;
         file.write_all(&body)?;
         progress(received, None);
@@ -470,6 +488,9 @@ fn extract_media(body: &[u8], base: &Url) -> anyhow::Result<Url> {
             let Some(value) = element.value().attr(attribute) else {
                 continue;
             };
+            if value.trim().is_empty() {
+                continue;
+            }
             if value.starts_with("blob:") || value.starts_with("data:") || value.starts_with("javascript:") {
                 continue;
             }

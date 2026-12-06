@@ -10,7 +10,7 @@ Four layers and two binaries, and dependencies point one way:
 |---|---|---|
 | `apps/vn-personal` | all three | the clock, the window, the worker, the tray, the instance lock |
 | `apps/vn` | `core`, `host` | the clap grammar, direct command execution, the terminal interface |
-| `crates/ui` | `core` | the theme, the widgets, the fourteen pages, `World` → `Action` |
+| `crates/ui` | `core` | the theme, the widgets, the thirteen pages, `World` → `Action` |
 | `crates/host` | `core` | processes, the PDF reader and renderer, the Markdown converter, the downloader, Ollama, git, RustScan, files, Zotero |
 | `crates/core` | nothing of ours | the domain: document requests, scripts, settings, state types, BibTeX |
 
@@ -45,11 +45,11 @@ page ──Action──▶ window ──Action──▶ worker ──JobSpec─�
 ```
 
 - Every job has a `JobId`, a label, a start time and an outcome.
-- Cancel sets an `AtomicBool`; the runner kills the **group**, so a `docker build` and its
+- Cancel sets an `AtomicBool`; the runner kills the **group**, so a script and its
   children die together.
 - Closing the window drops the worker; every job is cancelled with it.
-- Output is classified in `core::output` (`Command`, `Info`, `Error`, `Stdout`, `Stderr`,
-  `Mcp`), stripped of ANSI, and appended to the in-memory log and to
+- Output is classified in `core::output` (`Command`, `Info`, `Error`, `Stdout`, `Stderr`),
+  stripped of ANSI, and appended to the in-memory log and to
   `<data>/logs/vn-personal.log`.
 - A bounded channel keeps a chatty build from growing without limit; the output store
   keeps the last 5,000 entries and says how many it dropped.
@@ -81,7 +81,7 @@ never rewrites an existing file. A save is atomic: a temporary file in the same 
 egui/eframe 0.37. The shell draws panels from the root `Ui`:
 
 - a 58-point top bar with the mark, the name, Ollama state and the theme switch;
-- a 264-point rail with four groups and the fourteen pages;
+- a 264-point rail with four groups and the thirteen pages;
 - a central panel that scrolls vertically only, capped at 1440 points;
 - a corner message that goes away;
 - a dialog for a script that changes the machine.

@@ -36,7 +36,7 @@ struct Cli {
 #[derive(Subcommand, Debug)]
 enum CliCommand {
     /// Open the window.
-    Gui,
+    Gui(GuiArgs),
     /// The old terminal dashboard: the window is the interface now.
     Tui,
     /// The machine.
@@ -55,6 +55,13 @@ enum CliCommand {
     Tray,
     /// The GitHub backup.
     Github(GithubArgs),
+}
+
+#[derive(clap::Args, Debug)]
+struct GuiArgs {
+    /// Open this page, by slug (documents, downloads, process, ai, settings, …).
+    #[arg(long)]
+    page: Option<String>,
 }
 
 #[derive(clap::Args, Debug)]
@@ -188,8 +195,8 @@ fn main() -> Result<()> {
             println!("Run `vn --help` for the command line.");
             return Ok(());
         }
-        Some(CliCommand::Gui) => {
-            return open_window();
+        Some(CliCommand::Gui(args)) => {
+            return open_window(args.page);
         }
         Some(CliCommand::Tui) => {
             println!("The dashboard is now the vn-personal window. Run: vn gui");
@@ -412,7 +419,7 @@ fn dns_sentence(report: &vnp_core::net::Connectivity) -> String {
     }
 }
 
-fn open_window() -> Result<()> {
+fn open_window(page: Option<String>) -> Result<()> {
     let current = std::env::current_exe()?;
     let sibling = current.with_file_name(if cfg!(windows) {
         "vn-personal.exe"
@@ -420,7 +427,11 @@ fn open_window() -> Result<()> {
         "vn-personal"
     });
     if sibling.exists() {
-        Command::new(sibling).spawn()?;
+        let mut command = Command::new(sibling);
+        if let Some(page) = page {
+            command.args(["--page", page.as_str()]);
+        }
+        command.spawn()?;
         return Ok(());
     }
     anyhow::bail!("vn-personal was not found beside this binary; build it with `cargo build -p vn-personal`")
