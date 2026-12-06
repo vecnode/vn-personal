@@ -3,16 +3,14 @@
 //! Everything here is deterministic and total: the same inputs produce the same outputs,
 //! nothing reads a file, starts a process or opens a socket, and anything that needs
 //! "now" takes it as a parameter. The command lines live here as data, so the interface
-//! can name an application without ever seeing a docker flag.
+//! can name an operation without ever seeing a shell flag.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
 #![allow(unreachable_pub)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-pub mod apps;
 pub mod dependencies;
-pub mod docker;
 pub mod docproc;
 pub mod downloads;
 pub mod library;

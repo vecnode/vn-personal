@@ -16,18 +16,17 @@
 #![allow(unreachable_pub)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-pub mod apps;
 pub mod bib;
 pub mod browser;
 pub mod connectivity;
 pub mod dependencies;
-pub mod docker;
 pub mod docproc;
 pub mod downloads;
 pub mod git;
 pub mod github;
 pub mod instance;
 pub mod library;
+pub mod media;
 pub mod net;
 pub mod ollama;
 pub mod paths;

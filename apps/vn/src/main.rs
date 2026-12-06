@@ -15,11 +15,9 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use vn_core::bytes::format_bytes;
 use vn_core::output::LogEntry;
-use vnp_core::apps::AppId;
 use vnp_core::state::BibState;
 use vnp_host::{
-    apps, bib, connectivity, dependencies, docker, git, github, net, ollama, paths::Paths, peripherals,
-    scripts, store, sys,
+    bib, connectivity, dependencies, git, github, net, ollama, paths::Paths, peripherals, scripts, store, sys,
 };
 
 #[derive(Parser, Debug)]
@@ -41,10 +39,6 @@ enum CliCommand {
     Gui,
     /// The old terminal dashboard: the window is the interface now.
     Tui,
-    /// Build, start and stop the Dockerized applications.
-    App(AppArgs),
-    /// Docker itself.
-    Docker(DockerArgs),
     /// The machine.
     Sys(SysArgs),
     /// The repositories under a folder.
@@ -61,54 +55,6 @@ enum CliCommand {
     Tray,
     /// The GitHub backup.
     Github(GithubArgs),
-}
-
-#[derive(clap::Args, Debug)]
-struct AppArgs {
-    #[command(subcommand)]
-    command: AppCommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum AppCommand {
-    /// Build or pull, start, wait and open in the browser.
-    Open {
-        /// See `vn app list`.
-        name: String,
-        /// Do not open a browser.
-        #[arg(long)]
-        no_open: bool,
-    },
-    /// Stop one application's container.
-    Stop { name: String },
-    /// List the applications.
-    List,
-}
-
-#[derive(clap::Args, Debug)]
-struct DockerArgs {
-    #[command(subcommand)]
-    command: DockerCommand,
-}
-
-#[derive(Subcommand, Debug)]
-enum DockerCommand {
-    /// Every container docker knows.
-    Ps,
-    /// Start one container.
-    Up { service: String },
-    /// Stop one container.
-    Down { service: String },
-    /// `docker system prune -af`.
-    Prune,
-    /// Check the daemon and report counts.
-    Check,
-    /// Stop every running container.
-    StopAll,
-    /// Remove every container.
-    RemoveContainers,
-    /// Remove every image.
-    RemoveImages,
 }
 
 #[derive(clap::Args, Debug)]
@@ -249,61 +195,6 @@ fn main() -> Result<()> {
             println!("The dashboard is now the vn-personal window. Run: vn gui");
             return Ok(());
         }
-        Some(CliCommand::App(args)) => match args.command {
-            AppCommand::List => {
-                for id in AppId::ALL {
-                    println!("{:<18} {:<28} {}", id.slug(), id.title(), id.url());
-                }
-            }
-            AppCommand::Open { name, no_open } => {
-                let id = app_id(&name)?;
-                apps::open(
-                    id,
-                    &paths,
-                    no_open,
-                    loaded.config.ui.browser,
-                    &cancel,
-                    &mut reporter(),
-                )?;
-            }
-            AppCommand::Stop { name } => {
-                let id = app_id(&name)?;
-                apps::stop(id, &mut reporter())?;
-            }
-        },
-        Some(CliCommand::Docker(args)) => match args.command {
-            DockerCommand::Ps => {
-                docker::daemon_up()?;
-                for row in docker::ps_all()? {
-                    println!(
-                        "{:<12} {:<32} {:<10} {:<10} {}",
-                        row.name, row.image, row.state, row.ports, row.status
-                    );
-                }
-            }
-            DockerCommand::Up { service } => {
-                vnp_core::docker::validate_service_name(&service).map_err(|error| anyhow::anyhow!(error))?;
-                docker::start(&service)?;
-            }
-            DockerCommand::Down { service } => {
-                vnp_core::docker::validate_service_name(&service).map_err(|error| anyhow::anyhow!(error))?;
-                docker::stop(&service)?;
-            }
-            DockerCommand::Prune => docker::prune(&mut |line| println!("{line}"))?,
-            DockerCommand::Check => {
-                docker::daemon_up()?;
-                println!("[DOCKER] [OK] daemon is answering");
-                println!("Containers: {}", docker::ps_all()?.len());
-                println!("Images: {}", docker::image_count()?);
-            }
-            DockerCommand::StopAll => docker::stop_all(&mut |line| println!("{line}"))?,
-            DockerCommand::RemoveContainers => {
-                docker::remove_containers(&mut |line| println!("{line}"))?;
-            }
-            DockerCommand::RemoveImages => {
-                docker::remove_images(&mut |line| println!("{line}"))?;
-            }
-        },
         Some(CliCommand::Sys(args)) => match args.command.unwrap_or(SysCommand::Info) {
             SysCommand::Info => {
                 let facts = sys::facts();
@@ -444,19 +335,6 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn app_id(name: &str) -> Result<AppId> {
-    AppId::from_slug(name).ok_or_else(|| {
-        anyhow::anyhow!(
-            "unknown app '{name}'. Available: {}",
-            AppId::ALL
-                .iter()
-                .map(|id| id.slug())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )
-    })
 }
 
 fn reporter() -> impl FnMut(LogEntry) {

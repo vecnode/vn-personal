@@ -16,7 +16,6 @@ use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
 use vn_ui::labels::Labels;
 
-use vnp_core::apps::AppId;
 use vnp_core::settings::{AppConfig, Theme};
 
 use crate::action::{Action, Page};
@@ -24,7 +23,7 @@ use crate::fonts;
 use crate::look;
 use crate::pages;
 use crate::theme;
-use crate::widgets::{self, Tone};
+use crate::widgets;
 use crate::world::World;
 
 /// The one word this window changes on the modal surface: the close chip.
@@ -36,20 +35,6 @@ const MODAL_LABELS: Labels = Labels {
 /// A destructive action waiting for its word.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Confirm {
-    /// Stop one application.
-    StopApp(AppId),
-    /// Restart one application.
-    RestartApp(AppId),
-    /// Start Docker.
-    StartDocker,
-    /// Prune Docker.
-    DockerPrune,
-    /// Stop every container.
-    DockerStopAll,
-    /// Remove every container.
-    DockerRemoveContainers,
-    /// Remove every image.
-    DockerRemoveImages,
     /// Run a script that changes the machine.
     Task(String),
 }
@@ -59,13 +44,6 @@ impl Confirm {
     #[must_use]
     pub fn title(&self) -> String {
         match self {
-            Self::StopApp(id) => format!("Stop {}?", id.title()),
-            Self::RestartApp(id) => format!("Restart {}?", id.title()),
-            Self::StartDocker => "Start Docker?".to_owned(),
-            Self::DockerPrune => "Prune Docker?".to_owned(),
-            Self::DockerStopAll => "Stop every container?".to_owned(),
-            Self::DockerRemoveContainers => "Remove every container?".to_owned(),
-            Self::DockerRemoveImages => "Remove every image?".to_owned(),
             Self::Task(name) => format!("Run {name}?"),
         }
     }
@@ -74,19 +52,6 @@ impl Confirm {
     #[must_use]
     pub fn sentence(&self) -> String {
         match self {
-            Self::StopApp(id) => format!(
-                "docker stop {} — the container is kept, so it can be opened again.",
-                id.container_name()
-            ),
-            Self::RestartApp(id) => format!(
-                "Stop and open {} again. Its data stays where it is.",
-                id.title()
-            ),
-            Self::StartDocker => "Start Docker Desktop (or the daemon) for this machine.".to_owned(),
-            Self::DockerPrune => "docker system prune -af — every stopped container, unused image and build cache goes. This cannot be undone.".to_owned(),
-            Self::DockerStopAll => "docker stop on every running container on this machine, not just this application's.".to_owned(),
-            Self::DockerRemoveContainers => "docker rm -f on every container on this machine. Every container's writable layer is lost.".to_owned(),
-            Self::DockerRemoveImages => "docker rmi -f on every image on this machine. Every image has to be pulled or built again.".to_owned(),
             Self::Task(name) => format!("Run the allow-listed script '{name}'."),
         }
     }
@@ -94,27 +59,13 @@ impl Confirm {
     /// Whether the person must type `yes`.
     #[must_use]
     pub fn needs_word(&self) -> bool {
-        matches!(
-            self,
-            Self::DockerPrune
-                | Self::DockerStopAll
-                | Self::DockerRemoveContainers
-                | Self::DockerRemoveImages
-                | Self::Task(_)
-        )
+        matches!(self, Self::Task(_))
     }
 
     /// The action the confirmation carries out.
     #[must_use]
     pub fn action(&self) -> Action {
         match self {
-            Self::StopApp(id) => Action::StopApp(*id),
-            Self::RestartApp(id) => Action::RestartApp(*id),
-            Self::StartDocker => Action::StartDocker,
-            Self::DockerPrune => Action::DockerPrune,
-            Self::DockerStopAll => Action::DockerStopAll,
-            Self::DockerRemoveContainers => Action::DockerRemoveContainers,
-            Self::DockerRemoveImages => Action::DockerRemoveImages,
             Self::Task(name) => Action::RunTask(name.clone()),
         }
     }
@@ -162,8 +113,6 @@ pub struct Window {
     pub confirm: Option<Confirm>,
     /// What the person typed into the confirmation.
     pub confirm_word: String,
-    /// The container whose logs are open.
-    pub logs_for: Option<String>,
     /// The reader's last uploaded page.
     pub reader_texture: Option<egui::TextureHandle>,
     /// The document, page and zoom the texture belongs to.
@@ -180,6 +129,8 @@ pub struct Window {
     pub docproc_margin: u16,
     /// Whether links print black.
     pub docproc_black_links: bool,
+    /// The link the downloader will fetch.
+    pub download_url: String,
 }
 
 impl Window {
@@ -212,7 +163,6 @@ impl Window {
             settings_loaded: true,
             confirm: None,
             confirm_word: String::new(),
-            logs_for: None,
             reader_texture: None,
             reader_texture_key: None,
             reader_text: false,
@@ -221,6 +171,7 @@ impl Window {
             docproc_font: 11,
             docproc_margin: 25,
             docproc_black_links: false,
+            download_url: String::new(),
         }
     }
 
@@ -359,7 +310,6 @@ impl Window {
         // Application content, not chrome: drawn after the frame so a dialog sits over the
         // page it is about.
         self.confirm_modal(&ctx, &mut actions);
-        self.logs_modal(&ctx, world, &mut actions);
         if ctx.input(|input| input.key_pressed(egui::Key::Escape)) && self.confirm.is_some() {
             self.confirm = None;
             self.confirm_word.clear();
@@ -372,13 +322,6 @@ impl Window {
     /// How many things a page holds, for the rail badge.
     fn count_for(&self, page: Page, world: &World) -> Option<usize> {
         match page {
-            Page::Apps => Some(world.apps_running()),
-            Page::Docker => match &world.docker {
-                vnp_core::state::DockerState::Up { containers, .. } => {
-                    Some(containers.iter().filter(|row| row.is_running()).count())
-                }
-                _ => None,
-            },
             Page::Documents => world.library.ready().map(|library| library.docs.len()),
             Page::Ai => world.ai.status.is_up().then(|| world.models().len()),
             Page::Activity => (world.output.unread > 0).then_some(world.output.unread),
@@ -442,49 +385,9 @@ impl Window {
             self.confirm_word.clear();
         }
     }
-
-    fn logs_modal(&mut self, ctx: &egui::Context, world: &World, actions: &mut Vec<Action>) {
-        let Some(container) = self.logs_for.clone() else {
-            return;
-        };
-        let shown = crate::modal::show_with(
-            ctx,
-            "logs",
-            &format!("Logs · {container}"),
-            crate::modal::Size::fixed(760.0, 460.0),
-            &MODAL_LABELS,
-            |ui| {
-                if widgets::button(ui, "Recarregar").clicked() {
-                    actions.push(Action::DockerLogs(container.clone()));
-                }
-                ui.add_space(6.0);
-                egui::ScrollArea::both()
-                    .auto_shrink([false, false])
-                    .max_height(360.0)
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(if world.logs_text.is_empty() {
-                                    "A ler o registo…"
-                                } else {
-                                    &world.logs_text
-                                })
-                                .size(theme::MONO)
-                                .monospace()
-                                .color(theme::palette(ctx).text_2),
-                            )
-                            .selectable(true),
-                        );
-                    });
-            },
-        );
-        if shown.closed {
-            self.logs_for = None;
-        }
-    }
 }
 
-/// Ollama and Docker, as the top bar reports them.
+/// Ollama, as the top bar reports it.
 fn status_line(ui: &mut egui::Ui, world: &World) {
     // The spinner is the chrome's (`View::busy`); this adds the count beside the dots.
     if world.busy() {
@@ -501,17 +404,6 @@ fn status_line(ui: &mut egui::Ui, world: &World) {
             "desligado"
         },
     );
-    ui.add_space(10.0);
-    status_dot(
-        ui,
-        "Docker",
-        world.docker.is_up(),
-        match &world.docker {
-            vnp_core::state::DockerState::Denied { .. } => "sem acesso",
-            _ if world.docker.is_up() => "ligado",
-            _ => "desligado",
-        },
-    );
 }
 
 fn status_dot(ui: &mut egui::Ui, label: &str, ok: bool, word: &str) {
@@ -524,17 +416,6 @@ fn status_dot(ui: &mut egui::Ui, label: &str, ok: bool, word: &str) {
             .size(10.5)
             .color(palette.text_3),
     );
-}
-
-/// The tone a state reads as.
-#[must_use]
-pub fn tone_for(state: vnp_core::state::AppRunState) -> Tone {
-    match state {
-        vnp_core::state::AppRunState::Ready | vnp_core::state::AppRunState::Running => Tone::Ok,
-        vnp_core::state::AppRunState::Building => Tone::Warn,
-        vnp_core::state::AppRunState::Stopped => Tone::Slate,
-        vnp_core::state::AppRunState::Absent | vnp_core::state::AppRunState::Unknown => Tone::Na,
-    }
 }
 
 #[cfg(test)]

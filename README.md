@@ -12,14 +12,15 @@
 
 
 ```bash
-vn app open library      # build, start, wait and open in the browser
-vn docker ps             # every container docker knows
-vn sys info              # the machine
+vn gui --page documents   # the reader
+vn gui --page process     # Markdown to PDF
+vn sys info               # the machine
 vn ai chat "what is running?"
 ```
 
-There is no telemetry, no account and no cloud. The only sockets are the Ollama endpoint
-on this machine and the loopback MCP server.
+There is no telemetry, no account and no cloud. The only socket the application opens is
+the Ollama endpoint on this machine; a download opens the one address you paste and refuses
+private, loopback and reserved ones.
 
 ## Install
 
@@ -47,7 +48,7 @@ cargo run --release                  # build and open the window
 cargo build --release                # build the window only -> target/release/vn-personal
 
 cargo build --release -p vn          # build the CLI          -> target/release/vn
-cargo run --release -p vn -- app list
+cargo run --release -p vn -- sys deps
 
 cargo xtask ci                       # formatting, lints, tests and the audits
 cargo xtask fmt-fix                  # apply the formatting
@@ -71,7 +72,6 @@ and for I/O outside the two layers that may have it, and the dependency audit.
 | [docs/PORT-NOTES.md](docs/PORT-NOTES.md) | The vn-core 0.3.0 port: what was deleted, what stayed and why |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The layers, the invariants and the job protocol |
 | [docs/UI.md](docs/UI.md) | The palette, type, rail, pages and the four states |
-| [docs/MCP-FUNCTIONS.md](docs/MCP-FUNCTIONS.md) | Every MCP tool and its approval |
 | [SECURITY.md](SECURITY.md) | What it protects, what it cannot, and how to report a flaw |
 | [assets/logo/BRAND.md](assets/logo/BRAND.md) | The crystal, the verdigris and every file in the mark |
 | [AGENTS.md](AGENTS.md) | The rules a change to this repository has to keep |
@@ -87,10 +87,14 @@ and for I/O outside the two layers that may have it, and the dependency audit.
   workspace lint table and `cargo xtask ci` checks the sources. OS access goes through safe
   crates.
 - **No C build dependency** in the default build. The window, the CLI and the engine are
-  Rust; the only processes are the ones Docker, git and the machine's own scripts provide.
-- **Loopback only.** Every published port is on `127.0.0.1`; the Docker apps run with
-  `--cap-drop ALL`, `--security-opt no-new-privileges` and a pid limit where they are built
-  here; nothing elevates the window.
+  Rust; the only processes are git and the machine's own scripts. The PDF engine
+  (`printpdf`), the PDF rasteriser (`hayro`) and the downloader's TLS (`rustls` with the
+  RustCrypto provider) are pure Rust.
+- **No container.** There is no Docker, no `yt-dlp`, no ffmpeg and no audio library. The
+  reader, the Markdown converter and the downloader run inside the window.
+- **The downloader refuses private addresses.** The host resolves once, rejects loopback,
+  private, link-local, reserved and multicast addresses, connects to the validated address,
+  and revalidates every redirect. Nothing elevates the window.
 - [`SECURITY.md`](SECURITY.md) is the promise; [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
   is the crate tree and the typefaces.
 

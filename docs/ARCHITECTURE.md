@@ -11,8 +11,8 @@ Four layers and two binaries, and dependencies point one way:
 | `apps/vn-personal` | all three | the clock, the window, the worker, the tray, the instance lock |
 | `apps/vn` | `core`, `host` | the clap grammar, direct command execution, the terminal interface |
 | `crates/ui` | `core` | the theme, the widgets, the fourteen pages, `World` → `Action` |
-| `crates/host` | `core` | processes, Docker, Ollama, git, RustScan, files, Zotero, the MCP server |
-| `crates/core` | nothing of ours | the domain: app plans, argv, scripts, settings, state types, BibTeX |
+| `crates/host` | `core` | processes, the PDF reader and renderer, the Markdown converter, the downloader, Ollama, git, RustScan, files, Zotero |
+| `crates/core` | nothing of ours | the domain: document requests, scripts, settings, state types, BibTeX |
 
 `core` has no filesystem, process, socket or thread. `ui` has the same restriction and no
 command line. `host` is the only crate that touches the machine. `cargo xtask ci` enforces
@@ -20,18 +20,17 @@ the first two by scanning the sources; the third is kept by review.
 
 ## The rule that shapes everything
 
-**The interface names an application, never a command line.**
+**The interface names an operation, never a command line.**
 
-Every docker invocation is built by a pure function in `vnp-core::apps` and asserted by
-tests. The page calls `Action::OpenApp(AppId::Library)`; the worker builds the plan, the
-runner starts it, the lines come back as `LogEntry`s. A flag written as a literal in
-`crates/ui` is a bug, and it is the same rule vn-finance applies to tax rates.
+A page that reads a PDF sends `Action::OpenDocument`; a page that converts Markdown sends
+the input and its options; a page that downloads sends the URL. The worker resolves the
+path, runs the module and returns an outcome. A page never builds a path, a flag or a
+command line, and it is the same rule vn-finance applies to tax rates.
 
 Three mechanisms keep it true:
 
-1. **The plans are data.** `plan(id, roots)` is the only description of an application:
-   image, build context, lifecycle, hardening, ports, mounts, readiness, URL. Adding an app
-   is one arm and one row in `AppId::ALL`.
+1. **The request is data.** `ConvertOptions`, `ReaderDocument` and the download's URL are
+   plain values in `vnp-core`; the parsing and the file policy are pure code with tests.
 2. **The runner is the only spawner.** `vnp-host::runner` owns the process group, the
    streams, the cancellation flag and the outcome. Nothing else calls `Command`.
 3. **A page returns an `Action`.** `apps/vn-personal/src/worker.rs` is the single place
@@ -81,11 +80,11 @@ never rewrites an existing file. A save is atomic: a temporary file in the same 
 
 egui/eframe 0.37. The shell draws panels from the root `Ui`:
 
-- a 58-point top bar with the mark, the name, Docker/Ollama state and the theme switch;
+- a 58-point top bar with the mark, the name, Ollama state and the theme switch;
 - a 264-point rail with four groups and the fourteen pages;
 - a central panel that scrolls vertically only, capped at 1440 points;
 - a corner message that goes away;
-- dialogs for destructive actions and for a container's logs.
+- a dialog for a script that changes the machine.
 
 `Window::show` returns `Vec<Action>`; it never writes. `cargo xtask ci` checks that
 `crates/ui` contains no `std::fs`, `std::process`, `std::net` or `std::thread`.
@@ -95,7 +94,9 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 | Domain | Module | Notes |
 |---|---|---|
 | Processes | `host::runner` | `command-group`; lines, cancellation, outcomes |
-| Docker | `host::docker`, `host::apps` | the CLI is the interface; readiness is an HTTP GET |
+| Reader | `host::reader` | `vn-pdf` for text and budgets, `hayro` for one page at a time |
+| Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages, a rename |
+| Downloader | `host::media` | `rustls` with a pure-Rust provider; resolve, validate, stream |
 | Ollama | `host::ollama` | plain HTTP/1.1 over `TcpStream`; no TLS, no proxy, no redirect |
 | git | `host::git` | `~/dev` by default; `pull --ff-only` |
 | Network | `host::net` | RustScan only; common ports for a subnet |
@@ -107,15 +108,19 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 
 ## What is tested
 
-- `vnp-core`: argv, script map, docker parsing, settings round trip, BibTeX helpers,
-  civil dates, output classification, the MCP contract.
+- `vnp-core`: the script map, settings round trip, BibTeX helpers, civil dates, output
+  classification, the reader state, the conversion options.
 - `vnp-ui`: the palette (every text pair, both modes), the type scale, the mark geometry
   and the icon, the widget tones.
 - `vnp-host`: the runner against a real short command.
 - `cargo xtask ci`: fmt, clippy `-D warnings`, the tests, the unsafe audit, the layer
   audit, the dependency audit and the logo manifest.
 
-## What 0.1.4 does not do yet
+## What 0.1.5 does not do yet
 
-The Zotero writer (the pure-Rust SQLite reader) and the embedded MCP server. The pages say
-so instead of pretending; `docs/PORT-PLAN.md` has the order they arrive in.
+The Zotero writer (the pure-Rust SQLite reader). The page says so instead of pretending;
+`docs/PORT-PLAN.md` has the order it arrives in.
+
+The downloader is deliberately narrow: a direct media file, an HTML5 `<video>`/`<audio>`
+page, or an unencrypted HLS playlist. A site that needs JavaScript, a signature or DRM is
+reported as unsupported rather than imitated.

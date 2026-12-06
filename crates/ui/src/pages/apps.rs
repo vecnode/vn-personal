@@ -1,308 +1,18 @@
-//! Aplicações, Docker, Documentos and Transferências.
+//! Documentos, Transferências and Processar.
 
 use std::path::Path;
 
 use egui::{RichText, Ui};
 
 use vn_core::bytes::format_bytes;
-use vnp_core::apps::AppId;
 use vnp_core::docproc::{ConvertOptions, LinkColour, Paper};
-use vnp_core::state::{AppRunState, DockerState, LibraryState, Load};
+use vnp_core::state::{LibraryState, Load};
 
 use crate::action::Action;
-use crate::app::{Confirm, Window};
-use crate::pages::app_state_pill;
+use crate::app::Window;
 use crate::theme;
 use crate::widgets::{self, Column, Tone};
 use crate::world::World;
-
-/// The three applications.
-pub fn applications(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
-    let mut actions = Vec::new();
-    if let DockerState::Down { reason } = &world.docker {
-        widgets::accented_card(ui, Tone::Warn, |ui| {
-            ui.label(
-                RichText::new("Docker não está a responder")
-                    .size(theme::BODY)
-                    .strong(),
-            );
-            widgets::caption(ui, reason);
-            ui.add_space(6.0);
-            if world.docker_starting {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    widgets::caption(ui, "A iniciar o Docker Desktop… o motor pode levar um minuto.");
-                });
-            } else if widgets::primary_button(ui, "Iniciar Docker").clicked() {
-                window.confirm = Some(Confirm::StartDocker);
-            }
-        });
-        ui.add_space(12.0);
-    }
-    if let DockerState::Denied { reason } = &world.docker {
-        widgets::accented_card(ui, Tone::Warn, |ui| {
-            ui.label(
-                RichText::new("Docker está a correr, mas o acesso foi recusado")
-                    .size(theme::BODY)
-                    .strong(),
-            );
-            widgets::caption(ui, reason);
-            ui.add_space(6.0);
-            if widgets::button(ui, "Tentar outra vez").clicked() {
-                actions.push(Action::RefreshDocker);
-            }
-        });
-        ui.add_space(12.0);
-    }
-    widgets::footnote(
-        ui,
-        "Cada aplicação publica a sua porta em 127.0.0.1, corre sem privilégios e é parada com \
-         `docker stop`. Os dados ficam nas tuas pastas, nunca na imagem.",
-    );
-    ui.add_space(12.0);
-    ui.columns(2, |columns| {
-        for (index, id) in AppId::ALL.into_iter().enumerate() {
-            let column = &mut columns[index % 2];
-            application_card(window, column, world, id, &mut actions);
-            column.add_space(10.0);
-        }
-    });
-    actions
-}
-
-/// Every application card is one size, so a two-line summary cannot shift the next row.
-const APPLICATION_CARD_HEIGHT: f32 = 124.0;
-
-fn application_card(window: &mut Window, ui: &mut Ui, world: &World, id: AppId, actions: &mut Vec<Action>) {
-    let palette = theme::palette(ui.ctx());
-    let state = world.app(id).map_or(AppRunState::Unknown, |card| card.state);
-    widgets::card(ui, |ui| {
-        ui.set_min_height(APPLICATION_CARD_HEIGHT);
-        ui.set_max_height(APPLICATION_CARD_HEIGHT);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(id.title())
-                    .size(theme::BODY)
-                    .strong()
-                    .color(palette.text),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                app_state_pill(ui, state);
-            });
-        });
-        // Two lines of summary are reserved whatever the sentence is; the buttons below
-        // sit on one line because the text above cannot grow into their space.
-        ui.allocate_ui_with_layout(
-            egui::Vec2::new(ui.available_width(), 34.0),
-            egui::Layout::top_down(egui::Align::LEFT),
-            |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(id.summary())
-                            .size(theme::CAPTION)
-                            .color(palette.text_3),
-                    )
-                    .wrap(),
-                );
-            },
-        );
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("localhost:{}", id.port()))
-                    .size(theme::MONO)
-                    .monospace()
-                    .color(palette.text_2),
-            );
-            widgets::badge(
-                ui,
-                if id.builds_locally() { "build" } else { "pull" },
-                Tone::Slate,
-            );
-            widgets::badge(ui, if id.recreates() { "recreate" } else { "reuse" }, Tone::Slate);
-        });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            ui.horizontal(|ui| {
-                let enabled = !matches!(state, AppRunState::Unknown | AppRunState::Building);
-                if widgets::primary_button_enabled(ui, "Abrir", enabled).clicked() {
-                    actions.push(Action::OpenApp(id));
-                }
-                if matches!(state, AppRunState::Running | AppRunState::Ready)
-                    && widgets::button(ui, "Parar").clicked()
-                {
-                    window.confirm = Some(Confirm::StopApp(id));
-                }
-                if matches!(
-                    state,
-                    AppRunState::Running | AppRunState::Ready | AppRunState::Stopped
-                ) && widgets::button(ui, "Reiniciar").clicked()
-                {
-                    window.confirm = Some(Confirm::RestartApp(id));
-                }
-                if widgets::button(ui, "Logs").clicked() {
-                    window.logs_for = Some(id.container_name().to_owned());
-                    actions.push(Action::DockerLogs(id.container_name().to_owned()));
-                }
-            });
-        });
-    });
-}
-
-/// Docker itself.
-pub fn docker(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
-    let mut actions = Vec::new();
-    match &world.docker {
-        DockerState::Unknown => {
-            widgets::caption(ui, "A perguntar ao Docker…");
-        }
-        DockerState::Down { reason } => {
-            widgets::accented_card(ui, Tone::Danger, |ui| {
-                ui.label(RichText::new("O daemon não responde").size(theme::BODY).strong());
-                widgets::caption(ui, reason);
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if world.docker_starting {
-                        ui.spinner();
-                        widgets::caption(ui, "A iniciar o Docker Desktop…");
-                    } else if widgets::primary_button(ui, "Iniciar Docker").clicked() {
-                        window.confirm = Some(Confirm::StartDocker);
-                    }
-                    if widgets::button(ui, "Tentar outra vez").clicked() {
-                        actions.push(Action::RefreshDocker);
-                    }
-                });
-            });
-        }
-        DockerState::Denied { reason } => {
-            widgets::accented_card(ui, Tone::Warn, |ui| {
-                ui.label(
-                    RichText::new("Acesso ao Docker recusado")
-                        .size(theme::BODY)
-                        .strong(),
-                );
-                widgets::caption(ui, reason);
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if widgets::button(ui, "Tentar outra vez").clicked() {
-                        actions.push(Action::RefreshDocker);
-                    }
-                });
-            });
-        }
-        DockerState::Up {
-            containers,
-            images,
-            disk,
-        } => {
-            let running = containers.iter().filter(|row| row.is_running()).count();
-            widgets::kpi_tiles(
-                ui,
-                &[
-                    widgets::Kpi {
-                        label: "A correr",
-                        value: &running.to_string(),
-                        text: false,
-                        support: Some("contentores neste momento"),
-                        foot: None,
-                    },
-                    widgets::Kpi {
-                        label: "Total",
-                        value: &containers.len().to_string(),
-                        text: false,
-                        support: Some("contentores que o Docker conhece"),
-                        foot: None,
-                    },
-                    widgets::Kpi {
-                        label: "Imagens",
-                        value: &images.to_string(),
-                        text: false,
-                        support: Some("no disco local"),
-                        foot: None,
-                    },
-                ],
-                3,
-            );
-            ui.add_space(14.0);
-
-            let columns = [
-                Column::new("Contentor"),
-                Column::new("Imagem").optional(),
-                Column::at("Estado", 100.0),
-                Column::at("Portas", 150.0).optional(),
-                Column::at("", 150.0),
-            ];
-            widgets::table(
-                ui,
-                &columns,
-                containers,
-                |row| row.is_running(),
-                |cells, row| {
-                    cells.strong(&row.name);
-                    cells.muted(&row.image);
-                    cells.pill(&row.state, if row.is_running() { Tone::Ok } else { Tone::Slate });
-                    cells.mono(&row.ports);
-                    cells.custom(|ui| {
-                        ui.horizontal(|ui| {
-                            if row.is_running() {
-                                if widgets::chip(ui, false, "parar").clicked() {
-                                    actions.push(Action::DockerStop(row.name.clone()));
-                                }
-                            } else if widgets::chip(ui, false, "iniciar").clicked() {
-                                actions.push(Action::DockerStart(row.name.clone()));
-                            }
-                            if widgets::chip(ui, false, "logs").clicked() {
-                                window.logs_for = Some(row.name.clone());
-                                actions.push(Action::DockerLogs(row.name.clone()));
-                            }
-                        });
-                    });
-                },
-            );
-
-            ui.add_space(16.0);
-            widgets::section(
-                ui,
-                "Manutenção",
-                None,
-                Some("Estas ações são do Docker inteiro, não só das aplicações desta janela."),
-            );
-            ui.horizontal_wrapped(|ui| {
-                if widgets::button(ui, "Atualizar").clicked() {
-                    actions.push(Action::RefreshDocker);
-                }
-                if widgets::button(ui, "Prune").clicked() {
-                    window.confirm = Some(Confirm::DockerPrune);
-                }
-                if widgets::button(ui, "Parar todos").clicked() {
-                    window.confirm = Some(Confirm::DockerStopAll);
-                }
-                if widgets::button(ui, "Remover contentores").clicked() {
-                    window.confirm = Some(Confirm::DockerRemoveContainers);
-                }
-                if widgets::button(ui, "Remover imagens").clicked() {
-                    window.confirm = Some(Confirm::DockerRemoveImages);
-                }
-            });
-
-            if let Some(disk) = disk {
-                ui.add_space(14.0);
-                widgets::card(ui, |ui| {
-                    widgets::micro_label(ui, "Espaço", theme::palette(ui.ctx()).text_4);
-                    ui.add_space(4.0);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(disk)
-                                .size(theme::MONO)
-                                .monospace()
-                                .color(theme::palette(ui.ctx()).text_2),
-                        )
-                        .selectable(true),
-                    );
-                });
-            }
-        }
-    }
-    actions
-}
 
 /// The library.
 pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
@@ -730,6 +440,64 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     actions
 }
 
+/// The link field, its progress and its result.
+fn download_form(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut Vec<Action>) {
+    widgets::card(ui, |ui| {
+        widgets::micro_label(ui, "Link", theme::palette(ui.ctx()).text_4);
+        ui.add(
+            egui::TextEdit::singleline(&mut window.download_url)
+                .hint_text("https://…/video.mp4, .m3u8, ou uma página com <video>")
+                .desired_width(f32::INFINITY)
+                .margin(egui::Margin::symmetric(9, 6)),
+        );
+        widgets::caption(
+            ui,
+            "Liga directamente à fonte: sem yt-dlp, sem ffmpeg e sem conversão. \
+             Páginas que exigem JavaScript, assinaturas ou DRM não são suportadas.",
+        );
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            let ready = !window.download_url.trim().is_empty() && !world.download.running;
+            if widgets::primary_button_enabled(ui, "Descarregar", ready).clicked() {
+                actions.push(Action::DownloadMedia(window.download_url.trim().to_owned()));
+            }
+            if world.download.running {
+                ui.spinner();
+                if let Some(total) = world.download.total.filter(|total| *total > 0) {
+                    let fraction = (world.download.received as f32 / total as f32).clamp(0.0, 1.0);
+                    ui.add(
+                        egui::ProgressBar::new(fraction)
+                            .desired_width(220.0)
+                            .show_percentage(),
+                    );
+                } else {
+                    widgets::caption(
+                        ui,
+                        &format!("{} recebidos", format_bytes(world.download.received)),
+                    );
+                }
+            }
+        });
+        if let Some(file) = &world.download.file {
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                widgets::caption(ui, "Guardado em");
+                widgets::path(ui, file);
+                if widgets::chip(ui, false, "abrir").clicked() {
+                    actions.push(Action::OpenPath(file.clone()));
+                }
+                if widgets::chip(ui, false, "mostrar").clicked() {
+                    actions.push(Action::RevealPath(file.clone()));
+                }
+            });
+        }
+        if let Some(error) = &world.download.error {
+            ui.add_space(6.0);
+            widgets::caption(ui, error);
+        }
+    });
+}
+
 /// The Desktop downloads.
 pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
@@ -750,6 +518,8 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
             return actions;
         }
         Load::Ready(downloads) => {
+            download_form(window, ui, world, &mut actions);
+            ui.add_space(12.0);
             widgets::card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
@@ -757,9 +527,6 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                         widgets::path(ui, downloads.folder.as_deref().unwrap_or("—"));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::primary_button(ui, "Abrir descarregador").clicked() {
-                            actions.push(Action::OpenDownloader);
-                        }
                         if let Some(folder) = &downloads.folder
                             && widgets::button(ui, "Abrir pasta").clicked()
                         {

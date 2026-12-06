@@ -4,12 +4,11 @@
 //! reads it and returns an [`Action`]. A render test can build one by hand.
 
 use vn_core::output::LogEntry;
-use vnp_core::apps::{self, AppId};
 use vnp_core::docproc::ConvertReport;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
-    AiStatus, AppCard, AppRunState, BibState, ChatTurn, DockerState, DownloadsState, GitReport, JobRow,
-    LibraryState, Load, Notice, ReaderDocument, RenderedPage, SysFacts,
+    AiStatus, BibState, ChatTurn, DownloadsState, GitReport, JobRow, LibraryState, Load, Notice,
+    ReaderDocument, RenderedPage, SysFacts,
 };
 
 use crate::action::Page;
@@ -108,6 +107,21 @@ pub struct NetView {
     pub internet: Option<vnp_core::net::Connectivity>,
 }
 
+/// The media downloader.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DownloadView {
+    /// Whether a download is in flight.
+    pub running: bool,
+    /// Bytes written so far.
+    pub received: u64,
+    /// The server's content length, when it said.
+    pub total: Option<u64>,
+    /// The file that was written.
+    pub file: Option<String>,
+    /// Why the last download failed.
+    pub error: Option<String>,
+}
+
 /// The PDF reader.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReaderView {
@@ -135,12 +149,6 @@ impl Default for ReaderView {
 /// The whole window's data.
 #[derive(Debug, Clone)]
 pub struct World {
-    /// Docker.
-    pub docker: DockerState,
-    /// Docker Desktop was started and the engine has not answered yet.
-    pub docker_starting: bool,
-    /// The three applications.
-    pub apps: Vec<AppCard>,
     /// The running and finished jobs.
     pub jobs: Vec<JobRow>,
     /// The activity log.
@@ -163,6 +171,8 @@ pub struct World {
     pub downloads: Load<DownloadsState>,
     /// The last Markdown-to-PDF run.
     pub docproc: Load<ConvertReport>,
+    /// The media downloader.
+    pub download: DownloadView,
     /// The programs the dependency check found, when it has run.
     pub dependencies: Option<Vec<vnp_core::dependencies::Dependency>>,
     /// The peripherals the check found, when it has run.
@@ -181,25 +191,11 @@ pub struct World {
     pub today: String,
     /// The page the last launch ended on.
     pub last_page: Page,
-    /// The container whose logs are open.
-    pub logs_for: Option<String>,
-    /// The log text that was fetched.
-    pub logs_text: String,
 }
 
 impl Default for World {
     fn default() -> Self {
         Self {
-            docker: DockerState::default(),
-            docker_starting: false,
-            apps: apps::AppId::ALL
-                .into_iter()
-                .map(|id| AppCard {
-                    id,
-                    state: AppRunState::Unknown,
-                    detail: None,
-                })
-                .collect(),
             jobs: Vec::new(),
             output: OutputState {
                 follow: true,
@@ -214,6 +210,7 @@ impl Default for World {
             reader: ReaderView::default(),
             downloads: Load::Unknown,
             docproc: Load::Unknown,
+            download: DownloadView::default(),
             dependencies: None,
             peripherals: None,
             settings: AppConfig::default(),
@@ -223,33 +220,11 @@ impl Default for World {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             today: String::new(),
             last_page: Page::Overview,
-            logs_for: None,
-            logs_text: String::new(),
         }
     }
 }
 
 impl World {
-    /// One application card.
-    #[must_use]
-    pub fn app(&self, id: AppId) -> Option<&AppCard> {
-        self.apps.iter().find(|card| card.id == id)
-    }
-
-    /// How many applications are running.
-    #[must_use]
-    pub fn apps_running(&self) -> usize {
-        self.apps
-            .iter()
-            .filter(|card| {
-                matches!(
-                    card.state,
-                    AppRunState::Running | AppRunState::Ready | AppRunState::Building
-                )
-            })
-            .count()
-    }
-
     /// Whether any job is running.
     #[must_use]
     pub fn busy(&self) -> bool {

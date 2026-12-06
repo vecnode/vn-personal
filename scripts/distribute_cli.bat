@@ -43,7 +43,7 @@ copy /Y "NOTICE" "%DIST%\" >nul
 copy /Y "THIRD-PARTY-NOTICES.md" "%DIST%\" >nul
 xcopy /E /I /Q /Y "docs" "%DIST%\docs" >nul
 xcopy /E /I /Q /Y "scripts" "%DIST%\scripts" >nul
-xcopy /E /I /Q /Y "docker" "%DIST%\docker" >nul
+
 xcopy /E /I /Q /Y "dotfiles" "%DIST%\dotfiles" >nul
 
 echo.

@@ -96,7 +96,7 @@ pub fn settings(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
                 Def {
                     label: "repositório",
                     value: world.paths.repo.as_deref().unwrap_or("—"),
-                    small: Some("scripts/, docker/, library/ e zotero/"),
+                    small: Some("scripts/, library/ e zotero/"),
                 },
                 Def {
                     label: "biblioteca",

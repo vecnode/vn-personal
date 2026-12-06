@@ -32,12 +32,6 @@ pub const REQUIREMENTS: &[Requirement] = &[
         windows_only: false,
     },
     Requirement {
-        program: "docker",
-        purpose: "os contentores e as aplicações",
-        required: true,
-        windows_only: false,
-    },
-    Requirement {
         program: "rustscan",
         purpose: "a digitalização de portas",
         required: false,
@@ -146,15 +140,15 @@ mod tests {
     #[test]
     fn a_version_and_a_note_share_one_line() {
         let found = Dependency {
-            program: "docker",
-            purpose: "os contentores",
+            program: "git",
+            purpose: "clonar",
             required: true,
             present: true,
-            version: "Docker version 25.0.3, build abc".to_owned(),
-            note: Some("daemon a responder".to_owned()),
+            version: "git version 2.50.0".to_owned(),
+            note: Some("a responder".to_owned()),
         };
         let line = found.line();
-        assert!(line.contains("Docker version 25.0.3"));
-        assert!(line.contains("daemon a responder"));
+        assert!(line.contains("git version 2.50.0"));
+        assert!(line.contains("a responder"));
     }
 }

@@ -30,7 +30,7 @@ text, `ok`, `warn`, `danger` and `slate` tokens are the suite's tested set.
 | `accent_fg` | `#FFFFFF` | `#062B27` | text on an accent fill |
 | `accent_bg` | `#ECFDF5` | `#0E2A28` | the selected rail row, a tinted card |
 | `accent_border` | `#99F6E4` | `#1E4E49` | a tinted card's border |
-| `tool` | `#7C3AED` | `#C4B5FD` | the `[MCP]` tag, never status |
+| `tool` | `#7C3AED` | `#C4B5FD` | a secondary tag, never status |
 
 White on verdigris is 5.47:1 and is the default for a label on an accent button; ink on
 verdigris is 3.55:1 and is never used for text. **The accent is identity and navigation,
@@ -61,17 +61,17 @@ The rail is **264 points**, the fill of the top bar rather than of the page, and
 pages in four parts:
 
 - **Geral** — Resumo, Atividade.
-- **Aplicações** — Aplicações, Docker, Documentos, Transferências.
+- **Aplicações** — Documentos, Transferências, Processar.
 - **Ferramentas** — IA, Bibliografia, Rede, Sistema, Tarefas.
-- **Apoio** — MCP, Definições, Sobre.
+- **Apoio** — Registo, Definições, Sobre.
 
 The row is 32 points high, full-bleed, with a 15-point icon at 18 and the label at 43. The
 selected row is the accent tint with a 3-point accent bar on its left edge; hover is the
 quieter surface. Rows have no rounded corners.
 
-A count sits at the right edge of the rows that measure something: running applications,
-running containers, documents, installed models, unread activity. A count is a fact, not a
-score. A row with no measurement shows no badge.
+A count sits at the right edge of the rows that measure something: documents, installed
+models, unread activity. A count is a fact, not a score. A row with no measurement shows no
+badge.
 
 The foot is 64 points: the lock and "Dados só neste computador", then the version and
 "sem telemetria".
@@ -97,8 +97,9 @@ the page below it starts where a person expects. `widgets::kpi_tiles` is the str
 
 Every page draws four, and the review checks each one:
 
-1. **unavailable** — Docker is not installed, Ollama is unreachable, there is no repository,
-   no Zotero: the reason and the next action, never zeros that look like data.
+1. **unavailable** — Ollama is unreachable, there is no repository, no Zotero, the PDF uses
+   a feature the reader does not implement: the reason and the next action, never zeros that
+   look like data.
 2. **empty** — running, nothing to show: what was checked, never "all clean".
 3. **busy** — a job running: the live line, a cancel button, and the rest of the page still
    works.
@@ -106,10 +107,9 @@ Every page draws four, and the review checks each one:
 
 ## Destructive actions
 
-A host-wide action (prune, stop all, remove containers, remove images) and a script that
-changes the machine open a dialog that names the exact command and asks for the word
-`yes`. A per-application stop or restart is a dialog with a plain confirmation, because the
-container's data stays where it is. The window never elevates itself.
+A script that changes the machine opens a dialog that names the exact script and asks for
+the word `yes`. A download or a conversion is not destructive: it writes a new file and
+says where it went. The window never elevates itself.
 
 ## The mark
 

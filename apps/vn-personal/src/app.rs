@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use vn_core::log::Level;
 use vnp_core::settings::AppConfig;
-use vnp_core::state::{DockerState, JobOutcome, Notice, Tone};
+use vnp_core::state::{JobOutcome, Notice, Tone};
 use vnp_ui::action::Action;
 use vnp_ui::{Page, Window, World};
 
@@ -33,7 +33,6 @@ impl App {
         paths: Paths,
         config: AppConfig,
         page: Option<Page>,
-        logs: Option<String>,
         guard: Option<InstanceGuard>,
         config_error: Option<String>,
     ) -> Self {
@@ -70,14 +69,8 @@ impl App {
         if let Some(page) = page {
             window.set_page(page);
         }
-        if let Some(container) = &logs {
-            window.logs_for = Some(container.clone());
-        }
         let data_dir = paths.data_dir.clone();
         let worker = Worker::spawn(paths, config);
-        if let Some(container) = logs {
-            worker.send(Action::DockerLogs(container));
-        }
         Self {
             window,
             world,
@@ -97,24 +90,6 @@ impl App {
 
     fn apply(&mut self, event: Event) {
         match event {
-            Event::Docker(state) => {
-                if matches!(state, DockerState::Down { .. } | DockerState::Denied { .. }) {
-                    self.world.apps = vnp_core::apps::AppId::ALL
-                        .into_iter()
-                        .map(|id| vnp_core::state::AppCard {
-                            id,
-                            state: vnp_core::state::AppRunState::Unknown,
-                            detail: None,
-                        })
-                        .collect();
-                }
-                if state.is_up() {
-                    self.world.docker_starting = false;
-                }
-                self.world.docker = state;
-            }
-            Event::DockerStarting(starting) => self.world.docker_starting = starting,
-            Event::Apps(cards) => self.world.apps = cards,
             Event::Sys(load) => self.world.system = load,
             Event::Git(load) => self.world.git = load,
             Event::Library(load) => self.world.library = load,
@@ -126,6 +101,23 @@ impl App {
             }
             Event::Downloads(load) => self.world.downloads = load,
             Event::DocProc(load) => self.world.docproc = load,
+            Event::DownloadStarted => {
+                self.world.download.running = true;
+                self.world.download.received = 0;
+                self.world.download.total = None;
+                self.world.download.file = None;
+                self.world.download.error = None;
+            }
+            Event::DownloadProgress { received, total } => {
+                self.world.download.running = true;
+                self.world.download.received = received;
+                self.world.download.total = total;
+            }
+            Event::DownloadFinished { file, error } => {
+                self.world.download.running = false;
+                self.world.download.file = file;
+                self.world.download.error = error;
+            }
             Event::Bib(state) => self.world.bib = state,
             Event::Ai(status) => {
                 if self.world.ai.selected.is_none()
@@ -189,7 +181,6 @@ impl App {
                 self.world.settings = *config;
                 self.window.apply_config(&self.world.settings);
             }
-            Event::Logs(text) => self.world.logs_text = text,
             Event::Net { lines, running } => {
                 self.world.net.lines = lines;
                 self.world.net.running = running;

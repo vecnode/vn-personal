@@ -5,7 +5,7 @@
 
 use vnp_core::dependencies::{Dependency, requirements};
 
-use crate::{docker, runner};
+use crate::runner;
 
 /// Ask the machine for every program the window can use.
 #[must_use]
@@ -18,20 +18,13 @@ pub fn check() -> Vec<Dependency> {
                 .map(|text| first_line(&text))
                 .filter(|line| !line.is_empty());
             let present = version.is_some() || runner::available(requirement.program);
-            let note = (requirement.program == "docker" && present).then(|| {
-                if docker::daemon_up().is_ok() {
-                    "daemon a responder".to_owned()
-                } else {
-                    "instalado, daemon parado".to_owned()
-                }
-            });
             Dependency {
                 program: requirement.program,
                 purpose: requirement.purpose,
                 required: requirement.required,
                 present,
                 version: version.unwrap_or_else(|| "—".to_owned()),
-                note,
+                note: None,
             }
         })
         .collect()

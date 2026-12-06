@@ -1,5 +1,8 @@
 # The vn-core 0.3.0 port — notes
 
+> **Historical.** `0.1.5` removes the Docker applications and the MCP contract this tree
+> still refers to; [`ARCHITECTURE.md`](ARCHITECTURE.md) is the current shape.
+
 **Version:** 0.1.4
 **Branch:** `port/vn-core-0.3.0`
 **Foundation:** `vecnode/vn-core` at tag `v0.3.0`, pinned in the workspace `Cargo.toml`.

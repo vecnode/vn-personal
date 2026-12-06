@@ -7,15 +7,15 @@ toolchains.
 
 vn-personal is the fourth application in the vecnode/vn suite, and the successor of the
 `vncli` CLI. It is a **pure-Rust, local-first desktop window** for the things a working
-machine accumulates: the PDFs in `library/`, the files a downloader leaves on the Desktop,
-the Docker containers that serve them, the local Ollama, and the scripts that keep the
-machine in order.
+machine accumulates: the PDFs in `library/`, the PDFs it converts from Markdown, the media
+it downloads to the Desktop, the local Ollama, and the scripts that keep the machine in
+order.
 
 It is also the `vn` command line, built from the same engine:
 
 ```bash
-vn app open library
-vn docker ps
+vn gui --page documents
+vn gui --page process
 vn sys info
 vn sys deps
 vn ai chat "what is running?"
@@ -40,10 +40,9 @@ assets/
   logo/                    the crystal in verdigris, BRAND.md, MANIFEST.toml
   fonts/                   Inter and JetBrains Mono (OFL)
   screenshots/             reference captures for the release notes and docs
-docs/                      ARCHITECTURE, UI, MCP-FUNCTIONS, PORT-PLAN
+docs/                      ARCHITECTURE, UI, PORT-PLAN
 scripts/                   the OS task scripts (unchanged from the CLI era)
 dotfiles/                  the two matched dotfile setups
-docker/                    library-portal, media-downloader, media-processor
 ```
 
 **Layering is a rule, not a suggestion.**
@@ -79,7 +78,8 @@ four audits:
 1. **unsafe** — no `unsafe {`, `unsafe fn` or `unsafe impl` in `crates/` or `apps/`.
 2. **layers** — `core` and `ui` contain no `std::fs`, `std::process`, `std::net`,
    `std::thread`.
-3. **dependencies** — no C binding and no TLS/HTTP client crate in `Cargo.lock`.
+3. **dependencies** — no C binding in the build graph; `reqwest`, `ring` and `aws-lc-sys`
+   are refused, while `rustls` is allowed only with the pure-Rust RustCrypto provider.
 4. **logo** — every file in `assets/logo/` matches its digest in `MANIFEST.toml`.
 
 CI runs once per change, on the pull request to `main`; `dev` and other branches run
@@ -89,9 +89,8 @@ nothing. See `.github/workflows/ci.yml`.
 
 ### Never crash
 
-A missing Docker daemon, a stopped Ollama, a malformed `portal.json`, a container that
-exits between the list and the inspect, or a full disk must produce an outcome a person can
-act on — never a panic.
+A stopped Ollama, a malformed `portal.json`, a PDF that will not parse, a download that
+times out, or a full disk must produce an outcome a person can act on — never a panic.
 
 - Non-test code never panics. No `unwrap()`, `expect()`, `panic!`, `unreachable!`,
   `todo!` or `unimplemented!`; the workspace lints deny all of them.
@@ -103,47 +102,47 @@ act on — never a panic.
 ### Never lie
 
 - A page with no data says so. Zeros that look like figures are a bug.
-- "Docker is not installed" is a state with a next action, not an empty table.
-- The Zotero writer and the MCP server are not in 0.1.4; the pages say that rather than
-  offering a button that does nothing.
+- "This PDF uses a feature the reader does not implement" is a state with a next action,
+  not an empty page.
+- The Zotero writer is not in 0.1.5; the page says that rather than offering a button that
+  does nothing.
 - If a documented promise stops being true, the documentation changes in the same commit.
 
 ### Never phone home
 
-- No HTTP client to the internet. The only HTTP is plain `http://` to the Ollama endpoint
-  on this machine, and the MCP server on `127.0.0.1`.
-- `xtask` fails the build if `reqwest`, `rustls`, `ring` or a similar crate enters
-  `Cargo.lock`.
+- The only HTTP clients are plain `http://` to Ollama on this machine and the downloader's
+  `rustls` client, which talks only to the address the person pasted.
+- `xtask` fails the build if `reqwest`, `ring`, `aws-lc-sys` or a similar C-backed crate
+  enters the build graph.
 - No telemetry, no update ping, no account.
 
 ### Never elevate
 
-The window runs unelevated. `docker` runs as the signed-in user; the task scripts prompt
-for whatever they need themselves. There is no service, driver or persistent privileged
-helper.
+The window runs unelevated. The task scripts prompt for whatever they need themselves.
+There is no service, driver or persistent privileged helper.
 
 ## The pages
 
-Fourteen, in four rail groups:
+Thirteen, in four rail groups:
 
 | Group | Pages |
 |---|---|
 | Geral | Resumo, Atividade |
-| Aplicações | Aplicações, Docker, Documentos, Transferências |
+| Aplicações | Documentos, Transferências, Processar |
 | Ferramentas | IA, Bibliografia, Rede, Sistema, Tarefas |
-| Apoio | MCP, Definições, Sobre |
+| Apoio | Registo, Definições, Sobre |
 
 Every page returns `Vec<Action>`; `apps/vn-personal/src/worker.rs` executes them. A page
-never writes, never spawns and never knows a docker flag.
+never writes, never spawns and never knows a shell flag.
 
 **A new page:** an arm in `Page` (`crates/ui/src/action.rs`), a branch in `pages::show`,
 the page function in one of the four page modules, and a capture in `assets/screenshots/`
 when the change should be shown in the release notes. If it needs a fact the world does not
 carry, the fact belongs in `World` and in the worker's reduction, not in the page.
 
-**A new application:** one arm in `AppId`, one in `plan()`, one in `AppId::ALL`. The plan
-carries image, build, lifecycle, hardening, ports, mounts, readiness and URL. `run_args`
-applies the security posture; no page sees it.
+**A new document tool:** the pure data and parsing go in `vnp-core` (a request type, a
+plan, a parser with tests); the machine work goes in `vnp-host`; the page returns an
+`Action` and the worker runs it as a job. There is no container to register.
 
 **A new task script:** drop the file in `scripts/` (and its pair in the other OS folder),
 add a `ScriptSpec` to `SCRIPTS`, a `Task` to `TASKS`, and a test that the task names a
@@ -153,27 +152,22 @@ script. `vn run <name>` and the Tarefas page both pick it up.
 the worker. The module that does the work lives in `vnp-core` for the data and the parsing
 and in `vnp-host` for the machine; the page shows "nativo" instead of a script path.
 
-## Docker posture
+## Document tools posture
 
-Every plan publishes its ports on `127.0.0.1`. Locally built images run with
-`--cap-drop ALL`, `--security-opt no-new-privileges` and a pid limit; on Linux the plans
-that bind-mount user folders also pass `--user $(uid):$(gid)`. Pulled vendor images keep
-their upstream entrypoint. Do not bypass `run_args`.
+There is no container. The reader, the Markdown converter and the downloader are modules
+in `vnp-host`, run as worker jobs with the same cancellation and log protocol as any other
+job.
 
-Readiness is an HTTP `GET /`, not a TCP connect: Docker Desktop's port proxy accepts a
-connection for a dead process. A container that exits during startup returns its last 15
-log lines, not a timeout.
+- **Reader:** `vn-pdf` enforces its budgets while reading; `hayro` draws one page at a
+  time. The path is resolved against `library/`; anything that leaves it is refused.
+- **Converter:** `pulldown-cmark` to HTML, `printpdf` to pages, a sibling temporary file
+  and a rename. The bundled fonts are the only fonts it needs.
+- **Downloader:** resolve once, validate every address, connect to the validated one,
+  revalidate redirects, cap the body, and write through a temporary file. Only `http` and
+  `https`; no JavaScript, no DRM, no transcoding.
 
-## The MCP contract
-
-Twelve tools, listed in `crates/core/src/mcp.rs` and documented in
-`docs/MCP-FUNCTIONS.md`. Five need approval: `stop_app`, `restart_app`,
-`docker_stop_all`, `docker_remove_containers`, `docker_remove_images`. Headless callers
-are denied automatically.
-
-The server itself is the next engine release. Do not add a tool without adding the row and
-the approval test; the count on the MCP page and the schema an external client sees must
-agree.
+Readiness is not a concept any more: a native module answers when its job ends, and a page
+shows the outcome the job returned.
 
 ## Conventions
 
@@ -195,8 +189,9 @@ agree.
 
 | Concern | File | Why it is subtle |
 |---|---|---|
-| App plans | `crates/core/src/apps.rs` | The security posture and the mount paths are the whole feature; one wrong flag is a container with the host's files and no capability drop. |
-| Readiness | `crates/host/src/apps.rs` | A TCP connect succeeds through Docker Desktop's proxy even when the process is dead. |
+| The reader | `crates/host/src/reader.rs` | The relative name is resolved against `library/`; `hayro` has no budget of its own, so the page size is capped before it allocates. |
+| The converter | `crates/host/src/docproc.rs` | The CSS the HTML layout engine accepts is a subset; a font family it cannot resolve silently falls back, so the bundled faces are passed by name. |
+| The downloader | `crates/host/src/media.rs` | The host is resolved once and every address is checked; a redirect is a new host and is checked again. HLS segments are concatenated, not remuxed. |
 | The runner | `crates/host/src/runner.rs` | A cancel must kill the group, not the child; the reader threads must end, and the outcome must be `Cancelled`, not `Failed`. |
 | Ollama | `crates/host/src/ollama.rs` | Chunked bodies, NDJSON, no TLS, a read timeout longer than a slow model's first token. |
 | Script paths | `crates/host/src/scripts.rs` | `.bat` via `cmd`, `.sh` via `wsl bash` on Windows, UNC refusal, no user string in a command line. |

@@ -1,7 +1,11 @@
 # vn-personal — the port plan
 
+> **Historical.** This is the plan the 0.1.x port followed. `0.1.5` removes the Docker
+> applications and the MCP contract described here; [`ARCHITECTURE.md`](ARCHITECTURE.md)
+> describes what the application is now.
+
 **Status:** proposal, written before the port; 0.1.2 implements the window, the CLI and the
-engine described here. The Zotero writer and the embedded MCP server remain.
+engine described here. The Zotero writer remains.
 **Goal:** turn this repository from a CLI + TUI (`vncli`, binary `vn`) into a suite
 application shaped like `vn-finance` and `vn-ranger`: a windowed, pure-Rust app
 (`vn-personal`), a pure domain crate, one world-access crate, a shared UI crate — and the

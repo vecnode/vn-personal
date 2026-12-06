@@ -12,14 +12,16 @@ use std::process::{Command, ExitCode};
 
 use sha2::{Digest, Sha256};
 
-/// Crates that would put a C library or a TLS stack in the binary.
-const BANNED_CRATES: [&str; 8] = [
+/// Crates that would put a C library or a non-Rust TLS stack in the binary. `rustls` itself
+/// is allowed: the downloader uses it with the pure-Rust `rustls-rustcrypto` provider, so
+/// no C compiler enters the build. `ring` and `aws-lc-rs` are still refused, because they
+/// would put C back in.
+const BANNED_CRATES: [&str; 7] = [
     "rusqlite",
     "libsqlite3-sys",
     "ring",
     "aws-lc-sys",
     "openssl-sys",
-    "rustls",
     "reqwest",
     "curl-sys",
 ];
@@ -166,12 +168,37 @@ fn audit_layers() -> Result<(), String> {
 }
 
 fn audit_dependencies() -> Result<(), String> {
-    let lock = std::fs::read_to_string("Cargo.lock").map_err(|error| error.to_string())?;
+    // The lock file lists optional dependencies that are never compiled (rustls names ring
+    // as an optional provider, for example). What matters is the graph cargo actually
+    // builds, on every target this workspace supports.
+    let output = Command::new("cargo")
+        .args([
+            "tree",
+            "--workspace",
+            "--edges",
+            "normal,build",
+            "--target",
+            "all",
+            "--prefix",
+            "none",
+            "--offline",
+        ])
+        .output()
+        .map_err(|error| format!("could not run cargo tree: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo tree failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let tree = String::from_utf8_lossy(&output.stdout);
     let mut names = BTreeSet::new();
-    for line in lock.lines() {
-        if let Some(rest) = line.strip_prefix("name = \"")
-            && let Some(name) = rest.strip_suffix('"')
-        {
+    for line in tree.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('[') || line.starts_with("warning:") {
+            continue;
+        }
+        if let Some(name) = line.split_whitespace().next() {
             names.insert(name.to_owned());
         }
     }
@@ -181,7 +208,7 @@ fn audit_dependencies() -> Result<(), String> {
         .collect();
     if !banned.is_empty() {
         return Err(format!(
-            "banned dependencies in Cargo.lock: {}",
+            "banned dependencies in the build graph: {}",
             banned
                 .iter()
                 .map(|name| name.as_str())
@@ -195,13 +222,13 @@ fn audit_dependencies() -> Result<(), String> {
         .collect();
     if c_sys.is_empty() {
         println!(
-            "xtask: dependency audit passed ({} crates, no C bindings)",
+            "xtask: dependency audit passed ({} crates in the build graph, no C bindings)",
             names.len()
         );
         Ok(())
     } else {
         Err(format!(
-            "C bindings in Cargo.lock: {}",
+            "C bindings in the build graph: {}",
             c_sys
                 .iter()
                 .map(|name| name.as_str())

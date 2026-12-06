@@ -4,7 +4,6 @@
 //! names a file path a page built from a command line, and nothing here is a process.
 
 use vn_ui::icons::Icon;
-use vnp_core::apps::AppId;
 use vnp_core::docproc::ConvertOptions;
 use vnp_core::settings::{AppConfig, Theme};
 use vnp_core::state::JobId;
@@ -17,10 +16,6 @@ pub enum Page {
     Overview,
     /// The activity log.
     Activity,
-    /// The Dockerized applications.
-    Apps,
-    /// Docker itself.
-    Docker,
     /// `library/`.
     Documents,
     /// The Desktop downloads.
@@ -52,8 +47,6 @@ pub enum Page {
 const PAGES: &[Page] = &[
     Page::Overview,
     Page::Activity,
-    Page::Apps,
-    Page::Docker,
     Page::Documents,
     Page::Downloads,
     Page::Process,
@@ -77,8 +70,6 @@ impl Page {
         match self {
             Self::Overview => "Resumo",
             Self::Activity => "Atividade",
-            Self::Apps => "Aplicações",
-            Self::Docker => "Docker",
             Self::Documents => "Documentos",
             Self::Downloads => "Transferências",
             Self::Process => "Processar",
@@ -99,8 +90,6 @@ impl Page {
         match self {
             Self::Overview => "O que está a correr, o que abriu e o que precisa de atenção.",
             Self::Activity => "Tudo o que a aplicação fez, linha a linha.",
-            Self::Apps => "As aplicações locais que vivem em Docker.",
-            Self::Docker => "Contentores, imagens e o espaço que ocupam.",
             Self::Documents => "Os PDFs na tua biblioteca, com os seus metadados.",
             Self::Downloads => "O que o descarregador deixou no Ambiente de Trabalho.",
             Self::Process => "Ficheiros Markdown transformados em PDF, dentro desta janela.",
@@ -120,7 +109,7 @@ impl Page {
     pub fn group(self) -> &'static str {
         match self {
             Self::Overview | Self::Activity => "Geral",
-            Self::Apps | Self::Docker | Self::Documents | Self::Downloads | Self::Process => "Aplicações",
+            Self::Documents | Self::Downloads | Self::Process => "Aplicações",
             Self::Ai | Self::Bibliography | Self::Network | Self::System | Self::Tasks => "Ferramentas",
             Self::Log | Self::Settings | Self::About => "Apoio",
         }
@@ -132,8 +121,6 @@ impl Page {
         match self {
             Self::Overview => "overview",
             Self::Activity => "activity",
-            Self::Apps => "apps",
-            Self::Docker => "docker",
             Self::Documents => "documents",
             Self::Downloads => "downloads",
             Self::Process => "process",
@@ -154,8 +141,6 @@ impl Page {
         match self {
             Self::Overview => Icon::Dashboard,
             Self::Activity => Icon::Activity,
-            Self::Apps => Icon::Apps,
-            Self::Docker => Icon::Container,
             Self::Documents => Icon::Document,
             Self::Downloads => Icon::Download,
             Self::Process => Icon::Document,
@@ -221,30 +206,6 @@ pub enum Action {
     RefreshAll,
     /// Forget the activity log in memory.
     ClearOutput,
-    /// Re-read Docker.
-    RefreshDocker,
-    /// Start Docker Desktop or the daemon.
-    StartDocker,
-    /// Open an application.
-    OpenApp(AppId),
-    /// Stop an application.
-    StopApp(AppId),
-    /// Stop and open an application again.
-    RestartApp(AppId),
-    /// Open one container's logs.
-    DockerLogs(String),
-    /// Start one container.
-    DockerStart(String),
-    /// Stop one container.
-    DockerStop(String),
-    /// `docker system prune -af`.
-    DockerPrune,
-    /// Stop every container.
-    DockerStopAll,
-    /// Remove every container.
-    DockerRemoveContainers,
-    /// Remove every image.
-    DockerRemoveImages,
     /// Open one document in the reader.
     OpenDocument(String),
     /// Show another page of the open document.
@@ -260,8 +221,8 @@ pub enum Action {
         /// Page size, type size, margin and link colour.
         options: ConvertOptions,
     },
-    /// Open the media downloader.
-    OpenDownloader,
+    /// Download the media a link points at.
+    DownloadMedia(String),
     /// Open a path with the OS handler.
     OpenPath(String),
     /// Reveal a path in the file manager.
@@ -334,14 +295,13 @@ mod tests {
     }
 
     #[test]
-    fn the_fourteen_pages_that_existed_still_resolve() {
+    fn the_pages_that_existed_still_resolve() {
         for slug in [
             "overview",
             "activity",
-            "apps",
-            "docker",
             "documents",
             "downloads",
+            "process",
             "ai",
             "bibliography",
             "network",

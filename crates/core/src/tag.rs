@@ -2,7 +2,7 @@
 //!
 //! The foundation classifies a line by what it *is* — a command, a failure, ordinary
 //! output on one stream or the other. This application also prefixes some of the lines it
-//! writes with a marker in square brackets (`[DOCKER]`, `[AI]`, …) so the activity page
+//! writes with a marker in square brackets (`[AI]`, `[BIB]`, …) so the activity page
 //! can colour and group them. Those markers are this application's vocabulary, not the
 //! suite's: the foundation has no `Tag` enum, and adding one would make every other
 //! application carry a word it never writes.
@@ -16,8 +16,6 @@ use vn_core::output::{LogEntry, Stream};
 /// A marker a line begins with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tag {
-    /// `[DOCKER]`
-    Docker,
     /// `[AI]` or `[OLLAMA]`
     Ai,
     /// `[SCRIPT]`
@@ -32,9 +30,7 @@ pub enum Tag {
 #[must_use]
 pub fn tag(text: &str) -> Option<Tag> {
     let text = text.trim_start();
-    if text.starts_with("[DOCKER]") {
-        Some(Tag::Docker)
-    } else if text.starts_with("[AI]") || text.starts_with("[OLLAMA]") {
+    if text.starts_with("[AI]") || text.starts_with("[OLLAMA]") {
         Some(Tag::Ai)
     } else if text.starts_with("[SCRIPT]") {
         Some(Tag::Script)
@@ -69,7 +65,6 @@ mod tests {
 
     #[test]
     fn every_marker_is_recognised() {
-        assert_eq!(tag("[DOCKER] pull ok"), Some(Tag::Docker));
         assert_eq!(tag("[AI] thinking"), Some(Tag::Ai));
         assert_eq!(tag("[OLLAMA] model loaded"), Some(Tag::Ai));
         assert_eq!(tag("[SCRIPT] done"), Some(Tag::Script));
@@ -79,8 +74,8 @@ mod tests {
 
     #[test]
     fn a_plain_line_carries_no_marker() {
-        assert_eq!(tag("docker pull nginx"), None);
-        assert!(!is_tagged("docker pull nginx"));
+        assert_eq!(tag("nothing here"), None);
+        assert!(!is_tagged("nothing here"));
         assert!(is_tagged("  [AI] indented still counts"));
     }
 
@@ -96,7 +91,7 @@ mod tests {
     #[test]
     fn a_failure_marker_still_wins_over_the_stream() {
         assert!(matches!(
-            classify(Stream::Stdout, "[ERROR] docker is not running"),
+            classify(Stream::Stdout, "[ERROR] nothing is running"),
             LogEntry::Error(_)
         ));
     }

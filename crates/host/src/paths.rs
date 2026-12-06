@@ -90,11 +90,11 @@ impl Paths {
     ///
     /// # Errors
     ///
-    /// No folder with both `scripts/` and `docker/` was found.
+    /// No folder with `scripts/` was found.
     pub fn require_repo(&self) -> anyhow::Result<PathBuf> {
         self.repo_root.clone().ok_or_else(|| {
             anyhow::anyhow!(
-                "could not locate the vn-personal repository (a folder with scripts/ and docker/). \
+                "could not locate the vn-personal repository (a folder with scripts/). \
                  Run inside it, or set VN_PERSONAL_REPO_ROOT"
             )
         })
@@ -132,10 +132,10 @@ pub fn detect_repo_root(override_path: Option<&Path>) -> Option<PathBuf> {
     None
 }
 
-/// Whether a folder has the two directories a distribution ships.
+/// Whether a folder has the directory a distribution ships its scripts in.
 #[must_use]
 pub fn looks_like_repo(path: &Path) -> bool {
-    path.join("scripts").is_dir() && path.join("docker").is_dir()
+    path.join("scripts").is_dir()
 }
 
 #[cfg(test)]
@@ -174,7 +174,6 @@ mod tests {
             .expect("a temporary directory");
         assert!(!looks_like_repo(directory.path()));
         std::fs::create_dir_all(directory.path().join("scripts")).expect("scripts");
-        std::fs::create_dir_all(directory.path().join("docker")).expect("docker");
         assert!(looks_like_repo(directory.path()));
     }
 }

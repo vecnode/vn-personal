@@ -5,7 +5,7 @@ use std::path::Path;
 use egui::{RichText, Ui};
 
 use vn_core::bytes::{format_bytes, percent};
-use vnp_core::state::{AiStatus, BibState, DockerState, GitReport, Load, SysFacts};
+use vnp_core::state::{AiStatus, BibState, GitReport, Load, SysFacts};
 
 use crate::action::Action;
 use crate::app::{Confirm, Window};
@@ -81,7 +81,7 @@ pub fn ai(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                 "Modelo",
                 None,
                 Some(
-                    "A conversa usa o modelo escolhido. Só os modelos com ferramentas conseguem chamar o Docker e o sistema.",
+                    "A conversa usa o modelo escolhido. Só os modelos com ferramentas conseguem chamar o sistema.",
                 ),
             );
             ui.horizontal_wrapped(|ui| {
@@ -686,7 +686,7 @@ fn git_table(ui: &mut Ui, report: &GitReport) {
 /// The tasks: the scripts that remain, and the ones that live in the process.
 ///
 /// A native task shows what its last run found, right under the row — the dependency table,
-/// the peripherals, the Ollama or Docker state — instead of leaving the answer in the
+/// the peripherals or the Ollama state — instead of leaving the answer in the
 /// activity log. The script rows still name their file, because that is what they run.
 pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
@@ -778,12 +778,6 @@ fn native_status(native: Option<vnp_core::scripts::NativeTask>, world: &World) -
             AiStatus::Off { .. } => Some(("não responde".to_owned(), Tone::Danger)),
             AiStatus::Unknown => None,
         },
-        NativeTask::DockerOpen => Some(match &world.docker {
-            DockerState::Up { .. } => ("a responder".to_owned(), Tone::Ok),
-            DockerState::Denied { .. } => ("acesso recusado".to_owned(), Tone::Warn),
-            DockerState::Down { .. } => ("não responde".to_owned(), Tone::Danger),
-            DockerState::Unknown => return None,
-        }),
         NativeTask::Dependencies | NativeTask::Peripherals => None,
     }
 }
@@ -835,7 +829,7 @@ fn native_result(ui: &mut Ui, native: vnp_core::scripts::NativeTask, world: &Wor
                 fact(ui, kind.label(), &names.join(" · "));
             }
         }
-        NativeTask::OllamaCheck | NativeTask::OllamaOpen | NativeTask::DockerOpen => {}
+        NativeTask::OllamaCheck | NativeTask::OllamaOpen => {}
     }
 }
 
@@ -918,24 +912,6 @@ mod tests {
         let mut world = World::default();
         assert!(native_status(None, &world).is_none());
         assert!(native_status(Some(NativeTask::Dependencies), &world).is_none());
-        assert!(native_status(Some(NativeTask::DockerOpen), &world).is_none());
-
-        world.docker = DockerState::Up {
-            containers: Vec::new(),
-            images: 0,
-            disk: None,
-        };
-        assert_eq!(
-            native_status(Some(NativeTask::DockerOpen), &world),
-            Some(("a responder".to_owned(), Tone::Ok))
-        );
-        world.docker = DockerState::Denied {
-            reason: "pipe".to_owned(),
-        };
-        assert_eq!(
-            native_status(Some(NativeTask::DockerOpen), &world),
-            Some(("acesso recusado".to_owned(), Tone::Warn))
-        );
 
         world.ai.status = AiStatus::Ready {
             host: "http://127.0.0.1:11434".to_owned(),

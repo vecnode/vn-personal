@@ -8,9 +8,6 @@
 //! `vn_core::notice`. The values re-exported here keep the paths this workspace already
 //! uses; there is no second copy to drift.
 
-use crate::apps::AppId;
-use crate::docker::ContainerRow;
-
 pub use vn_core::job::{JobId, JobOutcome, JobRow, Progress};
 pub use vn_core::notice::{Notice, Tone};
 
@@ -44,99 +41,6 @@ impl<T> Load<T> {
         match self {
             Self::Failed(reason) => Some(reason),
             _ => None,
-        }
-    }
-}
-
-/// How an application's container currently stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppRunState {
-    /// Docker has not been asked yet.
-    Unknown,
-    /// No container with that name.
-    Absent,
-    /// The container exists but is not running.
-    Stopped,
-    /// The container is running.
-    Running,
-    /// The container is running and its port answered.
-    Ready,
-    /// A build or a start is in progress.
-    Building,
-}
-
-impl AppRunState {
-    /// The word the page shows.
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Unknown => "unknown",
-            Self::Absent => "not created",
-            Self::Stopped => "stopped",
-            Self::Running => "running",
-            Self::Ready => "ready",
-            Self::Building => "working",
-        }
-    }
-
-    /// Whether Open should be offered.
-    #[must_use]
-    pub fn can_open(self) -> bool {
-        !matches!(self, Self::Building)
-    }
-}
-
-/// One application card.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AppCard {
-    /// Which application.
-    pub id: AppId,
-    /// Its state.
-    pub state: AppRunState,
-    /// A sentence that explains the state, when it needs one.
-    pub detail: Option<String>,
-}
-
-/// Docker, as the page needs it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum DockerState {
-    /// Not asked yet.
-    #[default]
-    Unknown,
-    /// The daemon is not answering.
-    Down {
-        /// Why, and what to do.
-        reason: String,
-    },
-    /// Docker is running, but this process may not open its named pipe.
-    Denied {
-        /// Why, and what to do.
-        reason: String,
-    },
-    /// The daemon answered.
-    Up {
-        /// Every container docker knows.
-        containers: Vec<ContainerRow>,
-        /// The image count.
-        images: usize,
-        /// `docker system df`, as docker prints it.
-        disk: Option<String>,
-    },
-}
-
-impl DockerState {
-    /// Whether the daemon is answering.
-    #[must_use]
-    pub fn is_up(&self) -> bool {
-        matches!(self, Self::Up { .. })
-    }
-
-    /// The running containers.
-    #[must_use]
-    pub fn running(&self) -> usize {
-        match self {
-            Self::Up { containers, .. } => containers.iter().filter(|row| row.is_running()).count(),
-            _ => 0,
         }
     }
 }

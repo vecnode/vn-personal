@@ -8,7 +8,7 @@ The launchers and the OS task scripts.
 |---|---|
 | `run.bat` / `run.sh` | build the release window (`-p vn-personal`) and open it |
 | `run_cli.bat` / `run_cli.sh` | build the CLI (`-p vn`), install RustScan if it is missing, and run it |
-| `distribute_cli.bat` / `distribute_cli.sh` | package `vn-personal`, `vn`, the docs, the scripts, the Docker contexts and the licences into one folder |
+| `distribute_cli.bat` / `distribute_cli.sh` | package `vn-personal`, `vn`, the docs, the scripts and the licences into one folder |
 
 ## Task scripts
 
@@ -21,5 +21,5 @@ comes from the window.
 | `win11/` | Windows 11 |
 | `ubuntu22/` | Ubuntu 22.04 |
 
-Dependencies: curl, git, jq, docker and rustscan (`cargo install rustscan`, which the CLI
-launcher does once).
+Dependencies: curl, git, jq and rustscan (`cargo install rustscan`, which the CLI
+launcher does once). There is no Docker, `yt-dlp` or ffmpeg to install.

@@ -13,7 +13,7 @@ rust-version = "1.95"
 repository = "https://github.com/vecnode/vn-personal"
 homepage = "https://github.com/vecnode/vn-personal"
 authors = ["vecnode"]
-keywords = ["personal", "documents", "docker", "egui", "local-first"]
+keywords = ["personal", "documents", "pdf", "egui", "local-first"]
 categories = ["gui", "command-line-utilities"]
 
 # The "safe Rust" promise in machine-checkable form. `unsafe_code = "forbid"` covers every
@@ -64,6 +64,12 @@ tempfile = "3.27"
 hayro = "0.9"
 pulldown-cmark = "0.13"
 printpdf = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-rustcrypto = "0.1.0-pre.0"
+webpki-roots = "1.0"
+url = "2.5"
+scraper = "0.29"
+m3u8-rs = "6.0"
 
 # The interface, pinned to the versions the rest of the suite draws with.
 egui = "0.37.0"

@@ -1,7 +1,7 @@
 //! One way to start a process: `vn_platform::runner`, in this application's error shape.
 //!
 //! Every child owns its own process group (a job object on Windows), so cancelling a job
-//! or closing the window kills everything it spawned — a `docker build`, a `yt-dlp`, a
+//! or closing the window kills everything it spawned — a conversion, a download, a
 //! shell script — rather than leaving it orphaned. That policy, and the three entry points
 //! that carry it, belong to the suite and are re-exported here.
 //!

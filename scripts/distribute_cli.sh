@@ -21,7 +21,7 @@ mkdir -p "$DIST"
 
 cp target/release/vn-personal target/release/vn "$DIST"/
 cp README.md LICENSE NOTICE THIRD-PARTY-NOTICES.md "$DIST"/
-cp -R docs scripts docker dotfiles "$DIST"/
+cp -R docs scripts dotfiles "$DIST"/
 
 echo
 echo "Distribution ready: $DIST"

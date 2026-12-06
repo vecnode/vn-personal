@@ -10,16 +10,15 @@ use std::thread;
 use std::time::Duration;
 
 use vn_core::output::LogEntry;
-use vnp_core::apps::AppId;
 use vnp_core::docproc::{ConvertOptions, ConvertReport};
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
-    AiStatus, AppCard, BibState, ChatRole, ChatTurn, DockerState, DownloadsState, GitReport, JobId,
-    JobOutcome, JobRow, LibraryState, Load, ReaderDocument, RenderedPage, SysFacts, Tone,
+    AiStatus, BibState, ChatRole, ChatTurn, DownloadsState, GitReport, JobId, JobOutcome, JobRow,
+    LibraryState, Load, ReaderDocument, RenderedPage, SysFacts, Tone,
 };
 
 use vnp_host::{
-    apps, bib, browser, dependencies, docker, docproc, downloads, git, github, library, net, ollama, paths,
+    bib, browser, dependencies, docproc, downloads, git, github, library, media, net, ollama, paths,
     peripherals, reader, scripts, store, sys,
 };
 use vnp_ui::Action;
@@ -27,12 +26,6 @@ use vnp_ui::Action;
 /// What the worker tells the window.
 #[derive(Debug)]
 pub enum Event {
-    /// Docker and its containers.
-    Docker(DockerState),
-    /// Docker Desktop is being started and the engine has not answered yet.
-    DockerStarting(bool),
-    /// The three cards.
-    Apps(Vec<AppCard>),
     /// The machine.
     Sys(Load<SysFacts>),
     /// The repositories.
@@ -54,6 +47,22 @@ pub enum Event {
     Downloads(Load<DownloadsState>),
     /// The last Markdown-to-PDF run.
     DocProc(Load<ConvertReport>),
+    /// A media download started.
+    DownloadStarted,
+    /// Bytes written so far.
+    DownloadProgress {
+        /// Bytes written.
+        received: u64,
+        /// The server's content length, when it said.
+        total: Option<u64>,
+    },
+    /// A media download finished, one way or the other.
+    DownloadFinished {
+        /// The file that was written.
+        file: Option<String>,
+        /// Why it failed.
+        error: Option<String>,
+    },
     /// The bibliography.
     Bib(BibState),
     /// Ollama.
@@ -80,8 +89,6 @@ pub enum Event {
     Notice(String, Tone),
     /// A configuration change.
     Config(Box<AppConfig>),
-    /// A container's logs.
-    Logs(String),
     /// The network scan's lines and whether it is running.
     Net { lines: Vec<String>, running: bool },
     /// One network line.
@@ -207,7 +214,6 @@ impl State {
     }
 
     fn refresh_async(&self) {
-        self.refresh_docker();
         let events = self.events.clone();
         thread::spawn(move || {
             let _ = events.send(Event::Sys(Load::Loading));
@@ -237,50 +243,6 @@ impl State {
         let config = self.config.clone();
         thread::spawn(move || {
             let _ = fetch_ai(events, config);
-        });
-    }
-
-    fn refresh_docker(&self) {
-        let events = self.events.clone();
-        thread::spawn(move || fetch_docker(events));
-    }
-
-    /// Open Docker Desktop and wait for the engine, so the click ends in a state rather
-    /// than in a two-second guess.
-    fn start_docker(&self) {
-        let _ = self.events.send(Event::DockerStarting(true));
-        match apps::start_docker() {
-            Ok(message) => self.notice(message, Tone::Slate),
-            Err(error) => {
-                let _ = self.events.send(Event::DockerStarting(false));
-                self.notice(error.to_string(), Tone::Danger);
-                return;
-            }
-        }
-        let events = self.events.clone();
-        thread::spawn(move || {
-            // A cold Docker Desktop takes tens of seconds before the engine answers;
-            // on a slow machine it is closer to two minutes.
-            let mut up = false;
-            for _ in 0..60 {
-                thread::sleep(Duration::from_secs(2));
-                if docker::daemon_up().is_ok() {
-                    up = true;
-                    break;
-                }
-            }
-            let _ = events.send(Event::DockerStarting(false));
-            let _ = events.send(Event::Notice(
-                if up {
-                    "Docker está a responder.".to_owned()
-                } else {
-                    "O Docker Desktop ainda não respondeu. Abre a janela dele e confirma que o \
-                     motor arrancou, ou volta a tentar."
-                        .to_owned()
-                },
-                if up { Tone::Ok } else { Tone::Danger },
-            ));
-            fetch_docker(events);
         });
     }
 
@@ -341,54 +303,12 @@ impl State {
                 self.refresh_static();
                 self.refresh_async();
             }
-            Action::RefreshDocker => self.refresh_docker(),
-            Action::StartDocker => self.start_docker(),
-            Action::OpenApp(id) => self.open_app(id, false),
-            Action::StopApp(id) => self.stop_app(id),
-            Action::RestartApp(id) => {
-                self.stop_app(id);
-                self.open_app(id, false);
-            }
-            Action::DockerLogs(name) => {
-                let events = self.events.clone();
-                thread::spawn(move || {
-                    let text = docker::logs_tail(&name, 300)
-                        .unwrap_or_else(|error| format!("Could not read the log: {error}"));
-                    let _ = events.send(Event::Logs(text));
-                });
-            }
-            Action::DockerStart(name) => {
-                match docker::start(&name) {
-                    Ok(()) => self.notice(format!("Started {name}."), Tone::Ok),
-                    Err(error) => self.notice(error.to_string(), Tone::Danger),
-                }
-                self.refresh_docker();
-            }
-            Action::DockerStop(name) => {
-                match docker::stop(&name) {
-                    Ok(()) => self.notice(format!("Stopped {name}."), Tone::Ok),
-                    Err(error) => self.notice(error.to_string(), Tone::Danger),
-                }
-                self.refresh_docker();
-            }
-            Action::DockerPrune => self.maintenance("Pruning Docker", |report| docker::prune(report)),
-            Action::DockerStopAll => {
-                self.maintenance("Stopping every container", |report| docker::stop_all(report));
-            }
-            Action::DockerRemoveContainers => {
-                self.maintenance("Removing every container", |report| {
-                    docker::remove_containers(report)
-                });
-            }
-            Action::DockerRemoveImages => {
-                self.maintenance("Removing every image", |report| docker::remove_images(report));
-            }
             Action::OpenDocument(rel) => self.open_document(rel),
             Action::ReaderPage(page) => self.reader_page(page),
             Action::ReaderZoom(zoom) => self.reader_zoom(zoom),
             Action::ReaderClose => self.reader_close(),
             Action::ConvertMarkdown { input, options } => self.convert_markdown(&input, options),
-            Action::OpenDownloader => self.open_app(AppId::MediaDownloader, false),
+            Action::DownloadMedia(url) => self.download_media(&url),
             Action::OpenPath(path) => self.open_path(&path),
             Action::RevealPath(path) => {
                 if let Err(error) = browser::reveal(std::path::Path::new(&path)) {
@@ -529,6 +449,39 @@ impl State {
         }
     }
 
+    /// Download the media a link points at into the Desktop.
+    fn download_media(&mut self, url: &str) {
+        let desktop = self.paths.desktop.clone();
+        let events = self.events.clone();
+        let url = url.to_owned();
+        let label = "Descarregar".to_owned();
+        let _ = events.send(Event::DownloadStarted);
+        self.spawn_job(label, move |cancel, report| {
+            let result = media::download(&url, &desktop, cancel, &mut |received, total| {
+                let _ = events.send(Event::DownloadProgress { received, total });
+            });
+            match result {
+                Ok(path) => {
+                    report(LogEntry::Info(format!(
+                        "[DOWNLOADS] guardado em {}",
+                        path.display()
+                    )));
+                    let _ = events.send(Event::DownloadFinished {
+                        file: Some(path.display().to_string()),
+                        error: None,
+                    });
+                }
+                Err(error) => {
+                    report(LogEntry::Error(format!("[DOWNLOADS] {error}")));
+                    let _ = events.send(Event::DownloadFinished {
+                        file: None,
+                        error: Some(error.to_string()),
+                    });
+                }
+            }
+        });
+    }
+
     /// Convert a Markdown file or folder to PDF on the Desktop.
     fn convert_markdown(&mut self, input: &str, options: ConvertOptions) {
         let paths = self.paths.clone();
@@ -596,51 +549,6 @@ impl State {
                 }
             }
         });
-    }
-
-    fn open_app(&mut self, id: AppId, no_open: bool) {
-        let paths = self.paths.clone();
-        let events = self.events.clone();
-        let preference = self.config.ui.browser;
-        let label = format!("Open {}", id.title());
-        self.spawn_job(label, move |cancel, report| {
-            let result = apps::open(id, &paths, no_open, preference, cancel, report);
-            if let Err(error) = result {
-                report(LogEntry::Error(error.to_string()));
-            }
-            if let Ok(rows) = docker::ps_all() {
-                let _ = events.send(Event::Apps(apps::cards(Some(&rows))));
-            }
-        });
-        self.refresh_docker();
-    }
-
-    fn stop_app(&mut self, id: AppId) {
-        let events = self.events.clone();
-        let result = apps::stop(id, &mut |entry| {
-            let _ = events.send(Event::Line(entry));
-        });
-        if let Err(error) = result {
-            let _ = events.send(Event::Notice(error.to_string(), Tone::Danger));
-        }
-        self.refresh_docker();
-    }
-
-    fn maintenance(
-        &mut self,
-        label: &str,
-        work: impl FnOnce(&mut dyn FnMut(&str)) -> anyhow::Result<()> + Send + 'static,
-    ) {
-        let events = self.events.clone();
-        let label = label.to_owned();
-        self.spawn_job(label, move |_cancel, report| {
-            let mut text = |line: &str| report(LogEntry::Info(line.to_owned()));
-            if let Err(error) = work(&mut text) {
-                report(LogEntry::Error(error.to_string()));
-            }
-            let _ = events;
-        });
-        self.refresh_docker();
     }
 
     fn spawn_job(
@@ -812,7 +720,6 @@ impl State {
             NativeTask::Peripherals => self.check_peripherals(),
             NativeTask::OllamaCheck => self.check_ollama(),
             NativeTask::OllamaOpen => self.start_ollama(),
-            NativeTask::DockerOpen => self.start_docker(),
         }
     }
 
@@ -1006,52 +913,6 @@ impl State {
 /// The pixel width a page is rendered at, for a zoom.
 fn render_width(zoom: f32) -> u32 {
     (760.0 * zoom).clamp(400.0, 2400.0) as u32
-}
-
-/// Read Docker and tell the window what it found.
-///
-/// A free function rather than a method: the wait after `Iniciar Docker` runs on its own
-/// thread with no `State` to borrow, and it still has to finish with a real snapshot.
-fn fetch_docker(events: mpsc::Sender<Event>) {
-    let state = match docker::daemon_up() {
-        Err(error) if docker::access_denied(&error) => DockerState::Denied {
-            reason: docker::permission_hint(),
-        },
-        Err(error) => DockerState::Down {
-            reason: error.to_string(),
-        },
-        Ok(()) => match docker::ps_all() {
-            Ok(containers) => {
-                let images = docker::image_count().unwrap_or(0);
-                let disk = docker::disk_usage().ok();
-                let apps = apps::cards(Some(&containers));
-                let _ = events.send(Event::Apps(apps));
-                let _ = events.send(Event::Line(LogEntry::Info(format!(
-                    "[DOCKER] [OK] daemon a responder · {} contentor(es) · {} imagem(ns)",
-                    containers.len(),
-                    images
-                ))));
-                DockerState::Up {
-                    containers,
-                    images,
-                    disk,
-                }
-            }
-            Err(error) if docker::access_denied(&error) => DockerState::Denied {
-                reason: docker::permission_hint(),
-            },
-            Err(error) => DockerState::Down {
-                reason: error.to_string(),
-            },
-        },
-    };
-    match &state {
-        DockerState::Down { reason } | DockerState::Denied { reason } => {
-            let _ = events.send(Event::Line(LogEntry::Error(format!("[DOCKER] {reason}"))));
-        }
-        DockerState::Up { .. } | DockerState::Unknown => {}
-    }
-    let _ = events.send(Event::Docker(state));
 }
 
 /// Read Ollama and tell the window what it found.

@@ -1,6 +1,6 @@
 [package]
 name = "vnp-core"
-description = "vn-personal's domain: app registry, docker argv, script catalogue, settings and the shared state types"
+description = "vn-personal's domain: document requests, script catalogue, settings and the shared state types"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
