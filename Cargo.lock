@@ -2528,6 +2528,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3913,6 +3915,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "glyph-names",
+ "image",
  "lopdf",
  "rust-fontconfig",
  "serde",
@@ -5404,6 +5407,7 @@ dependencies = [
  "anyhow",
  "directories",
  "hayro",
+ "image",
  "m3u8-rs",
  "printpdf",
  "pulldown-cmark",

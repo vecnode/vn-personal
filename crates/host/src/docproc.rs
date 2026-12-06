@@ -118,11 +118,11 @@ fn convert_one(
     let text = text.trim_start_matches('\u{feff}');
     let (title, body) = split_frontmatter(text);
     let (body, images) = collect_images(body, source, report)?;
-    let html = render_html(body, options, title.as_deref());
+    let html = render_html(body, options, title.as_deref(), &images.dimensions);
     let page = page_options(options);
 
     let mut warnings: Vec<PdfWarnMsg> = Vec::new();
-    let document = PdfDocument::from_html(&html, &images, fonts, &page, &mut warnings)
+    let document = PdfDocument::from_html(&html, &images.bytes, fonts, &page, &mut warnings)
         .map_err(|error| anyhow::anyhow!("the PDF engine refused {}: {error}", source.display()))?;
     let mut save_warnings: Vec<PdfWarnMsg> = Vec::new();
     let bytes = document.save(&PdfSaveOptions::default(), &mut save_warnings);
@@ -230,12 +230,19 @@ fn split_frontmatter(text: &str) -> (Option<String>, &str) {
 }
 
 /// Read every local image a document names, keyed by the name the HTML uses.
+/// The images a document names: the bytes to embed and the size to draw them at.
+struct CollectedImages {
+    bytes: BTreeMap<String, Base64OrRaw>,
+    dimensions: BTreeMap<String, (u32, u32)>,
+}
+
 fn collect_images<'a>(
     markdown: &'a str,
     source: &Path,
     report: &mut dyn FnMut(LogEntry),
-) -> anyhow::Result<(&'a str, BTreeMap<String, Base64OrRaw>)> {
+) -> anyhow::Result<(&'a str, CollectedImages)> {
     let mut images = BTreeMap::new();
+    let mut dimensions = BTreeMap::new();
     let base = source.parent().unwrap_or(source);
     let parser = Parser::new_ext(markdown, markdown_options()).filter_map(|event| {
         if let pulldown_cmark::Event::Start(pulldown_cmark::Tag::Image { dest_url, .. }) = event {
@@ -277,10 +284,39 @@ fn collect_images<'a>(
             continue;
         }
         if let Ok(bytes) = std::fs::read(&path) {
+            if let Some(size) = image_size(&bytes) {
+                dimensions.insert(destination.clone(), size);
+            } else {
+                report(LogEntry::Info(format!(
+                    "[DOC] image could not be measured: {}",
+                    path.display()
+                )));
+            }
             images.insert(destination, Base64OrRaw::Raw(bytes));
         }
     }
-    Ok((markdown, images))
+    Ok((
+        markdown,
+        CollectedImages {
+            bytes: images,
+            dimensions,
+        },
+    ))
+}
+
+/// The width and height to draw an image at, capped to the text column.
+fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let scale = (600.0 / width as f32).min(1.0);
+    let width = (width as f32 * scale).round().max(1.0) as u32;
+    let height = (height as f32 * scale).round().max(1.0) as u32;
+    Some((width, height))
 }
 
 fn markdown_options() -> Options {
@@ -294,10 +330,20 @@ fn markdown_options() -> Options {
 }
 
 /// The HTML the page is laid out from.
-fn render_html(markdown: &str, options: &ConvertOptions, title: Option<&str>) -> String {
+fn render_html(
+    markdown: &str,
+    options: &ConvertOptions,
+    title: Option<&str>,
+    dimensions: &BTreeMap<String, (u32, u32)>,
+) -> String {
     let parser = Parser::new_ext(markdown, markdown_options());
     let mut body = String::new();
     html::push_html(&mut body, parser);
+    for (destination, (width, height)) in dimensions {
+        let from = format!("src=\"{destination}\"");
+        let to = format!("src=\"{destination}\" style=\"width:{width}px;height:{height}px\"");
+        body = body.replace(&from, &to);
+    }
     let title = title.map(|title| format!("<h1 class=\"doc-title\">{}</h1>", escape_html(title)));
     let title = title.unwrap_or_default();
     format!(
@@ -399,14 +445,37 @@ mod tests {
 
     #[test]
     fn headings_become_html() {
-        let html = render_html("# Title\n\nText **bold**", &ConvertOptions::default(), None);
+        let html = render_html(
+            "# Title\n\nText **bold**",
+            &ConvertOptions::default(),
+            None,
+            &BTreeMap::new(),
+        );
         assert!(html.contains("<h1>Title</h1>"));
         assert!(html.contains("<strong>bold</strong>"));
     }
 
     #[test]
+    fn an_image_gets_an_explicit_size() {
+        let mut dimensions = BTreeMap::new();
+        dimensions.insert("mark.png".to_owned(), (100, 50));
+        let html = render_html(
+            "![the mark](mark.png)",
+            &ConvertOptions::default(),
+            None,
+            &dimensions,
+        );
+        assert!(html.contains("style=\"width:100px;height:50px\""));
+    }
+
+    #[test]
     fn a_title_is_escaped() {
-        let html = render_html("body", &ConvertOptions::default(), Some("<A & B>"));
+        let html = render_html(
+            "body",
+            &ConvertOptions::default(),
+            Some("<A & B>"),
+            &BTreeMap::new(),
+        );
         assert!(html.contains("&lt;A &amp; B&gt;"));
     }
 

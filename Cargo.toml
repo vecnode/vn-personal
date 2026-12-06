@@ -62,8 +62,9 @@ sha2 = "0.11"
 sysinfo = "0.39.6"
 tempfile = "3.27"
 hayro = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 pulldown-cmark = "0.13"
-printpdf = "0.13"
+printpdf = { version = "0.13", features = ["images", "png"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 rustls-rustcrypto = "0.1.0-pre.0"
 webpki-roots = "1.0"
