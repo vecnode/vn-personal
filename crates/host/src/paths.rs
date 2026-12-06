@@ -85,20 +85,6 @@ impl Paths {
             ..self.clone()
         }
     }
-
-    /// The folder `vn run` scripts are resolved from.
-    ///
-    /// # Errors
-    ///
-    /// No folder with `scripts/` was found.
-    pub fn require_repo(&self) -> anyhow::Result<PathBuf> {
-        self.repo_root.clone().ok_or_else(|| {
-            anyhow::anyhow!(
-                "could not locate the vn-personal repository (a folder with scripts/). \
-                 Run inside it, or set VN_PERSONAL_REPO_ROOT"
-            )
-        })
-    }
 }
 
 /// Find the repository or distribution folder.
@@ -132,10 +118,10 @@ pub fn detect_repo_root(override_path: Option<&Path>) -> Option<PathBuf> {
     None
 }
 
-/// Whether a folder has the directory a distribution ships its scripts in.
+/// Whether a folder looks like the repository or a distribution of it.
 #[must_use]
 pub fn looks_like_repo(path: &Path) -> bool {
-    path.join("scripts").is_dir()
+    path.join("library").is_dir() || path.join("Cargo.toml").is_file()
 }
 
 #[cfg(test)]
@@ -173,7 +159,7 @@ mod tests {
             .tempdir_in(&root)
             .expect("a temporary directory");
         assert!(!looks_like_repo(directory.path()));
-        std::fs::create_dir_all(directory.path().join("scripts")).expect("scripts");
+        std::fs::create_dir_all(directory.path().join("library")).expect("library");
         assert!(looks_like_repo(directory.path()));
     }
 }

@@ -2,12 +2,21 @@
 
 /// The ports a subnet sweep covers.
 ///
-/// RustScan has no host discovery, so sweeping all 65,535 ports across a /24 spends
-/// minutes timing out on dead hosts. These are the services that usually matter,
-/// including Ollama's 11434.
+/// A /24 sweep keeps to these, because probing all 65,535 ports across 254 dead hosts
+/// spends minutes timing out. These are the services that usually matter, including
+/// Ollama's 11434.
 pub const COMMON_PORTS: &str = "21,22,23,25,53,80,110,111,135,139,143,443,445,587,\
 993,995,1433,1723,3000,3306,3389,5000,5432,5900,6379,8000,8080,8443,8888,9000,\
 9090,11434,27017";
+
+/// The common ports, parsed once.
+#[must_use]
+pub fn common_ports() -> Vec<u16> {
+    COMMON_PORTS
+        .split(',')
+        .filter_map(|port| port.trim().parse().ok())
+        .collect()
+}
 
 /// The local `/24` for an IPv4 address, as CIDR.
 #[must_use]
@@ -15,12 +24,12 @@ pub fn subnet_24(address: [u8; 4]) -> String {
     format!("{}.{}.{}.0/24", address[0], address[1], address[2])
 }
 
-/// One host RustScan reported, with the ports that answered.
+/// One host the scan found, with the ports that answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenHost {
-    /// The address or name exactly as RustScan printed it.
+    /// The address or name the scan reported.
     pub host: String,
-    /// The open ports, in the order RustScan reported them.
+    /// The open ports, in the order the scan reported them.
     pub ports: Vec<u16>,
 }
 
@@ -36,7 +45,7 @@ impl OpenHost {
     }
 }
 
-/// Parse RustScan's greppable output: one `host -> [port, port]` line per host.
+/// Parse one `host -> [port, port]` line per host.
 ///
 /// Everything else — the application's own `[NET]` lines, the banner, an error — is not
 /// a result and is skipped, so the page can show a table instead of a log.
@@ -62,31 +71,6 @@ pub fn parse_greppable(lines: &[String]) -> Vec<OpenHost> {
         });
     }
     hosts
-}
-
-/// The RustScan argv for a target.
-#[must_use]
-pub fn rustscan_args(target: &str, is_subnet: bool) -> Vec<String> {
-    let mut args = vec![
-        "-a".to_owned(),
-        target.to_owned(),
-        "--greppable".to_owned(),
-        "--no-banner".to_owned(),
-        "--scripts".to_owned(),
-        "none".to_owned(),
-        "--tries".to_owned(),
-        "1".to_owned(),
-    ];
-    if is_subnet {
-        args.push("--timeout".to_owned());
-        args.push("800".to_owned());
-        args.push("-p".to_owned());
-        args.push(COMMON_PORTS.to_owned());
-    } else {
-        args.push("--timeout".to_owned());
-        args.push("1500".to_owned());
-    }
-    args
 }
 
 /// One network interface, as the connectivity check reports it.
@@ -207,16 +191,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_subnet_sweep_is_bounded_to_the_common_ports() {
-        let args = rustscan_args("192.168.1.0/24", true);
-        assert!(args.iter().any(|argument| argument == COMMON_PORTS));
-        assert!(args.iter().any(|argument| argument == "--greppable"));
-    }
-
-    #[test]
-    fn a_single_host_gets_the_full_scan() {
-        let args = rustscan_args("10.0.0.5", false);
-        assert!(!args.iter().any(|argument| argument == "-p"));
+    fn the_common_ports_are_a_sorted_list_of_numbers() {
+        let ports = common_ports();
+        assert!(ports.contains(&22));
+        assert!(ports.contains(&11434));
+        assert!(ports.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]

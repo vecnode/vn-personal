@@ -4,15 +4,14 @@ How vn-personal is put together, and which decisions are load-bearing.
 
 ## The shape
 
-Four layers and two binaries, and dependencies point one way:
+Three layers and one binary, and dependencies point one way:
 
 | Layer | Depends on | Owns |
 |---|---|---|
 | `apps/vn-personal` | all three | the clock, the window, the worker, the tray, the instance lock |
-| `apps/vn` | `core`, `host` | the clap grammar, direct command execution, the terminal interface |
 | `crates/ui` | `core` | the theme, the widgets, the thirteen pages, `World` → `Action` |
-| `crates/host` | `core` | processes, the PDF reader and renderer, the Markdown converter, the downloader, Ollama, git, RustScan, files, Zotero |
-| `crates/core` | nothing of ours | the domain: document requests, scripts, settings, state types, BibTeX |
+| `crates/host` | `core` | processes, the PDF reader and renderer, the Markdown converter, the downloader, the port scanner, Ollama, git, files, Zotero |
+| `crates/core` | nothing of ours | the domain: document requests, native tasks, settings, state types, BibTeX |
 
 `core` has no filesystem, process, socket or thread. `ui` has the same restriction and no
 command line. `host` is the only crate that touches the machine. `cargo xtask ci` enforces
@@ -39,14 +38,14 @@ Three mechanisms keep it true:
 ## The job protocol
 
 ```
-page ──Action──▶ window ──Action──▶ worker ──JobSpec──▶ runner ──▶ process group
+page ──Action──▶ window ──Action──▶ worker ──JobSpec──▶ runner or native module
   ▲                                                         │
   └──────────── Event ◀── world reduction ◀── channel ◀─────┘
 ```
 
 - Every job has a `JobId`, a label, a start time and an outcome.
-- Cancel sets an `AtomicBool`; the runner kills the **group**, so a script and its
-  children die together.
+- Cancel sets an `AtomicBool`; the runner kills the **group** for a process, and a native
+  module stops at its next check.
 - Closing the window drops the worker; every job is cancelled with it.
 - Output is classified in `core::output` (`Command`, `Info`, `Error`, `Stdout`, `Stderr`),
   stripped of ANSI, and appended to the in-memory log and to
@@ -64,7 +63,7 @@ epoch, a leap day and a known date.
 ## Configuration and data
 
 ```
-<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui, mcp
+<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui
 <data_local_dir>/vn/sessions/      one JSON file per chat session
 <data_local_dir>/vn/logs/          vn-personal.log (append-only)
 <data_local_dir>/vn/window.lock    the single-instance lock
@@ -83,8 +82,7 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 - a 58-point top bar with the mark, the name, Ollama state and the theme switch;
 - a 264-point rail with four groups and the thirteen pages;
 - a central panel that scrolls vertically only, capped at 1440 points;
-- a corner message that goes away;
-- a dialog for a script that changes the machine.
+- a corner message that goes away.
 
 `Window::show` returns `Vec<Action>`; it never writes. `cargo xtask ci` checks that
 `crates/ui` contains no `std::fs`, `std::process`, `std::net` or `std::thread`.
@@ -99,16 +97,15 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 | Downloader | `host::media` | `rustls` with a pure-Rust provider; resolve, validate, stream |
 | Ollama | `host::ollama` | plain HTTP/1.1 over `TcpStream`; no TLS, no proxy, no redirect |
 | git | `host::git` | `~/dev` by default; `pull --ff-only` |
-| Network | `host::net` | RustScan only; common ports for a subnet |
-| Scripts | `host::scripts` | static allow-list; `.bat` via `cmd`, `.sh` via `bash`/`wsl bash` |
-| Library | `host::library` | read-only; the portal owns the writes |
+| Network | `host::net` | a native TCP connect scan; common ports for a subnet |
+| Library | `host::library` | read-only; nothing in this application writes it |
 | Downloads | `host::downloads` | read-only; the downloader writes the Desktop |
 | Bibliography | `host::bib` | status only in 0.1.4; the writer is the next engine release |
 | Instance | `host::instance` | advisory lock; a second launch wakes the first |
 
 ## What is tested
 
-- `vnp-core`: the script map, settings round trip, BibTeX helpers, civil dates, output
+- `vnp-core`: the native task map, settings round trip, BibTeX helpers, civil dates, output
   classification, the reader state, the conversion options.
 - `vnp-ui`: the palette (every text pair, both modes), the type scale, the mark geometry
   and the icon, the widget tones.
@@ -120,6 +117,9 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 
 The Zotero writer (the pure-Rust SQLite reader). The page says so instead of pretending;
 `docs/PORT-PLAN.md` has the order it arrives in.
+
+There is no command line and no script catalogue. The window is the only binary, and every
+action is a Rust module in `vnp-host`.
 
 The downloader is deliberately narrow: a direct media file, an HTML5 `<video>`/`<audio>`
 page, or an unencrypted HLS playlist. A site that needs JavaScript, a signature or DRM is

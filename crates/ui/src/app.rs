@@ -1,11 +1,9 @@
-//! The window: the suite's chrome, vn-personal's pages, and the two modals that are
-//! application content.
+//! The window: the suite's chrome and vn-personal's pages.
 //!
 //! The top bar, the rail, the page header, the notice and the theme switch are
 //! [`vn_shell::chrome::Chrome`]'s. This file supplies what the chrome needs from the
 //! application — a badge count per page, the live status, the filter fields, the notice —
-//! and draws the pages. The confirm dialog and the container-log dialog stay here: they
-//! are about this application's data, not about where a window's chrome goes.
+//! and draws the pages.
 
 use std::cell::RefCell;
 
@@ -14,7 +12,6 @@ use vn_shell::chrome::{Chrome, ShellEvent, View};
 use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
-use vn_ui::labels::Labels;
 
 use vnp_core::settings::{AppConfig, Theme};
 
@@ -25,51 +22,6 @@ use crate::pages;
 use crate::theme;
 use crate::widgets;
 use crate::world::World;
-
-/// The one word this window changes on the modal surface: the close chip.
-const MODAL_LABELS: Labels = Labels {
-    close: "fechar",
-    ..Labels::ENGLISH
-};
-
-/// A destructive action waiting for its word.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Confirm {
-    /// Run a script that changes the machine.
-    Task(String),
-}
-
-impl Confirm {
-    /// The dialog's title.
-    #[must_use]
-    pub fn title(&self) -> String {
-        match self {
-            Self::Task(name) => format!("Run {name}?"),
-        }
-    }
-
-    /// The sentence that says exactly what will happen.
-    #[must_use]
-    pub fn sentence(&self) -> String {
-        match self {
-            Self::Task(name) => format!("Run the allow-listed script '{name}'."),
-        }
-    }
-
-    /// Whether the person must type `yes`.
-    #[must_use]
-    pub fn needs_word(&self) -> bool {
-        matches!(self, Self::Task(_))
-    }
-
-    /// The action the confirmation carries out.
-    #[must_use]
-    pub fn action(&self) -> Action {
-        match self {
-            Self::Task(name) => Action::RunTask(name.clone()),
-        }
-    }
-}
 
 /// What the shell tells the chrome about vn-personal.
 fn meta() -> AppMeta {
@@ -100,7 +52,7 @@ pub struct Window {
     pub pull_input: String,
     /// The network target field.
     pub net_target: String,
-    /// Whether the network page shows RustScan's raw output.
+    /// Whether the network page shows the raw scan output.
     pub net_raw: bool,
     /// The accounts the GitHub backup asks for.
     pub github_owners: String,
@@ -109,10 +61,6 @@ pub struct Window {
     /// The configuration being edited on the settings page.
     pub settings: AppConfig,
     settings_loaded: bool,
-    /// A destructive action waiting for its word.
-    pub confirm: Option<Confirm>,
-    /// What the person typed into the confirmation.
-    pub confirm_word: String,
     /// The reader's last uploaded page.
     pub reader_texture: Option<egui::TextureHandle>,
     /// The document, page and zoom the texture belongs to.
@@ -161,8 +109,6 @@ impl Window {
             follow: true,
             settings: world.settings.clone(),
             settings_loaded: true,
-            confirm: None,
-            confirm_word: String::new(),
             reader_texture: None,
             reader_texture_key: None,
             reader_text: false,
@@ -211,7 +157,6 @@ impl Window {
 
     /// Draw one frame and return what the person asked for.
     pub fn show(&mut self, root: &mut egui::Ui, world: &World) -> Vec<Action> {
-        let ctx = root.ctx().clone();
         if !self.settings_loaded {
             self.settings = world.settings.clone();
             self.settings_loaded = true;
@@ -307,14 +252,6 @@ impl Window {
         }
         actions.extend(output.actions);
 
-        // Application content, not chrome: drawn after the frame so a dialog sits over the
-        // page it is about.
-        self.confirm_modal(&ctx, &mut actions);
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) && self.confirm.is_some() {
-            self.confirm = None;
-            self.confirm_word.clear();
-        }
-
         self.chrome = Some(chrome);
         actions
     }
@@ -326,63 +263,6 @@ impl Window {
             Page::Ai => world.ai.status.is_up().then(|| world.models().len()),
             Page::Activity => (world.output.unread > 0).then_some(world.output.unread),
             _ => None,
-        }
-    }
-
-    fn confirm_modal(&mut self, ctx: &egui::Context, actions: &mut Vec<Action>) {
-        let Some(confirm) = self.confirm.clone() else {
-            return;
-        };
-        let mut cancel = false;
-        let mut run = false;
-        let shown = crate::modal::show_with(
-            ctx,
-            "confirm",
-            &confirm.title(),
-            crate::modal::Size::width(480.0),
-            &MODAL_LABELS,
-            |ui| {
-                ui.label(
-                    RichText::new(confirm.sentence())
-                        .size(theme::BODY_SMALL)
-                        .color(theme::palette(ctx).text_2),
-                );
-                if confirm.needs_word() {
-                    ui.add_space(8.0);
-                    ui.label(
-                        RichText::new("Escreve «sim» para confirmar.")
-                            .size(theme::CAPTION)
-                            .color(theme::palette(ctx).text_3),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.confirm_word)
-                            .hint_text("sim")
-                            .desired_width(f32::INFINITY),
-                    );
-                }
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    if widgets::button(ui, "Cancelar").clicked() {
-                        cancel = true;
-                        ui.close();
-                    }
-                    let enabled = !confirm.needs_word() || self.confirm_word.trim() == "sim";
-                    if widgets::button_enabled(ui, "Continuar", enabled).clicked() {
-                        run = true;
-                        ui.close();
-                    }
-                });
-            },
-        );
-        if run {
-            actions.push(confirm.action());
-            self.confirm = None;
-            self.confirm_word.clear();
-            return;
-        }
-        if shown.closed || cancel {
-            self.confirm = None;
-            self.confirm_word.clear();
         }
     }
 }

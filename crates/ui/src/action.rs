@@ -26,11 +26,11 @@ pub enum Page {
     Ai,
     /// Zotero and the `.bib`.
     Bibliography,
-    /// RustScan.
+    /// The local network.
     Network,
     /// The machine and its git repositories.
     System,
-    /// The OS scripts.
+    /// The native checks.
     Tasks,
     /// The application's own log, live.
     Log,
@@ -95,9 +95,9 @@ impl Page {
             Self::Process => "Ficheiros Markdown transformados em PDF, dentro desta janela.",
             Self::Ai => "O Ollama local, os modelos e a conversa.",
             Self::Bibliography => "O Zotero e o ficheiro de referências do repositório.",
-            Self::Network => "Portas abertas na rede local, com RustScan.",
+            Self::Network => "Portas abertas na rede local, em Rust.",
             Self::System => "A máquina e os repositórios git que lhe pertencem.",
-            Self::Tasks => "As verificações nativas e os scripts do sistema, com o que corre e onde.",
+            Self::Tasks => "As verificações nativas, com o que corre e o que encontrou.",
             Self::Log => "O que a aplicação escreveu, ao vivo e filtrado pelo módulo.",
             Self::Settings => "A aparência, o Ollama e os caminhos.",
             Self::About => "O que esta aplicação faz, e o que nunca fará.",
@@ -257,10 +257,8 @@ pub enum Action {
     GitSync,
     /// Re-read the repository status.
     GitStatus,
-    /// Run one of the allow-listed scripts.
-    RunTask(String),
-    /// Run a task that lives in the process rather than in a script.
-    RunNative(vnp_core::scripts::NativeTask),
+    /// Run a task that lives in the process.
+    RunNative(vnp_core::tasks::NativeTask),
     /// Clone or update every public repository of these GitHub accounts.
     GithubSync(String),
     /// Cancel a job.

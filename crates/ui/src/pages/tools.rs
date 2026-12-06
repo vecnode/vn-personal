@@ -8,7 +8,7 @@ use vn_core::bytes::{format_bytes, percent};
 use vnp_core::state::{AiStatus, BibState, GitReport, Load, SysFacts};
 
 use crate::action::Action;
-use crate::app::{Confirm, Window};
+use crate::app::Window;
 use crate::theme;
 use crate::widgets::{self, Column, Kpi, Tone};
 use crate::world::World;
@@ -299,9 +299,8 @@ pub fn bibliography(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Acti
 
 /// The local network.
 ///
-/// Two questions: is this machine on the internet, and what answers on this network. The
-/// first is a button and four facts read in the process — no script and no shell; the
-/// second is RustScan.
+/// Two questions: is this machine on the internet, and what answers on this network. Both
+/// are answered in the process — no script, no shell and no external scanner.
 pub fn network(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     let palette = theme::palette(ui.ctx());
@@ -349,7 +348,7 @@ pub fn network(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         ui.horizontal(|ui| {
             if world.net.running {
                 ui.spinner();
-                widgets::caption(ui, "O RustScan está a correr…");
+                widgets::caption(ui, "A varrer…");
                 if widgets::button(ui, "Parar").clicked() {
                     actions.push(Action::NetCancel);
                 }
@@ -394,14 +393,14 @@ pub fn network(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
             ui,
             "Ainda não há resultados",
             "Escolhe um dos botões acima. Os hosts que responderem aparecem aqui com as \
-             portas abertas, e a saída completa do RustScan fica em «ver saída».",
+             portas abertas, e as linhas do varrimento ficam em «ver saída».",
         );
         return actions;
     }
 
     let hosts = vnp_core::net::parse_greppable(&world.net.lines);
     if hosts.is_empty() {
-        widgets::caption(ui, "O RustScan ainda não encontrou portas abertas.");
+        widgets::caption(ui, "Ainda não há portas abertas.");
     } else {
         widgets::section(
             ui,
@@ -683,27 +682,21 @@ fn git_table(ui: &mut Ui, report: &GitReport) {
     );
 }
 
-/// The tasks: the scripts that remain, and the ones that live in the process.
+/// The native checks and launches. There is no script and no shell here.
 ///
-/// A native task shows what its last run found, right under the row — the dependency table,
-/// the peripherals or the Ollama state — instead of leaving the answer in the
-/// activity log. The script rows still name their file, because that is what they run.
-pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
+/// A task shows what its last run found, right under the row — the dependency table, the
+/// peripherals or the Ollama state — instead of leaving the answer in the activity log.
+pub fn tasks(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     let windows = cfg!(windows);
-    let shown: Vec<&vnp_core::scripts::Task> = vnp_core::scripts::TASKS
+    let shown: Vec<&vnp_core::tasks::Task> = vnp_core::tasks::TASKS
         .iter()
         .filter(|task| task.hosts_allows(windows))
         .collect();
-    let native_count = shown.iter().filter(|task| task.native.is_some()).count();
-    let script_count = shown.len() - native_count;
     widgets::footnote(
         ui,
-        &format!(
-            "{native_count} tarefas correm dentro da janela, sem script; {script_count} \
-             resolvem para um ficheiro dentro de scripts/ ou dotfiles/. Não há caminhos \
-             arbitrários nem strings de shell."
-        ),
+        "Tudo corre dentro da janela. Não há scripts, ficheiros de shell nem caminhos \
+         arbitrários: cada linha é um módulo Rust.",
     );
     ui.add_space(10.0);
     let mut groups: Vec<&'static str> = Vec::new();
@@ -724,41 +717,19 @@ pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                                 .strong()
                                 .color(theme::palette(ui.ctx()).text),
                         );
-                        match task.native {
-                            Some(native) => widgets::caption(ui, native.description()),
-                            None => {
-                                let path = vnp_core::scripts::resolve(task.script)
-                                    .and_then(|spec| spec.path_for(windows))
-                                    .unwrap_or("—");
-                                widgets::path(ui, path);
-                            }
-                        }
+                        widgets::caption(ui, task.native.description());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if widgets::primary_button(ui, "Executar").clicked() {
-                            match task.native {
-                                Some(native) => actions.push(Action::RunNative(native)),
-                                None => {
-                                    if task.confirm {
-                                        window.confirm = Some(Confirm::Task(task.script.to_owned()));
-                                    } else {
-                                        actions.push(Action::RunTask(task.script.to_owned()));
-                                    }
-                                }
-                            }
+                            actions.push(Action::RunNative(task.native));
                         }
                         if let Some((text, tone)) = native_status(task.native, world) {
                             widgets::pill(ui, &text, tone);
                         }
-                        match task.native {
-                            Some(_) => widgets::badge(ui, "nativo", Tone::Slate),
-                            None => widgets::badge(ui, task.script, Tone::Slate),
-                        };
+                        widgets::badge(ui, "nativo", Tone::Slate);
                     });
                 });
-                if let Some(native) = task.native {
-                    native_result(ui, native, world);
-                }
+                native_result(ui, task.native, world);
             });
             ui.add_space(6.0);
         }
@@ -768,9 +739,9 @@ pub fn tasks(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
 }
 
 /// The state a native launch is already in, before it is run.
-fn native_status(native: Option<vnp_core::scripts::NativeTask>, world: &World) -> Option<(String, Tone)> {
-    use vnp_core::scripts::NativeTask;
-    match native? {
+fn native_status(native: vnp_core::tasks::NativeTask, world: &World) -> Option<(String, Tone)> {
+    use vnp_core::tasks::NativeTask;
+    match native {
         NativeTask::OllamaCheck | NativeTask::OllamaOpen => match &world.ai.status {
             AiStatus::Ready { models, .. } => {
                 Some((format!("ligado · {} modelo(s)", models.len()), Tone::Ok))
@@ -783,8 +754,8 @@ fn native_status(native: Option<vnp_core::scripts::NativeTask>, world: &World) -
 }
 
 /// What a check found, drawn inside its own row.
-fn native_result(ui: &mut Ui, native: vnp_core::scripts::NativeTask, world: &World) {
-    use vnp_core::scripts::NativeTask;
+fn native_result(ui: &mut Ui, native: vnp_core::tasks::NativeTask, world: &World) {
+    use vnp_core::tasks::NativeTask;
     match native {
         NativeTask::Dependencies => {
             let Some(found) = &world.dependencies else {
@@ -837,12 +808,12 @@ trait TaskHosts {
     fn hosts_allows(&self, windows: bool) -> bool;
 }
 
-impl TaskHosts for vnp_core::scripts::Task {
+impl TaskHosts for vnp_core::tasks::Task {
     fn hosts_allows(&self, windows: bool) -> bool {
         match self.hosts {
-            vnp_core::scripts::Hosts::Any => true,
-            vnp_core::scripts::Hosts::Windows => windows,
-            vnp_core::scripts::Hosts::Unix => !windows,
+            vnp_core::tasks::Hosts::Any => true,
+            vnp_core::tasks::Hosts::Windows => windows,
+            vnp_core::tasks::Hosts::Unix => !windows,
         }
     }
 }
@@ -908,24 +879,23 @@ mod tests {
 
     #[test]
     fn the_native_rows_show_the_state_they_are_already_in() {
-        use vnp_core::scripts::NativeTask;
+        use vnp_core::tasks::NativeTask;
         let mut world = World::default();
-        assert!(native_status(None, &world).is_none());
-        assert!(native_status(Some(NativeTask::Dependencies), &world).is_none());
+        assert!(native_status(NativeTask::Dependencies, &world).is_none());
 
         world.ai.status = AiStatus::Ready {
             host: "http://127.0.0.1:11434".to_owned(),
             models: Vec::new(),
         };
         assert_eq!(
-            native_status(Some(NativeTask::OllamaCheck), &world),
+            native_status(NativeTask::OllamaCheck, &world),
             Some(("ligado · 0 modelo(s)".to_owned(), Tone::Ok))
         );
         world.ai.status = AiStatus::Off {
             reason: "off".to_owned(),
         };
         assert_eq!(
-            native_status(Some(NativeTask::OllamaOpen), &world),
+            native_status(NativeTask::OllamaOpen, &world),
             Some(("não responde".to_owned(), Tone::Danger))
         );
     }

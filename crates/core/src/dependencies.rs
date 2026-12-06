@@ -26,18 +26,6 @@ pub const REQUIREMENTS: &[Requirement] = &[
         windows_only: false,
     },
     Requirement {
-        program: "curl",
-        purpose: "listar os repositórios de uma conta GitHub",
-        required: true,
-        windows_only: false,
-    },
-    Requirement {
-        program: "rustscan",
-        purpose: "a digitalização de portas",
-        required: false,
-        windows_only: false,
-    },
-    Requirement {
         program: "ollama",
         purpose: "a conversa local",
         required: false,

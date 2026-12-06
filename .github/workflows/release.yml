@@ -45,15 +45,14 @@ jobs:
             exit 0
           fi
           cat > notes.md <<EOF
-          **vn-personal: OSS document management app in pure Rust**
+          **vn-personal: OSS document convert app in pure Rust**
 
-          A document management and processor for computer use that launches and controls
-          Docker.
+          A local-first window that reads PDFs, converts Markdown to PDF and downloads the
+          media a page names. No Docker, no scripts and no command line.
 
           Download the archive, check it against \`SHA256SUMS.txt\`, and run
           \`vn-personal.exe\`. There is no installer and no administrator consent: the data
-          folder is created on the first launch. \`vn.exe\` is the command line, built from
-          the same engine.
+          folder is created on the first launch.
 
           | System | File |
           | --- | --- |
@@ -96,7 +95,7 @@ jobs:
       - name: Build
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
-        run: cargo build --release --locked -p vn-personal -p vn --target ${{ matrix.target }}
+        run: cargo build --release --locked -p vn-personal --target ${{ matrix.target }}
 
       - name: Package
         shell: bash
@@ -109,10 +108,8 @@ jobs:
           mkdir -p "dist/${ROOT}"
           cp README.md LICENSE NOTICE THIRD-PARTY-NOTICES.md "dist/${ROOT}/"
           cp "target/${{ matrix.target }}/release/vn-personal.exe" "dist/${ROOT}/"
-          cp "target/${{ matrix.target }}/release/vn.exe" "dist/${ROOT}/"
-          # The docs app builds this folder, and the task scripts, Docker contexts and
-          # dotfiles are what the window and `vn run` execute.
-          cp -r docs scripts docker dotfiles "dist/${ROOT}/"
+          # The empty folder is the marker the window uses to find the distribution root.
+          mkdir -p "dist/${ROOT}/library"
           "/c/Windows/System32/tar.exe" -a -c -f "dist/${NAME}.zip" -C dist "${ROOT}"
           cp "dist/${NAME}.${{ matrix.ext }}" .
           echo "ASSET=${NAME}.${{ matrix.ext }}" >> "$GITHUB_ENV"

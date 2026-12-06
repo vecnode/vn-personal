@@ -107,9 +107,8 @@ Every page draws four, and the review checks each one:
 
 ## Destructive actions
 
-A script that changes the machine opens a dialog that names the exact script and asks for
-the word `yes`. A download or a conversion is not destructive: it writes a new file and
-says where it went. The window never elevates itself.
+There is no script to confirm. A download or a conversion is not destructive: it writes a
+new file and says where it went. The window never elevates itself.
 
 ## The mark
 

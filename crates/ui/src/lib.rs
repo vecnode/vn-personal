@@ -3,7 +3,7 @@
 //! The window draws a [`World`] and returns [`Action`]s. It never reads a file, starts a
 //! process or opens a socket; the shell does those things and hands the result back.
 //!
-//! The widgets, the icons, the fonts, the modal surface and the theme are the suite's, not
+//! The widgets, the icons, the fonts and the theme are the suite's, not
 //! this application's: they are re-exported here under the names the pages already use, so
 //! `crate::widgets::card` is `vn_ui::widgets::card` and there is one copy of each in the
 //! build. What stays local is [`look`] — the brand — and the pages.
@@ -19,7 +19,7 @@ pub mod look;
 pub mod pages;
 pub mod world;
 
-pub use vn_ui::{brand, fonts, icons, modal, theme, widgets};
+pub use vn_ui::{brand, fonts, icons, theme, widgets};
 
 pub use action::{Action, Page};
 pub use app::Window;

@@ -1,4 +1,4 @@
-//! One window per data folder, and never one CLI.
+//! One window per data folder.
 //!
 //! The advisory lock, the wake flag and the “another window is already open” verdict
 //! are `vn_platform::instance`. The one rule that mattered — `try_lock_exclusive`

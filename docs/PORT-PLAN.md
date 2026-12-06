@@ -1,8 +1,9 @@
 # vn-personal — the port plan
 
 > **Historical.** This is the plan the 0.1.x port followed. `0.1.5` removes the Docker
-> applications and the MCP contract described here; [`ARCHITECTURE.md`](ARCHITECTURE.md)
-> describes what the application is now.
+> applications, the MCP contract, the CLI, the TUI, the `scripts/` folder and the `dotfiles/`
+> folder described here; [`ARCHITECTURE.md`](ARCHITECTURE.md) describes what the application
+> is now. The dotfiles moved to [vecnode/dotfiles](https://github.com/vecnode/dotfiles).
 
 **Status:** proposal, written before the port; 0.1.2 implements the window, the CLI and the
 engine described here. The Zotero writer remains.

@@ -97,13 +97,37 @@ pub fn download(
     save_stream(response, out_dir, cancel, progress)
 }
 
+/// Fetch a small text answer, such as the GitHub API's JSON.
+///
+/// # Errors
+///
+/// The URL is not http(s), the host is not public, the answer is not UTF-8, or the transfer
+/// fails.
+pub fn get_text(url: &str, headers: &[(&str, &str)], cancel: &AtomicBool) -> anyhow::Result<String> {
+    let parsed = Url::parse(url).with_context(|| format!("not a URL: {url}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        bail!("only http and https links can be fetched");
+    }
+    let mut response = open_with_headers(parsed, cancel, headers)?;
+    let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
+    String::from_utf8(body).context("the answer is not UTF-8")
+}
+
 /// Open a URL, following redirects, and return the response with an unread body.
-fn open(mut url: Url, cancel: &AtomicBool) -> anyhow::Result<Response> {
+fn open(url: Url, cancel: &AtomicBool) -> anyhow::Result<Response> {
+    open_with_headers(url, cancel, &[])
+}
+
+fn open_with_headers(
+    mut url: Url,
+    cancel: &AtomicBool,
+    headers: &[(&str, &str)],
+) -> anyhow::Result<Response> {
     for _ in 0..=MAX_REDIRECTS {
         if cancel.load(Ordering::Relaxed) {
             bail!("cancelled");
         }
-        let response = request(&url)?;
+        let response = request(&url, headers)?;
         if matches!(response.status, 301 | 302 | 303 | 307 | 308) {
             let Some(location) = response.header("location") else {
                 bail!("the server redirected without a Location header");
@@ -125,7 +149,7 @@ fn open(mut url: Url, cancel: &AtomicBool) -> anyhow::Result<Response> {
 }
 
 /// Send one GET and read the status line and headers.
-fn request(url: &Url) -> anyhow::Result<Response> {
+fn request(url: &Url, extra: &[(&str, &str)]) -> anyhow::Result<Response> {
     let host = url.host_str().context("the URL has no host")?;
     let port = url.port_or_known_default().context("the URL has no port")?;
     let addresses: Vec<SocketAddr> = (host, port)
@@ -168,11 +192,17 @@ fn request(url: &Url) -> anyhow::Result<Response> {
     write!(
         stream,
         "GET {path}{query} HTTP/1.1\r\nHost: {host_header}\r\n\
-         User-Agent: vn-personal/{}\r\nAccept: */*\r\nAccept-Encoding: identity\r\n\
-         Connection: close\r\n\r\n",
+         User-Agent: vn-personal/{}\r\nAccept: */*\r\nAccept-Encoding: identity\r\n",
         env!("CARGO_PKG_VERSION")
     )
     .context("could not send the request")?;
+    for (name, value) in extra {
+        if name.contains(['\r', '\n', ':']) || value.contains(['\r', '\n']) {
+            bail!("a header contains a forbidden character");
+        }
+        write!(stream, "{name}: {value}\r\n").context("could not send a header")?;
+    }
+    write!(stream, "Connection: close\r\n\r\n").context("could not send the request")?;
 
     let (status, headers) = read_headers(&mut stream)?;
     let chunked = headers

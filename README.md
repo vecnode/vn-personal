@@ -12,15 +12,14 @@
 
 
 ```bash
-vn gui --page documents   # the reader
-vn gui --page process     # Markdown to PDF
-vn sys info               # the machine
-vn ai chat "what is running?"
+vn-personal --page documents   # the reader
+vn-personal --page process     # Markdown to PDF
+vn-personal --page downloads   # one link, saved as it comes
 ```
 
-There is no telemetry, no account and no cloud. The only socket the application opens is
-the Ollama endpoint on this machine; a download opens the one address you paste and refuses
-private, loopback and reserved ones.
+There is no telemetry, no account and no cloud, and there is no command line: the window is
+the interface. The only socket the application opens is the Ollama endpoint on this machine;
+a download opens the one address you paste and refuses private, loopback and reserved ones.
 
 ## Install
 
@@ -31,13 +30,16 @@ administrator consent: the data folder is created on the first launch. If Window
 downloaded archive, open its **Properties**, tick **Unblock**, and extract it first.
 
 **Any platform, from source.** Download `vn-personal-<version>-source.zip`, unpack it, and
-run `./scripts/run.sh` (or `scripts\run.bat` on Windows). It builds the release binaries
-with cargo, so Rust 1.95 or newer is the only prerequisite, and nothing is installed
-system-wide.
+run `cargo run --release`. It builds the window with cargo, so Rust 1.95 or newer is the only
+prerequisite, and nothing is installed system-wide.
 
 The configuration lives at `~/.config/vn/config.toml` (`%APPDATA%\vn\config.toml` on
 Windows); sessions and logs live under `~/.local/share/vn` (`%LOCALAPPDATA%\vn`). The
 library, the Desktop and the Zotero folder stay where they are.
+
+The Windows and Ubuntu dotfiles are no longer in this repository: they live at
+[vecnode/dotfiles](https://github.com/vecnode/dotfiles), under `vn-personal/`, so the
+machine configuration keeps its own history.
 
 ## Build
 
@@ -45,10 +47,7 @@ The workspace uses one set of commands:
 
 ```bash
 cargo run --release                  # build and open the window
-cargo build --release                # build the window only -> target/release/vn-personal
-
-cargo build --release -p vn          # build the CLI          -> target/release/vn
-cargo run --release -p vn -- sys deps
+cargo build --release                # build it -> target/release/vn-personal
 
 cargo xtask ci                       # formatting, lints, tests and the audits
 cargo xtask fmt-fix                  # apply the formatting
@@ -56,13 +55,9 @@ cargo xtask lint                     # clippy over the workspace, warnings denie
 cargo xtask test                     # the test suite
 ```
 
-The window is the default member of the workspace, so `cargo run` opens it. The CLI is
-named explicitly with `-p vn`. For a double-click, `scripts\run.bat` builds and opens the
-window and `scripts\run_cli.bat` does the same for the CLI; `scripts\distribute_cli.bat`
-packages a folder that runs without a Rust toolchain. The build gate is `cargo xtask ci`,
-which is exactly what
-CI runs: `cargo fmt --check`, `clippy -D warnings`, the tests, a source audit for `unsafe`
-and for I/O outside the two layers that may have it, and the dependency audit.
+The window is the only member that runs. The build gate is `cargo xtask ci`, which is
+exactly what CI runs: `cargo fmt --check`, `clippy -D warnings`, the tests, a source audit
+for `unsafe` and for I/O outside the two layers that may have it, and the dependency audit.
 
 ## Documentation
 
@@ -86,12 +81,13 @@ and for I/O outside the two layers that may have it, and the dependency audit.
 - **No `unsafe`** in anything this repository writes: `unsafe_code = "forbid"` is in the
   workspace lint table and `cargo xtask ci` checks the sources. OS access goes through safe
   crates.
-- **No C build dependency** in the default build. The window, the CLI and the engine are
-  Rust; the only processes are git and the machine's own scripts. The PDF engine
-  (`printpdf`), the PDF rasteriser (`hayro`) and the downloader's TLS (`rustls` with the
-  RustCrypto provider) are pure Rust.
+- **No C build dependency** in the default build. The window and the engine are Rust; the
+  only external programs are `git` for a repository clone/pull, `pnputil` or `lsusb` for the
+  peripheral list, and the Ollama app when you ask for it. There are no scripts and no shell.
+  The PDF engine (`printpdf`), the PDF rasteriser (`hayro`) and the downloader's TLS
+  (`rustls` with the RustCrypto provider) are pure Rust.
 - **No container.** There is no Docker, no `yt-dlp`, no ffmpeg and no audio library. The
-  reader, the Markdown converter and the downloader run inside the window.
+  reader, the Markdown converter, the port scan and the downloader run inside the window.
 - **The downloader refuses private addresses.** The host resolves once, rejects loopback,
   private, link-local, reserved and multicast addresses, connects to the validated address,
   and revalidates every redirect. Nothing elevates the window.

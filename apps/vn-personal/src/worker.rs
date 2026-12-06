@@ -19,7 +19,7 @@ use vnp_core::state::{
 
 use vnp_host::{
     bib, browser, dependencies, docproc, downloads, git, github, library, media, net, ollama, paths,
-    peripherals, reader, scripts, store, sys,
+    peripherals, reader, store, sys,
 };
 use vnp_ui::Action;
 
@@ -352,7 +352,6 @@ impl State {
             }
             Action::GitSync => self.git_sync(),
             Action::GitStatus => self.git_status(),
-            Action::RunTask(name) => self.run_task(name),
             Action::RunNative(task) => self.run_native(task),
             Action::GithubSync(owners) => self.github_sync(&owners),
             Action::CancelJob(id) => {
@@ -703,18 +702,9 @@ impl State {
         });
     }
 
-    fn run_task(&mut self, name: String) {
-        let paths = self.paths.clone();
-        self.spawn_job(format!("Task {name}"), move |cancel, report| {
-            if let Err(error) = scripts::run(&name, &paths, cancel, report) {
-                report(LogEntry::Error(error.to_string()));
-            }
-        });
-    }
-
-    /// Run a task that lives in the process rather than in a script.
-    fn run_native(&mut self, task: vnp_core::scripts::NativeTask) {
-        use vnp_core::scripts::NativeTask;
+    /// Run a task that lives in the process.
+    fn run_native(&mut self, task: vnp_core::tasks::NativeTask) {
+        use vnp_core::tasks::NativeTask;
         match task {
             NativeTask::Dependencies => self.check_dependencies(),
             NativeTask::Peripherals => self.check_peripherals(),
@@ -863,7 +853,7 @@ impl State {
         });
         let events = self.events.clone();
         let scan_target = (!target.is_empty()).then_some(target);
-        self.spawn_job("RustScan".to_owned(), move |cancel, report| {
+        self.spawn_job("Varrimento de portos".to_owned(), move |cancel, report| {
             let mut lines = Vec::new();
             let result = net::scan(
                 scan_target,

@@ -7,24 +7,24 @@ claim. It describes the code in this repository, not a future release.
 
 ## The short version
 
-- One unelevated desktop window and one CLI, both local.
+- One unelevated desktop window, local.
 - No `unsafe` in anything this repository writes.
 - No C build dependency in the default build.
 - No container, no `yt-dlp`, no ffmpeg and no audio library.
-- The only HTTP client is the one the downloader owns: `rustls` with the pure-Rust
-  RustCrypto provider, to the address you paste. The only other socket is Ollama on this
-  machine.
+- No scripts, no shell and no command line. Every action is a Rust module in
+  `vnp-host`; the external programs that remain are `git` for a repository clone/pull,
+  `pnputil` or `lsusb` for the peripheral list, and the Ollama app when you ask for it.
+- The only HTTP clients are the downloader's and the GitHub listing's: `rustls` with the
+  pure-Rust RustCrypto provider, to the address you chose. The only other socket is Ollama
+  on this machine.
 - The window opens no listening port.
-- `vn run` accepts a name from a fixed list, never a path or a shell string.
 - No account, no telemetry, no update ping, no elevation.
 
 ## The surface
 
 | Surface | What it can do | What it cannot |
 |---|---|---|
-| The window | read `library/` and the Desktop, write its own data and the PDFs it converts, write the files it downloads, call Ollama on loopback | write a library PDF, run elevated, open a port |
-| `vn` CLI | the same operations, printed to a terminal | anything the window cannot do |
-| `vn run <name>` | execute one allow-listed script under `scripts/` or `dotfiles/` | accept a path, a shell string or a name outside the list |
+| The window | read `library/` and the Desktop, write its own data and the PDFs it converts, write the files it downloads, call Ollama on loopback, scan a TCP port | write a library PDF, run elevated, open a port |
 | The reader | read a PDF's text and draw its pages | change the file, follow a link inside it, or run JavaScript |
 | The converter | read Markdown and images, write a PDF | run pandoc, TeX, or a process |
 | The downloader | fetch one URL you choose, follow up to five redirects to public addresses, write the result to the Desktop | reach a loopback, private, link-local or reserved address; run a site's JavaScript; decrypt DRM; transcode |
@@ -65,10 +65,12 @@ The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
 - **Ollama:** plain HTTP/1.1 over `std::net::TcpStream` to `http://127.0.0.1:11434` by
   default. `https://` is refused with a sentence. A non-loopback host is refused unless
   `ollama.allow_remote = true` is set, and the AI page says so.
-- **Downloads:** the URL you paste is fetched directly. The host is resolved once, every
-  returned address is checked, the connection goes to the validated address, and each
-  redirect is checked again. Only `http` and `https` are accepted. There is no proxy, no
-  cookie jar, no third-party service and no telemetry.
+- **Downloads and the GitHub listing:** the URL is fetched directly. The host is resolved
+  once, every returned address is checked, the connection goes to the validated address, and
+  each redirect is checked again. Only `http` and `https` are accepted. There is no proxy,
+  no cookie jar, no third-party service and no telemetry.
+- **Port scan:** a TCP connect to each chosen port, with a 300–400 ms timeout and bounded
+  threads. It is not a stealth scan and does not send a payload.
 - **No other socket.** The window opens no listening port. There is no MCP server, no
   update check and no crash reporter.
 
@@ -83,6 +85,12 @@ The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
 - **Downloader.** The extraction is Rust: `scraper` finds a media element, `m3u8-rs` reads
   an HLS playlist, and the bytes go to a temporary file that is renamed when complete. A
   page that needs JavaScript, a signature or DRM is reported, not guessed.
+- **Port scan.** `vnp-host::net` opens a TCP connection to each port itself; a subnet sweep
+  keeps to the common ports and a single host gets every port. RustScan is no longer a
+  dependency.
+- **Tarefas.** Dependency probes, peripherals and Ollama are native tasks. There is no
+  script catalogue, no `scripts/` folder and no way for a page to name a path or a shell
+  string.
 
 ## What is deliberately not protected
 

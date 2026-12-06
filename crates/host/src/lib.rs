@@ -33,7 +33,6 @@ pub mod paths;
 pub mod peripherals;
 pub mod reader;
 pub mod runner;
-pub mod scripts;
 pub mod store;
 pub mod sys;
 pub mod tray;

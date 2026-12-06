@@ -5,21 +5,17 @@ toolchains.
 
 ## What this is
 
-vn-personal is the fourth application in the vecnode/vn suite, and the successor of the
-`vncli` CLI. It is a **pure-Rust, local-first desktop window** for the things a working
-machine accumulates: the PDFs in `library/`, the PDFs it converts from Markdown, the media
-it downloads to the Desktop, the local Ollama, and the scripts that keep the machine in
-order.
+vn-personal is the fourth application in the vecnode/vn suite. It is a **pure-Rust,
+local-first desktop window** for the things a working machine accumulates: the PDFs in
+`library/`, the PDFs it converts from Markdown, the media it downloads to the Desktop, and
+the local Ollama.
 
-It is also the `vn` command line, built from the same engine:
+There is no command line: the window is the interface. It opens on a page directly:
 
 ```bash
-vn gui --page documents
-vn gui --page process
-vn sys info
-vn sys deps
-vn ai chat "what is running?"
-vn gui
+vn-personal --page documents
+vn-personal --page process
+vn-personal --page downloads
 ```
 
 There is no account, no telemetry, no cloud and no JavaScript build step.
@@ -34,16 +30,16 @@ crates/
   ui/                      vnp-ui     egui: World in, Action out; no I/O
 apps/
   vn-personal/             the window: eframe shell, worker, tray, instance lock
-  vn/                      the CLI: clap grammar, direct execution
 xtask/                     cargo xtask ci | fmt-fix | lint | test | audit
 assets/
   logo/                    the crystal in verdigris, BRAND.md, MANIFEST.toml
   fonts/                   Inter and JetBrains Mono (OFL)
   screenshots/             reference captures for the release notes and docs
 docs/                      ARCHITECTURE, UI, PORT-PLAN
-scripts/                   the OS task scripts (unchanged from the CLI era)
-dotfiles/                  the two matched dotfile setups
 ```
+
+The Windows and Ubuntu dotfiles live in [vecnode/dotfiles](https://github.com/vecnode/dotfiles).
+There is no `scripts/` folder and no `dotfiles/` folder in this repository.
 
 **Layering is a rule, not a suggestion.**
 
@@ -53,7 +49,7 @@ dotfiles/                  the two matched dotfile setups
   it.
 - `vnp-ui` may use `vnp-core`. It must not do I/O, read a config file, spawn a process or
   build a command line. It draws a `World` and returns `Action`s.
-- Only `apps/vn-personal` and `apps/vn` know about all three.
+- Only `apps/vn-personal` knows about all three.
 
 `cargo xtask ci` enforces the first, third and fifth of these by scanning the sources.
 
@@ -62,7 +58,6 @@ dotfiles/                  the two matched dotfile setups
 ```bash
 cargo run --release                    # build and open the window
 cargo build --release                  # build the window -> target/release/vn-personal
-cargo build --release -p vn            # build the CLI    -> target/release/vn
 
 cargo xtask ci                         # exactly what CI runs
 cargo xtask fmt-fix                    # apply formatting
@@ -71,9 +66,8 @@ cargo xtask test                       # unit, binary and integration tests
 cargo xtask audit                      # unsafe, layer, dependency and logo audits
 ```
 
-The window is the default workspace member, so `cargo run` opens it. The CLI is named with
-`-p vn`. `cargo xtask ci` runs `cargo fmt --check`, `clippy -D warnings`, the tests, and
-four audits:
+The window is the only member that runs, so `cargo run` opens it. `cargo xtask ci` runs
+`cargo fmt --check`, `clippy -D warnings`, the tests, and four audits:
 
 1. **unsafe** — no `unsafe {`, `unsafe fn` or `unsafe impl` in `crates/` or `apps/`.
 2. **layers** — `core` and `ui` contain no `std::fs`, `std::process`, `std::net`,
@@ -118,8 +112,8 @@ times out, or a full disk must produce an outcome a person can act on — never 
 
 ### Never elevate
 
-The window runs unelevated. The task scripts prompt for whatever they need themselves.
-There is no service, driver or persistent privileged helper.
+The window runs unelevated. There is no script to prompt for anything and no service,
+driver or persistent privileged helper.
 
 ## The pages
 
@@ -144,13 +138,9 @@ carry, the fact belongs in `World` and in the worker's reduction, not in the pag
 plan, a parser with tests); the machine work goes in `vnp-host`; the page returns an
 `Action` and the worker runs it as a job. There is no container to register.
 
-**A new task script:** drop the file in `scripts/` (and its pair in the other OS folder),
-add a `ScriptSpec` to `SCRIPTS`, a `Task` to `TASKS`, and a test that the task names a
-script. `vn run <name>` and the Tarefas page both pick it up.
-
-**A new native task:** a `NativeTask` arm, a `native_task` row in `TASKS`, and a case in
-the worker. The module that does the work lives in `vnp-core` for the data and the parsing
-and in `vnp-host` for the machine; the page shows "nativo" instead of a script path.
+**A new task:** a `NativeTask` arm in `vnp-core::tasks`, a `native_task` row in `TASKS`, and
+a case in the worker. The module that does the work lives in `vnp-core` for the data and the
+parsing and in `vnp-host` for the machine. There is no script and no path.
 
 ## Document tools posture
 
@@ -193,7 +183,7 @@ shows the outcome the job returned.
 | The converter | `crates/host/src/docproc.rs` | The CSS the HTML layout engine accepts is a subset; a font family it cannot resolve silently falls back, so the bundled faces are passed by name. |
 | The downloader | `crates/host/src/media.rs` | The host is resolved once and every address is checked; a redirect is a new host and is checked again. HLS segments are concatenated, not remuxed. |
 | The runner | `crates/host/src/runner.rs` | A cancel must kill the group, not the child; the reader threads must end, and the outcome must be `Cancelled`, not `Failed`. |
+| Port scan | `crates/host/src/net.rs` | A subnet sweep keeps to the common ports; a single host gets all 65,535, and the threads are bounded so a cancel stops the next connect. |
 | Ollama | `crates/host/src/ollama.rs` | Chunked bodies, NDJSON, no TLS, a read timeout longer than a slow model's first token. |
-| Script paths | `crates/host/src/scripts.rs` | `.bat` via `cmd`, `.sh` via `wsl bash` on Windows, UNC refusal, no user string in a command line. |
 | The window | `crates/ui/src/app.rs` | Panels are built from the root `Ui`; a `with_layout` inside a scroll area can consume the page's height if it is not constrained. |
 | The mark | `crates/ui/src/brand.rs` | The geometry is shared with three other applications; the icon is rasterised from it, not shipped as a bitmap. |

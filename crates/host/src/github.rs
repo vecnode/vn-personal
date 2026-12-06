@@ -89,7 +89,7 @@ pub fn sync(
         if cancel.load(Ordering::Relaxed) {
             break;
         }
-        let kind = resolve(owner)?;
+        let kind = resolve(owner, cancel)?;
         let repositories = list(owner, kind, cancel)?;
         report(LogEntry::Info(format!(
             "[GIT] {owner} · {} · {} repositório(s) público(s)",
@@ -119,8 +119,9 @@ pub fn sync(
 ///
 /// The name does not exist, or the listing failed.
 pub fn repositories(owner: &str) -> anyhow::Result<Vec<Repository>> {
-    let kind = resolve(owner)?;
-    list(owner, kind, &AtomicBool::new(false))
+    let cancel = AtomicBool::new(false);
+    let kind = resolve(owner, &cancel)?;
+    list(owner, kind, &cancel)
 }
 
 /// Whether a name is an account or an organisation.
@@ -128,8 +129,8 @@ pub fn repositories(owner: &str) -> anyhow::Result<Vec<Repository>> {
 /// # Errors
 ///
 /// The name does not exist, or GitHub could not be read.
-pub fn resolve(owner: &str) -> anyhow::Result<OwnerKind> {
-    let text = fetch(&format!("https://api.github.com/users/{owner}"))?;
+pub fn resolve(owner: &str, cancel: &AtomicBool) -> anyhow::Result<OwnerKind> {
+    let text = fetch(&format!("https://api.github.com/users/{owner}"), cancel)?;
     let value: Value = serde_json::from_str(&text)
         .map_err(|error| anyhow::anyhow!("GitHub respondeu com algo que não é JSON: {error}"))?;
     match value["type"].as_str() {
@@ -147,7 +148,7 @@ fn list(owner: &str, kind: OwnerKind, cancel: &AtomicBool) -> anyhow::Result<Vec
         if cancel.load(Ordering::Relaxed) {
             break;
         }
-        let text = fetch(&format!("{}&page={page}", kind.endpoint(owner)))?;
+        let text = fetch(&format!("{}&page={page}", kind.endpoint(owner)), cancel)?;
         let value: Value = serde_json::from_str(&text)
             .map_err(|error| anyhow::anyhow!("GitHub respondeu com algo que não é JSON: {error}"))?;
         let array = value
@@ -232,25 +233,22 @@ fn sync_one(
     Ok(true)
 }
 
-/// Read one GitHub URL through the system `curl`.
+/// Read one GitHub URL through the window's own pure-Rust HTTP client.
 ///
 /// A `GITHUB_TOKEN` in the environment is used when it is there — it lifts the anonymous
 /// rate limit — and is never written to the log, the window or an error message.
-fn fetch(url: &str) -> anyhow::Result<String> {
-    let mut args = vec![
-        "-fsSL".to_owned(),
-        "-H".to_owned(),
-        "Accept: application/vnd.github+json".to_owned(),
-    ];
-    if let Ok(token) = std::env::var("GITHUB_TOKEN")
-        && !token.trim().is_empty()
-    {
-        args.push("-H".to_owned());
-        args.push(format!("Authorization: Bearer {}", token.trim()));
+fn fetch(url: &str, cancel: &AtomicBool) -> anyhow::Result<String> {
+    let token = std::env::var("GITHUB_TOKEN")
+        .ok()
+        .map(|token| token.trim().to_owned())
+        .filter(|token| !token.is_empty());
+    let authorization = token.map(|token| format!("Bearer {token}"));
+    let mut headers = vec![("Accept", "application/vnd.github+json")];
+    if let Some(value) = &authorization {
+        headers.push(("Authorization", value.as_str()));
     }
-    args.push(url.to_owned());
-    runner::capture("curl", &args)
-        .map_err(|error| anyhow::anyhow!("não consegui falar com o GitHub (o curl está instalado?): {error}"))
+    crate::media::get_text(url, &headers, cancel)
+        .map_err(|error| anyhow::anyhow!("não consegui falar com o GitHub: {error}"))
 }
 
 #[cfg(test)]
