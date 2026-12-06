@@ -1,7 +1,8 @@
 //! The bibliography: what the file holds, and where the Zotero library is.
 //!
-//! The export itself still lives in the CLI era's SQLite reader; this module reports the
-//! state the page shows and will own the writer once the reader is ported.
+//! The export itself is not in this window yet: a pure-Rust Zotero SQLite reader is the
+//! missing piece. This module reports the state the page shows and will own the writer
+//! once that reader exists.
 
 use std::path::PathBuf;
 

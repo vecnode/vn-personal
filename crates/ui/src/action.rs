@@ -245,8 +245,6 @@ pub enum Action {
     AiReset,
     /// Re-read the bibliography.
     BibStatus,
-    /// Write the bibliography.
-    BibSync,
     /// Scan the network.
     NetScan(String),
     /// Check whether this machine is on the internet.

@@ -337,12 +337,6 @@ impl State {
                 let state = bib::status(&self.config, &self.paths);
                 let _ = self.events.send(Event::Bib(state));
             }
-            Action::BibSync => {
-                self.notice(
-                    "A exportação do Zotero ainda vive na CLI; esta janela lê e mostra o .bib.",
-                    Tone::Slate,
-                );
-            }
             Action::NetScan(target) => self.scan(target),
             Action::NetCheck => self.check_internet(),
             Action::NetCancel => {
