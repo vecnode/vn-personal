@@ -97,7 +97,7 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 |---|---|---|
 | Processes | `host::runner` | `command-group`; lines, cancellation, outcomes |
 | Reader | `host::reader` | `vn-pdf` for text and budgets, `hayro` for one page at a time |
-| Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages, a rename |
+| Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages; the footer number and the link annotations are placed from the words the engine laid out |
 | Downloader | `host::media` | `rustls` with a pure-Rust provider; resolve, validate, stream |
 | Ollama | `host::ollama` | plain HTTP/1.1 over `TcpStream`; no TLS, no proxy, no redirect |
 | git | `host::git` | `[git] root` from the configuration, `~/dev` by default; `pull --ff-only` |

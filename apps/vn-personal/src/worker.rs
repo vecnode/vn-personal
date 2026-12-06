@@ -4,13 +4,14 @@
 //! [`Event`]s back. Nothing that can block runs on the frame.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use vn_core::output::LogEntry;
-use vnp_core::docproc::{ConvertOptions, ConvertReport};
+use vnp_core::docproc::{ConvertOptions, ConvertReport, FolderPrompt};
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
     AiStatus, BibState, ChatRole, ChatTurn, DownloadsState, GitReport, JobId, JobOutcome, JobRow,
@@ -47,6 +48,10 @@ pub enum Event {
     Downloads(Load<DownloadsState>),
     /// The last Markdown-to-PDF run.
     DocProc(Load<ConvertReport>),
+    /// A conversion needs a folder the operating system will accept.
+    DocProcPrompt(Box<vnp_core::docproc::FolderPrompt>),
+    /// The folder prompt was answered or dismissed.
+    DocProcPromptClear,
     /// A media download started.
     DownloadStarted,
     /// Bytes written so far.
@@ -308,7 +313,14 @@ impl State {
             Action::ReaderPage(page) => self.reader_page(page),
             Action::ReaderZoom(zoom) => self.reader_zoom(zoom),
             Action::ReaderClose => self.reader_close(),
-            Action::ConvertMarkdown { input, options } => self.convert_markdown(&input, options),
+            Action::ConvertMarkdown {
+                input,
+                options,
+                output,
+            } => self.convert_markdown(&input, options, output),
+            Action::DismissConvertPrompt => {
+                let _ = self.events.send(Event::DocProcPromptClear);
+            }
             Action::DownloadMedia(url) => self.download_media(&url),
             Action::OpenPath(path) => self.open_path(&path),
             Action::RevealPath(path) => {
@@ -481,16 +493,37 @@ impl State {
         });
     }
 
-    /// Convert a Markdown file or folder to PDF on the Desktop.
-    fn convert_markdown(&mut self, input: &str, options: ConvertOptions) {
+    /// Convert a Markdown file or folder to PDF.
+    ///
+    /// The output is the Desktop unless the person named a folder. Before any of the work
+    /// starts, the folder is asked to take one small file: a Desktop this process may not
+    /// write (a lowered-integrity window, a protected folder, a read-only drive) refuses
+    /// the output folder for the same reason, and the person is asked where to put the
+    /// PDFs instead of reading an error after a conversion that never began.
+    fn convert_markdown(&mut self, input: &str, options: ConvertOptions, output: Option<String>) {
+        let root = output
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| self.paths.desktop.clone(), PathBuf::from);
+        if let Err(error) = docproc::check_output_root(&root) {
+            let _ = self.events.send(Event::DocProcPrompt(Box::new(FolderPrompt {
+                input: input.to_owned(),
+                options,
+                refused: root.display().to_string(),
+                reason: error.to_string(),
+                suggested: docproc::suggested_roots(&self.paths),
+            })));
+            return;
+        }
+        let _ = self.events.send(Event::DocProcPromptClear);
         let paths = self.paths.clone();
-        let desktop = self.paths.desktop.clone();
         let input = input.to_owned();
         let events = self.events.clone();
         let _ = events.send(Event::DocProc(Load::Loading));
         self.spawn_job(
             "Markdown → PDF".to_owned(),
-            move |cancel, report| match docproc::convert(&paths, &input, &desktop, &options, cancel, report) {
+            move |cancel, report| match docproc::convert(&paths, &input, &root, &options, cancel, report) {
                 Ok(result) => {
                     let count = result.files.len();
                     let warnings = result.warnings;

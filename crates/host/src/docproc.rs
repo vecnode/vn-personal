@@ -9,8 +9,11 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, bail};
-use printpdf::{Base64OrRaw, GeneratePdfOptions, PdfDocument, PdfSaveOptions, PdfWarnMsg};
-use pulldown_cmark::{Options, Parser, html};
+use printpdf::{
+    Actions, Base64OrRaw, GeneratePdfOptions, LinkAnnotation, Op, PdfDocument, PdfSaveOptions, PdfWarnMsg,
+    Pt, Rect,
+};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 use vn_core::output::LogEntry;
 use vnp_core::docproc::{ConvertOptions, ConvertReport, ConvertedFile, Paper};
 
@@ -56,7 +59,8 @@ pub fn convert(
     }
     let stamp = folder_stamp();
     let folder = output_root.join(format!("pdf-{stamp}"));
-    std::fs::create_dir_all(&folder).with_context(|| format!("could not create {}", folder.display()))?;
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| anyhow::anyhow!("could not create {}: {error}", folder.display()))?;
 
     let base = if root.is_dir() {
         root.clone()
@@ -74,7 +78,7 @@ pub fn convert(
         let output = folder.join(relative).with_extension("pdf");
         if let Some(parent) = output.parent() {
             std::fs::create_dir_all(parent)
-                .with_context(|| format!("could not create {}", parent.display()))?;
+                .map_err(|error| anyhow::anyhow!("could not create {}: {error}", parent.display()))?;
         }
         let count = convert_one(&source, &output, options, &fonts, report)?;
         warnings += count;
@@ -93,6 +97,46 @@ pub fn convert(
         files,
         warnings,
     })
+}
+
+/// Whether a folder can take the PDFs, without leaving anything behind.
+///
+/// The conversion creates a folder under the root. A root that refuses a single file — a
+/// Desktop this process may not write (a low-integrity window, a folder the person does not
+/// own, a read-only drive) — refuses the folder too, and it is better to ask where the PDFs
+/// should go than to fail after the work.
+///
+/// # Errors
+///
+/// The root is not an existing folder, or a file cannot be written in it.
+pub fn check_output_root(root: &Path) -> std::io::Result<()> {
+    if !root.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{} is not a folder", root.display()),
+        ));
+    }
+    let probe = root.join(format!(".vn-personal-write-{}", std::process::id()));
+    std::fs::write(&probe, b"vn-personal")?;
+    let _ = std::fs::remove_file(&probe);
+    Ok(())
+}
+
+/// The folders worth offering when the one the person asked for refuses the write.
+///
+/// Both belong to the application, not to a guess: its own data folder, which survives a
+/// restart, and the system's temporary folder, which is the one place a lowered-integrity
+/// process can always write. Only the ones that answer a write test are offered.
+#[must_use]
+pub fn suggested_roots(paths: &Paths) -> Vec<String> {
+    [
+        paths.data_dir.join("pdf"),
+        std::env::temp_dir().join("vn-personal-pdf"),
+    ]
+    .into_iter()
+    .filter(|root| std::fs::create_dir_all(root).is_ok() && check_output_root(root).is_ok())
+    .map(|root| root.display().to_string())
+    .collect()
 }
 
 /// Convert one Markdown file and return how many PDF warnings it produced.
@@ -122,8 +166,11 @@ fn convert_one(
     let page = page_options(options);
 
     let mut warnings: Vec<PdfWarnMsg> = Vec::new();
-    let document = PdfDocument::from_html(&html, &images.bytes, fonts, &page, &mut warnings)
+    let mut document = PdfDocument::from_html(&html, &images.bytes, fonts, &page, &mut warnings)
         .map_err(|error| anyhow::anyhow!("the PDF engine refused {}: {error}", source.display()))?;
+    if options.clickable_links {
+        add_links(&mut document, &collect_links(body));
+    }
     let mut save_warnings: Vec<PdfWarnMsg> = Vec::new();
     let bytes = document.save(&PdfSaveOptions::default(), &mut save_warnings);
     if bytes.len() < 32 || !bytes.starts_with(b"%PDF") {
@@ -381,10 +428,131 @@ fn page_options(options: &ConvertOptions) -> GeneratePdfOptions {
         margin_right: Some(margin),
         margin_bottom: Some(margin),
         margin_left: Some(margin),
-        show_page_numbers: Some(true),
+        show_page_numbers: Some(options.page_numbers),
         skip_first_page: Some(true),
         ..GeneratePdfOptions::default()
     }
+}
+
+/// The links the Markdown names, as (label, address).
+///
+/// The label is the words a reader sees; only an absolute address (`http`, `https`,
+/// `mailto`) can become a PDF link, because a relative one has no page to open.
+fn collect_links(markdown: &str) -> Vec<(String, String)> {
+    let mut links = Vec::new();
+    let mut current: Option<(String, String)> = None;
+    for event in Parser::new_ext(markdown, markdown_options()) {
+        match event {
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                current = Some((String::new(), dest_url.to_string()));
+            }
+            Event::Text(text) | Event::Code(text) => {
+                if let Some((label, _)) = current.as_mut() {
+                    label.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::Link) => {
+                if let Some((label, url)) = current.take() {
+                    let label = label.trim().to_owned();
+                    if !label.is_empty()
+                        && (url.starts_with("http://")
+                            || url.starts_with("https://")
+                            || url.starts_with("mailto:"))
+                    {
+                        links.push((label, url));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    links
+}
+
+/// Add a clickable rectangle over every link label the PDF actually drew.
+///
+/// The layout engine does not emit link annotations, but it does know where each word
+/// landed. The label is matched word by word, and the rectangle is the union of the words'
+/// boxes, flipped from the top-left space of the extraction into the bottom-left space of
+/// a PDF annotation. A label used for two different addresses is left unlinked: one of the
+/// two would be wrong, and a wrong link is worse than plain text.
+fn add_links(document: &mut PdfDocument, links: &[(String, String)]) {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let mut addresses: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut ambiguous: BTreeSet<&str> = BTreeSet::new();
+    for (label, url) in links {
+        match addresses.get(label.as_str()) {
+            Some(existing) if *existing != url.as_str() => {
+                ambiguous.insert(label.as_str());
+            }
+            Some(_) => {}
+            None => {
+                addresses.insert(label.as_str(), url.as_str());
+            }
+        }
+    }
+    for label in ambiguous {
+        addresses.remove(label);
+    }
+    if addresses.is_empty() {
+        return;
+    }
+
+    let pages = document.extract_text_boxes();
+    for (index, page) in pages.iter().enumerate() {
+        let Some(target) = document.pages.get_mut(index) else {
+            continue;
+        };
+        for (label, url) in &addresses {
+            let wanted: Vec<&str> = label.split_whitespace().collect();
+            if wanted.is_empty() {
+                continue;
+            }
+            for line in &page.lines {
+                let mut start = 0;
+                while start + wanted.len() <= line.words.len() {
+                    let words = &line.words[start..start + wanted.len()];
+                    let same = wanted
+                        .iter()
+                        .zip(words)
+                        .all(|(left, word)| trim_word(left).eq_ignore_ascii_case(trim_word(&word.text)));
+                    if !same {
+                        start += 1;
+                        continue;
+                    }
+                    let mut bbox = words[0].bbox;
+                    for word in &words[1..] {
+                        bbox[0] = bbox[0].min(word.bbox[0]);
+                        bbox[1] = bbox[1].min(word.bbox[1]);
+                        bbox[2] = bbox[2].max(word.bbox[2]);
+                        bbox[3] = bbox[3].max(word.bbox[3]);
+                    }
+                    let rect = Rect::from_xywh(
+                        Pt(bbox[0]),
+                        Pt(page.height - bbox[3]),
+                        Pt(bbox[2] - bbox[0]),
+                        Pt(bbox[3] - bbox[1]),
+                    );
+                    target.ops.push(Op::LinkAnnotation {
+                        link: LinkAnnotation::new(rect, Actions::uri((*url).to_owned()), None, None, None),
+                    });
+                    start += wanted.len();
+                }
+            }
+        }
+    }
+}
+
+/// A word without the punctuation a line of prose puts around it.
+fn trim_word(text: &str) -> &str {
+    text.trim_matches(|character: char| {
+        character.is_whitespace()
+            || matches!(
+                character,
+                ',' | '.' | ';' | ':' | '(' | ')' | '[' | ']' | '"' | '\''
+            )
+    })
 }
 
 /// A folder-safe timestamp for the output folder.
@@ -428,6 +596,119 @@ pub fn paper_from_label(label: &str) -> Paper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_write_test_names_a_folder_that_cannot_take_a_file() {
+        // The workspace's own `target/tmp`, not the system temp: a sandboxed test process
+        // on Windows may be refused the latter, and a test that cannot create a folder says
+        // nothing about the rule it is checking.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
+        let directory = tempfile::Builder::new()
+            .prefix("vn-personal-docproc-")
+            .tempdir_in(&root)
+            .expect("a temporary directory");
+        assert!(check_output_root(directory.path()).is_ok());
+
+        let file = directory.path().join("a-file");
+        std::fs::write(&file, b"x").expect("a file");
+        assert!(
+            check_output_root(&file).is_err(),
+            "a file cannot be used as an output folder"
+        );
+        let missing = directory.path().join("not-there");
+        assert!(
+            check_output_root(&missing).is_err(),
+            "a folder that does not exist is not silently created by the test"
+        );
+    }
+
+    #[test]
+    fn the_links_a_document_names_are_the_absolute_ones() {
+        let markdown = "A [site](https://example.com/) and [mail](mailto:a@b.test), \
+                        but [local](#award) is not a page.";
+        let links = collect_links(markdown);
+        assert_eq!(
+            links,
+            vec![
+                ("site".to_owned(), "https://example.com/".to_owned()),
+                ("mail".to_owned(), "mailto:a@b.test".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_page_number_switch_reaches_the_layout_engine() {
+        let on = ConvertOptions::default();
+        assert_eq!(page_options(&on).show_page_numbers, Some(true));
+        let off = ConvertOptions {
+            page_numbers: false,
+            ..ConvertOptions::default()
+        };
+        assert_eq!(page_options(&off).show_page_numbers, Some(false));
+    }
+
+    #[test]
+    fn a_link_becomes_a_clickable_rectangle_and_the_switch_removes_it() {
+        use std::sync::atomic::AtomicBool;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
+        let directory = tempfile::Builder::new()
+            .prefix("vn-personal-links-")
+            .tempdir_in(&root)
+            .expect("a temporary directory");
+        let source = directory.path().join("note.md");
+        std::fs::write(
+            &source,
+            "A [site](https://example.com/) and [Google Scholar](https://scholar.example/) \
+             and [E-mail](mailto:a@b.test).\n",
+        )
+        .expect("a markdown file");
+        let paths = Paths::resolve(None, None);
+        let cancel = AtomicBool::new(false);
+        let mut quiet = |_: LogEntry| {};
+
+        let with_links = ConvertOptions::default();
+        let report = convert(
+            &paths,
+            &source.display().to_string(),
+            directory.path(),
+            &with_links,
+            &cancel,
+            &mut quiet,
+        )
+        .expect("a convertible document");
+        let bytes = std::fs::read(&report.files[0].output).expect("the PDF");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("/URI"), "the link annotations are written");
+        for url in [
+            "https://example.com/",
+            "https://scholar.example/",
+            "mailto:a@b.test",
+        ] {
+            assert!(text.contains(url), "the annotation for {url} is written");
+        }
+
+        let without_links = ConvertOptions {
+            clickable_links: false,
+            ..ConvertOptions::default()
+        };
+        let report = convert(
+            &paths,
+            &source.display().to_string(),
+            directory.path(),
+            &without_links,
+            &cancel,
+            &mut quiet,
+        )
+        .expect("a convertible document");
+        let bytes = std::fs::read(&report.files[0].output).expect("the PDF");
+        assert!(
+            !String::from_utf8_lossy(&bytes).contains("/URI"),
+            "the switch removes the annotation"
+        );
+    }
 
     #[test]
     fn a_front_matter_title_is_split_from_the_body() {

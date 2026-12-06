@@ -168,6 +168,7 @@ fn diagnose(paths: &Paths) {
     println!("host:    {} {}", std::env::consts::OS, std::env::consts::ARCH);
     println!("config:  {}", paths.config_file.display());
     println!("data:    {}", paths.data_dir.display());
+    println!("desktop: {}", paths.desktop.display());
     println!(
         "repo:    {}",
         paths

@@ -65,6 +65,10 @@ pub struct ConvertOptions {
     pub margin_mm: u16,
     /// The link colour.
     pub link_colour: LinkColour,
+    /// Draw a page number in the footer of every page after the first.
+    pub page_numbers: bool,
+    /// Make a link in the Markdown clickable in the PDF.
+    pub clickable_links: bool,
 }
 
 impl Default for ConvertOptions {
@@ -74,6 +78,8 @@ impl Default for ConvertOptions {
             font_size: 11,
             margin_mm: 25,
             link_colour: LinkColour::Blue,
+            page_numbers: true,
+            clickable_links: true,
         }
     }
 }
@@ -98,6 +104,24 @@ pub struct ConvertReport {
     pub warnings: usize,
 }
 
+/// A conversion the operating system refused to start.
+///
+/// The Desktop — or the folder the person chose — would not take the output folder, so the
+/// page asks for another one instead of ending in an error nobody can act on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderPrompt {
+    /// The file or folder the person asked to convert.
+    pub input: String,
+    /// The page size, type size, margin and link colour they chose.
+    pub options: ConvertOptions,
+    /// The folder that refused the write, as the person named it.
+    pub refused: String,
+    /// The operating system's own words.
+    pub reason: String,
+    /// Folders that answered a write test, best first.
+    pub suggested: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,5 +131,12 @@ mod tests {
         assert_eq!(Paper::default(), Paper::A4);
         assert_eq!(Paper::A4.millimetres(), (210.0, 297.0));
         assert_eq!(Paper::Letter.millimetres(), (215.9, 279.4));
+    }
+
+    #[test]
+    fn the_default_options_ship_the_page_numbers_and_the_clickable_links() {
+        let options = ConvertOptions::default();
+        assert!(options.page_numbers, "page numbers start on");
+        assert!(options.clickable_links, "links start clickable");
     }
 }

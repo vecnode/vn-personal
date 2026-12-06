@@ -220,7 +220,11 @@ pub enum Action {
         input: String,
         /// Page size, type size, margin and link colour.
         options: ConvertOptions,
+        /// The folder the PDFs go in; `None` is the Desktop.
+        output: Option<String>,
     },
+    /// Close the folder prompt without converting.
+    DismissConvertPrompt,
     /// Download the media a link points at.
     DownloadMedia(String),
     /// Open a path with the OS handler.

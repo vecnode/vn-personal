@@ -366,6 +366,14 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
             if widgets::chip(ui, window.docproc_black_links, "ligações pretas").clicked() {
                 window.docproc_black_links = !window.docproc_black_links;
             }
+            ui.add_space(8.0);
+            if widgets::chip(ui, window.docproc_page_numbers, "números de página").clicked() {
+                window.docproc_page_numbers = !window.docproc_page_numbers;
+            }
+            ui.add_space(8.0);
+            if widgets::chip(ui, window.docproc_clickable_links, "ligações clicáveis").clicked() {
+                window.docproc_clickable_links = !window.docproc_clickable_links;
+            }
         });
         ui.add_space(12.0);
         ui.horizontal(|ui| {
@@ -382,7 +390,10 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                         } else {
                             LinkColour::Blue
                         },
+                        page_numbers: window.docproc_page_numbers,
+                        clickable_links: window.docproc_clickable_links,
                     },
+                    output: None,
                 });
             }
             if let Load::Ready(report) = &world.docproc
@@ -399,7 +410,8 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
             widgets::footnote(
                 ui,
                 "O Markdown é convertido nesta janela: sem pandoc, sem TeX e sem contentor. \
-                 Os PDFs ficam numa pasta nova no Ambiente de Trabalho.",
+                 Os PDFs ficam numa pasta nova no Ambiente de Trabalho; se o Windows a \
+                 recusar, a janela pergunta onde os guardar.",
             );
         }
         Load::Loading => {
@@ -452,7 +464,108 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
             );
         }
     }
+    if let Some(prompt) = &world.docproc_prompt {
+        folder_prompt(window, ui, prompt, &mut actions);
+    }
     actions
+}
+
+/// The folder prompt: what Windows refused, on the page first, then a modal that asks where
+/// the PDFs should go.
+///
+/// The conversion cannot guess a replacement: the Desktop of a lowered-integrity window, a
+/// folder owned by another account and a read-only drive all refuse for different reasons,
+/// and a PDF filed somewhere the person did not choose is a worse outcome than a question.
+fn folder_prompt(
+    window: &mut Window,
+    ui: &mut Ui,
+    prompt: &vnp_core::docproc::FolderPrompt,
+    actions: &mut Vec<Action>,
+) {
+    widgets::accented_card(ui, Tone::Warn, |ui| {
+        ui.label(
+            RichText::new("O Windows recusou a pasta dos PDFs")
+                .size(theme::BODY)
+                .strong(),
+        );
+        widgets::caption(ui, &format!("{} · {}", prompt.refused, prompt.reason));
+        ui.add_space(6.0);
+        widgets::caption(
+            ui,
+            "Escolhe outra pasta na janela: os PDFs ficam lá, numa pasta nova.",
+        );
+    });
+
+    // The field follows the prompt, not every frame: a new refused folder refills it, a
+    // retry of the folder the person just typed keeps what they typed. The Desktop is the
+    // default, so the field is never empty even when no folder answered the write test.
+    if window.docproc_prompt_for.as_deref() != Some(prompt.refused.as_str()) {
+        if window.docproc_output.trim() != prompt.refused {
+            window.docproc_output = prompt
+                .suggested
+                .first()
+                .cloned()
+                .unwrap_or_else(|| prompt.refused.clone());
+        }
+        window.docproc_prompt_for = Some(prompt.refused.clone());
+    }
+
+    let labels = vn_ui::labels::Labels {
+        close: "fechar",
+        ..vn_ui::labels::Labels::ENGLISH
+    };
+    let shown = vn_ui::modal::show_with(
+        ui.ctx(),
+        "docproc-folder",
+        "Escolher a pasta dos PDFs",
+        vn_ui::modal::Size::width(560.0),
+        &labels,
+        |ui| {
+            widgets::caption(
+                ui,
+                &format!(
+                    "Não consegui escrever em {}. {}. Indica uma pasta onde esta janela possa \
+                     escrever; os PDFs ficam lá, dentro de uma pasta nova.",
+                    prompt.refused, prompt.reason
+                ),
+            );
+            ui.add_space(8.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut window.docproc_output)
+                    .hint_text("uma pasta, por exemplo C:\\Users\\…\\Documents")
+                    .desired_width(f32::INFINITY)
+                    .margin(egui::Margin::symmetric(9, 6)),
+            );
+            if !prompt.suggested.is_empty() {
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    for suggestion in &prompt.suggested {
+                        let selected = window.docproc_output.trim() == suggestion;
+                        if widgets::chip(ui, selected, suggestion).clicked() {
+                            window.docproc_output = suggestion.clone();
+                        }
+                    }
+                });
+            }
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let chosen = window.docproc_output.trim().to_owned();
+                if widgets::primary_button_enabled(ui, "Guardar aqui", !chosen.is_empty()).clicked() {
+                    actions.push(Action::ConvertMarkdown {
+                        input: prompt.input.clone(),
+                        options: prompt.options,
+                        output: Some(chosen),
+                    });
+                }
+                if widgets::button(ui, "Cancelar").clicked() {
+                    actions.push(Action::DismissConvertPrompt);
+                }
+            });
+        },
+    );
+    if shown.closed {
+        actions.push(Action::DismissConvertPrompt);
+    }
 }
 
 /// The drop target: a dashed area the whole page reads as "put a document here".

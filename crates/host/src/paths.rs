@@ -59,9 +59,16 @@ impl Paths {
         let config_file = config_override.unwrap_or_else(|| config_dir.join("vn").join("config.toml"));
         let repo_root = detect_repo_root(repo_override.as_deref());
         let library_dir = repo_root.as_ref().map(|root| root.join("library"));
+        // The Desktop is the operating system's Known Folder, not `$HOME/Desktop`: a
+        // OneDrive-redirected profile keeps the real folder somewhere else, and writing
+        // into a path that only looks like the Desktop is a failure the person cannot see
+        // the reason for.
+        let desktop = directories::UserDirs::new()
+            .and_then(|dirs| dirs.desktop_dir().map(Path::to_path_buf))
+            .unwrap_or_else(|| platform.home.join("Desktop"));
         Self {
             sessions_dir: platform.data_dir.join("sessions"),
-            desktop: platform.home.join("Desktop"),
+            desktop,
             config_file,
             library_dir,
             repo_root,

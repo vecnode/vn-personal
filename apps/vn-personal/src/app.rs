@@ -101,6 +101,8 @@ impl App {
             }
             Event::Downloads(load) => self.world.downloads = load,
             Event::DocProc(load) => self.world.docproc = load,
+            Event::DocProcPrompt(prompt) => self.world.docproc_prompt = Some(*prompt),
+            Event::DocProcPromptClear => self.world.docproc_prompt = None,
             Event::DownloadStarted => {
                 self.world.download.running = true;
                 self.world.download.received = 0;

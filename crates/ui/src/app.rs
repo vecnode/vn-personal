@@ -73,6 +73,10 @@ pub struct Window {
     pub docproc_dropped: Vec<String>,
     /// What the last drop refused, in one sentence.
     pub docproc_drop_note: Option<String>,
+    /// The folder typed into the prompt Windows opens when it refuses the Desktop.
+    pub docproc_output: String,
+    /// Which refused folder the prompt's field was filled for.
+    pub docproc_prompt_for: Option<String>,
     /// The folder the git repositories are read from.
     pub git_root: String,
     /// The paper size the converter uses.
@@ -83,6 +87,10 @@ pub struct Window {
     pub docproc_margin: u16,
     /// Whether links print black.
     pub docproc_black_links: bool,
+    /// Whether the PDF draws a page number in the footer.
+    pub docproc_page_numbers: bool,
+    /// Whether a link in the Markdown is clickable in the PDF.
+    pub docproc_clickable_links: bool,
     /// The link the downloader will fetch.
     pub download_url: String,
 }
@@ -121,11 +129,15 @@ impl Window {
             docproc_input: String::new(),
             docproc_dropped: Vec::new(),
             docproc_drop_note: None,
+            docproc_output: String::new(),
+            docproc_prompt_for: None,
             git_root: world.settings.git.root.clone(),
             docproc_paper: vnp_core::docproc::Paper::default(),
             docproc_font: 11,
             docproc_margin: 25,
             docproc_black_links: false,
+            docproc_page_numbers: true,
+            docproc_clickable_links: true,
             download_url: String::new(),
         }
     }
@@ -420,6 +432,38 @@ mod tests {
         assert!(text.contains("~/dev"), "{text}");
         assert!(text.contains("usar esta pasta"), "{text}");
         assert!(text.contains("predefinido"), "{text}");
+    }
+
+    #[test]
+    fn a_refused_folder_opens_a_modal_with_a_place_to_save() {
+        // Windows can refuse the Desktop this process runs from (a lowered-integrity
+        // window is the common case). The page has to say what was refused and ask where
+        // the PDFs go, instead of ending in an error with nothing to do next.
+        let world = World {
+            docproc_prompt: Some(vnp_core::docproc::FolderPrompt {
+                input: "C:\\docs\\portfolio.md".to_owned(),
+                options: vnp_core::docproc::ConvertOptions::default(),
+                refused: "C:\\Users\\ana\\Desktop".to_owned(),
+                reason: "Access is denied. (os error 5)".to_owned(),
+                suggested: vec!["C:\\Users\\ana\\AppData\\Local\\Temp\\vn-personal-pdf".to_owned()],
+            }),
+            ..World::default()
+        };
+        let (_, text) = frame_world(Page::Process, &[], &world);
+        let text = text.to_lowercase();
+        for expected in [
+            "o windows recusou a pasta dos pdfs",
+            "access is denied",
+            "escolher a pasta dos pdfs",
+            "guardar aqui",
+            "cancelar",
+            "vn-personal-pdf",
+        ] {
+            assert!(
+                text.contains(expected),
+                "the prompt did not draw {expected:?}:\n{text}"
+            );
+        }
     }
 
     #[test]
