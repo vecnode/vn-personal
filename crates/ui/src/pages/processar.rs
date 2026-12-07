@@ -9,7 +9,7 @@ use vnp_core::state::Load;
 
 use crate::action::Action;
 use crate::app::Window;
-use crate::switch::switch;
+use crate::switch::{slider, switch};
 use crate::theme;
 use crate::widgets::{self, Column, Tone};
 use crate::world::World;
@@ -104,12 +104,12 @@ pub(super) fn show(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Actio
     }
 
     ui.add_space(14.0);
-    result(ui, world, &mut actions);
+    result(ui, world);
     actions
 }
 
-/// What the last conversion produced, and how to open each file.
-fn result(ui: &mut Ui, world: &World, actions: &mut Vec<Action>) {
+/// What the last conversion produced.
+fn result(ui: &mut Ui, world: &World) {
     match &world.docproc {
         Load::Unknown => {
             widgets::footnote(
@@ -151,7 +151,7 @@ fn result(ui: &mut Ui, world: &World, actions: &mut Vec<Action>) {
                 });
             });
             ui.add_space(10.0);
-            let columns = [Column::new("Fonte"), Column::new("PDF"), Column::at("", 150.0)];
+            let columns = [Column::new("Fonte"), Column::new("PDF")];
             widgets::table(
                 ui,
                 &columns,
@@ -165,16 +165,6 @@ fn result(ui: &mut Ui, world: &World, actions: &mut Vec<Action>) {
                             .and_then(|name| name.to_str())
                             .unwrap_or(&file.output),
                     );
-                    cells.custom(|ui| {
-                        ui.horizontal(|ui| {
-                            if widgets::chip(ui, false, "abrir").clicked() {
-                                actions.push(Action::OpenPath(file.output.clone()));
-                            }
-                            if widgets::chip(ui, false, "mostrar").clicked() {
-                                actions.push(Action::RevealPath(file.output.clone()));
-                            }
-                        });
-                    });
                 },
             );
         }
@@ -350,7 +340,7 @@ fn model_card(window: &mut Window, ui: &mut Ui) {
             });
         });
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_top(|ui| {
             let width = (ui.available_width() - 8.0) / 2.0;
             ui.allocate_ui_with_layout(
                 egui::vec2(width, 0.0),
@@ -390,25 +380,14 @@ fn model_card(window: &mut Window, ui: &mut Ui) {
             let palette = theme::palette(ui.ctx());
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Margem").size(theme::CAPTION).color(palette.text_2));
-                ui.scope(|ui| {
-                    ui.visuals_mut().override_text_color = Some(palette.accent);
-                    ui.add(
-                        egui::Slider::new(&mut window.docproc_margin, 15..=35)
-                            .suffix(" mm")
-                            .show_value(true),
-                    );
-                });
+                slider(ui, &mut window.docproc_margin, 15, 35, " mm");
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Corpo").size(theme::CAPTION).color(palette.text_2));
-                ui.scope(|ui| {
-                    ui.visuals_mut().override_text_color = Some(palette.accent);
-                    ui.add(
-                        egui::Slider::new(&mut window.docproc_font, 9..=14)
-                            .suffix(" pt")
-                            .show_value(true),
-                    );
-                });
+                let mut font = u16::from(window.docproc_font);
+                if slider(ui, &mut font, 9, 14, " pt") {
+                    window.docproc_font = u8::try_from(font).unwrap_or(window.docproc_font);
+                }
             });
             ui.horizontal(|ui| {
                 ui.label(
@@ -416,14 +395,10 @@ fn model_card(window: &mut Window, ui: &mut Ui) {
                         .size(theme::CAPTION)
                         .color(palette.text_2),
                 );
-                ui.scope(|ui| {
-                    ui.visuals_mut().override_text_color = Some(palette.accent);
-                    ui.add(
-                        egui::Slider::new(&mut window.docproc_leading, 130..=180)
-                            .suffix("%")
-                            .show_value(true),
-                    );
-                });
+                let mut leading = window.docproc_leading;
+                if slider(ui, &mut leading, 130, 180, "%") {
+                    window.docproc_leading = leading;
+                }
             });
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {

@@ -537,7 +537,7 @@ mod tests {
         };
         let (_, text) = frame_world(Page::Process, &[], &world);
         let text = text.to_lowercase();
-        for expected in ["note.pdf", "abrir", "mostrar", "abrir pasta"] {
+        for expected in ["note.pdf", "abrir pasta"] {
             assert!(
                 text.contains(expected),
                 "the result did not offer {expected:?}:\n{text}"
