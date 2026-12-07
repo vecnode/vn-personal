@@ -5,6 +5,7 @@
 
 mod apps;
 mod home;
+mod processar;
 mod support;
 mod tools;
 

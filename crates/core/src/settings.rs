@@ -189,6 +189,9 @@ pub struct DocConfig {
     /// The body size, in points.
     #[serde(default = "default_body_pt")]
     pub body: u8,
+    /// The line height, as a percentage of the body size.
+    #[serde(default = "default_leading_percent")]
+    pub leading_percent: u16,
     /// The margin, in millimetres.
     #[serde(default = "default_margin_mm")]
     pub margin: u16,
@@ -201,6 +204,31 @@ pub struct DocConfig {
     /// Make a link clickable in the PDF.
     #[serde(default = "default_true")]
     pub clickable_links: bool,
+    /// The title the book opens on; empty takes the Markdown's front matter.
+    #[serde(default)]
+    pub title: String,
+    /// The author the cover names; empty takes the Markdown's front matter.
+    #[serde(default)]
+    pub author: String,
+    /// Open the output folder when the conversion finishes.
+    #[serde(default)]
+    pub open_after: bool,
+    /// Draw the cover; `None` follows the template.
+    #[serde(default)]
+    pub cover: Option<bool>,
+    /// Draw the contents page; `None` follows the template.
+    #[serde(default)]
+    pub contents: Option<bool>,
+    /// Number the sections; `None` follows the template.
+    #[serde(default)]
+    pub numbered_sections: Option<bool>,
+    /// Start every section on a new page; `None` follows the template.
+    #[serde(default)]
+    pub section_break: Option<bool>,
+}
+
+const fn default_leading_percent() -> u16 {
+    145
 }
 
 const fn default_body_pt() -> u8 {
@@ -221,15 +249,32 @@ impl DocConfig {
     /// The conversion the configuration describes.
     #[must_use]
     pub fn to_options(&self) -> ConvertOptions {
+        let mut flow = self.template.spec().flow;
+        if let Some(cover) = self.cover {
+            flow.cover = cover;
+        }
+        if let Some(contents) = self.contents {
+            flow.contents = contents;
+        }
+        if let Some(numbered) = self.numbered_sections {
+            flow.numbered_sections = numbered;
+        }
+        if let Some(section_break) = self.section_break {
+            flow.section_break = section_break;
+        }
         ConvertOptions {
             template: self.template,
-            flow: self.template.spec().flow,
+            flow,
             paper: self.paper,
             font_size: self.body,
+            leading_percent: self.leading_percent,
             margin_mm: self.margin,
             link_colour: self.link_colour,
             page_numbers: self.page_numbers,
             clickable_links: self.clickable_links,
+            title: self.title.clone(),
+            author: self.author.clone(),
+            open_after: self.open_after,
         }
     }
 
@@ -240,10 +285,18 @@ impl DocConfig {
             template: options.template,
             paper: options.paper,
             body: options.font_size,
+            leading_percent: options.leading_percent,
             margin: options.margin_mm,
             link_colour: options.link_colour,
             page_numbers: options.page_numbers,
             clickable_links: options.clickable_links,
+            title: options.title.clone(),
+            author: options.author.clone(),
+            open_after: options.open_after,
+            cover: Some(options.flow.cover),
+            contents: Some(options.flow.contents),
+            numbered_sections: Some(options.flow.numbered_sections),
+            section_break: Some(options.flow.section_break),
         }
     }
 }
@@ -365,6 +418,10 @@ system = "be brief"
     fn the_options_a_config_describes_carry_its_flow() {
         let doc = DocConfig {
             template: Template::Report,
+            cover: None,
+            contents: None,
+            numbered_sections: None,
+            section_break: None,
             ..DocConfig::default()
         };
         let options = doc.to_options();

@@ -249,6 +249,7 @@ struct Prepared {
 fn prepare(
     source: &Path,
     options: &ConvertOptions,
+    first: bool,
     report: &mut dyn FnMut(LogEntry),
 ) -> anyhow::Result<Prepared> {
     let size = std::fs::metadata(source)
@@ -264,7 +265,17 @@ fn prepare(
     let text =
         std::fs::read_to_string(source).with_context(|| format!("could not read {}", source.display()))?;
     let text = text.trim_start_matches('\u{feff}');
-    let (meta, body) = split_frontmatter(text);
+    let (mut meta, body) = split_frontmatter(text);
+    // The page's title and author are the book's, not the first file's, so they win over
+    // the front matter when the person typed one. Later files keep their own.
+    if first {
+        if !options.title.trim().is_empty() {
+            meta.title = Some(options.title.trim().to_owned());
+        }
+        if !options.author.trim().is_empty() {
+            meta.author = Some(options.author.trim().to_owned());
+        }
+    }
     let (body, images) = collect_images(body, source, report)?;
     let headings = outline(body, &options.flow).headings;
     let fallback = source
@@ -291,7 +302,7 @@ fn convert_one(
     _cancel: &AtomicBool,
     report: &mut dyn FnMut(LogEntry),
 ) -> anyhow::Result<Outcome> {
-    let part = prepare(source, options, report)?;
+    let part = prepare(source, options, true, report)?;
     render_document(vec![part], output, options, fonts, pool, report)
 }
 
@@ -311,7 +322,7 @@ fn convert_sequence(
             bail!("cancelled");
         }
         report(LogEntry::Info(format!("[DOC] incluído: {}", source.display())));
-        parts.push(prepare(source, options, report)?);
+        parts.push(prepare(source, options, parts.is_empty(), report)?);
     }
     render_document(parts, output, options, fonts, pool, report)
 }
@@ -1236,6 +1247,19 @@ mod tests {
         std::fs::write(directory.path().join("sub").join("c.markdown"), "# C").expect("c");
         let found = collect_markdown(directory.path()).expect("the walk");
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn the_typed_title_and_author_reach_the_cover() {
+        let options = ConvertOptions {
+            title: "Portfólio 2026".to_owned(),
+            author: "Ana Silva".to_owned(),
+            ..ConvertOptions::for_template(Template::Report)
+        };
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &options);
+        let pages = page_texts(&bytes);
+        assert!(pages[0].contains("Portfólio 2026"), "{:?}", pages[0]);
+        assert!(pages[0].contains("Ana Silva"), "{:?}", pages[0]);
     }
 
     #[test]

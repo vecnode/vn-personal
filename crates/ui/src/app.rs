@@ -13,7 +13,7 @@ use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
 
-use vnp_core::docproc::{LinkColour, Paper, Template};
+use vnp_core::docproc::{ConvertOptions, LinkColour, Paper, Template};
 use vnp_core::settings::{AppConfig, Theme};
 
 use crate::action::{Action, Page};
@@ -82,10 +82,16 @@ pub struct Window {
     pub git_root: String,
     /// The page template the converter uses.
     pub docproc_template: Template,
+    /// The title the book opens on.
+    pub docproc_title: String,
+    /// The author the cover names.
+    pub docproc_author: String,
     /// The paper size the converter uses.
     pub docproc_paper: Paper,
     /// The body size, in points.
     pub docproc_font: u8,
+    /// The line height, as a percentage of the body size.
+    pub docproc_leading: u16,
     /// The margin, in millimetres.
     pub docproc_margin: u16,
     /// Whether links print black.
@@ -94,6 +100,24 @@ pub struct Window {
     pub docproc_page_numbers: bool,
     /// Whether a link in the Markdown is clickable in the PDF.
     pub docproc_clickable_links: bool,
+    /// Whether the cover is drawn.
+    pub docproc_cover: bool,
+    /// Whether the contents page is drawn.
+    pub docproc_contents: bool,
+    /// Whether sections are numbered.
+    pub docproc_numbered: bool,
+    /// Whether every section starts on a new page.
+    pub docproc_section_break: bool,
+    /// The folder the PDFs go in; empty is `output/` beside the executable.
+    pub docproc_output_dir: String,
+    /// Open the output folder when the conversion finishes.
+    pub docproc_open_after: bool,
+    /// Whether the PDF preview modal is open.
+    pub docproc_preview: bool,
+    /// Whether the template's own knobs are showing.
+    pub docproc_editor: bool,
+    /// Which page of the preview is showing.
+    pub docproc_preview_page: usize,
     /// The link the downloader will fetch.
     pub download_url: String,
 }
@@ -111,6 +135,7 @@ impl Window {
         theme::install(ctx, look::BRAND);
         theme::apply(ctx, dark);
         let page = Page::from_slug(&world.settings.ui.last_page).unwrap_or_default();
+        let doc = world.settings.doc.to_options();
         Self {
             page,
             dark,
@@ -135,13 +160,25 @@ impl Window {
             docproc_output: String::new(),
             docproc_prompt_for: None,
             git_root: world.settings.git.root.clone(),
-            docproc_template: world.settings.doc.template,
-            docproc_paper: world.settings.doc.paper,
-            docproc_font: world.settings.doc.body,
-            docproc_margin: world.settings.doc.margin,
-            docproc_black_links: world.settings.doc.link_colour == LinkColour::Black,
-            docproc_page_numbers: world.settings.doc.page_numbers,
-            docproc_clickable_links: world.settings.doc.clickable_links,
+            docproc_template: doc.template,
+            docproc_title: doc.title.clone(),
+            docproc_author: doc.author.clone(),
+            docproc_paper: doc.paper,
+            docproc_font: doc.font_size,
+            docproc_leading: doc.leading_percent,
+            docproc_margin: doc.margin_mm,
+            docproc_black_links: doc.link_colour == LinkColour::Black,
+            docproc_page_numbers: doc.page_numbers,
+            docproc_clickable_links: doc.clickable_links,
+            docproc_cover: doc.flow.cover,
+            docproc_contents: doc.flow.contents,
+            docproc_numbered: doc.flow.numbered_sections,
+            docproc_section_break: doc.flow.section_break,
+            docproc_output_dir: String::new(),
+            docproc_open_after: doc.open_after,
+            docproc_preview: false,
+            docproc_editor: true,
+            docproc_preview_page: 0,
             download_url: String::new(),
         }
     }
@@ -169,13 +206,22 @@ impl Window {
         // A conversion saves what it used, and the save reaches the window as the
         // configuration it wrote: the chips follow it so the next conversion starts where
         // this one ended instead of on the values the window opened with.
-        self.docproc_template = config.doc.template;
-        self.docproc_paper = config.doc.paper;
-        self.docproc_font = config.doc.body;
-        self.docproc_margin = config.doc.margin;
-        self.docproc_black_links = config.doc.link_colour == LinkColour::Black;
-        self.docproc_page_numbers = config.doc.page_numbers;
-        self.docproc_clickable_links = config.doc.clickable_links;
+        let doc = config.doc.to_options();
+        self.docproc_template = doc.template;
+        self.docproc_title = doc.title.clone();
+        self.docproc_author = doc.author.clone();
+        self.docproc_paper = doc.paper;
+        self.docproc_font = doc.font_size;
+        self.docproc_leading = doc.leading_percent;
+        self.docproc_margin = doc.margin_mm;
+        self.docproc_black_links = doc.link_colour == LinkColour::Black;
+        self.docproc_page_numbers = doc.page_numbers;
+        self.docproc_clickable_links = doc.clickable_links;
+        self.docproc_cover = doc.flow.cover;
+        self.docproc_contents = doc.flow.contents;
+        self.docproc_numbered = doc.flow.numbered_sections;
+        self.docproc_section_break = doc.flow.section_break;
+        self.docproc_open_after = doc.open_after;
         let dark = config.ui.theme.is_dark();
         if dark != self.dark {
             // The chrome owns the palette it is drawing, and it applies a change on the
@@ -195,6 +241,31 @@ impl Window {
     /// the machine's folders live; this crate only keeps it.
     pub fn log(&mut self, record: vn_core::log::Record) {
         self.logs.push(record);
+    }
+
+    /// The conversion the page currently describes.
+    #[must_use]
+    pub fn docproc_options(&self) -> ConvertOptions {
+        let mut options = ConvertOptions::for_template(self.docproc_template);
+        options.flow.cover = self.docproc_cover;
+        options.flow.contents = self.docproc_contents;
+        options.flow.numbered_sections = self.docproc_numbered;
+        options.flow.section_break = self.docproc_section_break;
+        options.paper = self.docproc_paper;
+        options.font_size = self.docproc_font;
+        options.leading_percent = self.docproc_leading;
+        options.margin_mm = self.docproc_margin;
+        options.link_colour = if self.docproc_black_links {
+            LinkColour::Black
+        } else {
+            LinkColour::Blue
+        };
+        options.page_numbers = self.docproc_page_numbers;
+        options.clickable_links = self.docproc_clickable_links;
+        options.title = self.docproc_title.clone();
+        options.author = self.docproc_author.clone();
+        options.open_after = self.docproc_open_after;
+        options
     }
 
     /// Draw one frame and return what the person asked for.
@@ -430,7 +501,7 @@ mod tests {
         // The drop target is the page's first element: a person dragging a Markdown file
         // onto the window has to see where it will land before they let go.
         let (_, text) = frame(Page::Process, &[]);
-        assert!(text.contains("Arrasta ficheiros Markdown"), "{text}");
+        assert!(text.contains("larga ficheiros"), "{text}");
         assert!(text.contains(".md"), "{text}");
         assert!(text.contains("Converter"), "{text}");
     }

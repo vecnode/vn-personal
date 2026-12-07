@@ -317,7 +317,10 @@ fn stylesheet(spec: &Spec, options: &ConvertOptions) -> String {
     let align = if spec.flow.justified { "justify" } else { "left" };
     let values: [(&str, String); 21] = [
         ("@sizept", points(body)),
-        ("@leadpt", points(body * spec.typeface.leading)),
+        (
+            "@leadpt",
+            points(body * (f32::from(options.leading_percent) / 100.0)),
+        ),
         ("@parapt", points(spec.typeface.para_pt)),
         ("@h1size", points(body * spec.typeface.h1)),
         ("@h2size", points(body * spec.typeface.h2)),

@@ -4,7 +4,7 @@
 //! [`Event`]s back. Nothing that can block runs on the frame.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -509,7 +509,7 @@ impl State {
         if let Err(error) = docproc::prepare_output_root(&root) {
             let _ = self.events.send(Event::DocProcPrompt(Box::new(FolderPrompt {
                 sources: inputs.to_vec(),
-                options,
+                options: options.clone(),
                 refused: root.display().to_string(),
                 default: self.paths.output_dir.display().to_string(),
                 reason: error.to_string(),
@@ -535,11 +535,15 @@ impl State {
                 Ok(result) => {
                     let count = result.files.len();
                     let warnings = result.warnings;
+                    let folder = result.folder.clone();
                     let _ = events.send(Event::DocProc(Load::Ready(result)));
                     let _ = events.send(Event::Notice(
                         format!("{count} PDF(s) criados; {warnings} aviso(s)."),
                         Tone::Ok,
                     ));
+                    if options.open_after {
+                        let _ = browser::open_path(Path::new(&folder));
+                    }
                 }
                 Err(error) => {
                     report(LogEntry::Error(format!("[DOC] {error}")));

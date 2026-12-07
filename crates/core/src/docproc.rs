@@ -69,7 +69,7 @@ impl LinkColour {
 /// The template supplies the defaults for the paper, the body size, the margin and the
 /// flow; the fields beside it are the person's overrides, and a conversion never guesses
 /// one of them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConvertOptions {
     /// The page template.
     pub template: Template,
@@ -80,6 +80,8 @@ pub struct ConvertOptions {
     pub paper: Paper,
     /// The body size, in points.
     pub font_size: u8,
+    /// The line height, as a percentage of the body size (`145` is 1.45).
+    pub leading_percent: u16,
     /// The margin, in millimetres, on all four sides.
     pub margin_mm: u16,
     /// The link colour.
@@ -88,6 +90,12 @@ pub struct ConvertOptions {
     pub page_numbers: bool,
     /// Make a link in the Markdown clickable in the PDF.
     pub clickable_links: bool,
+    /// The title the book opens on; empty takes the Markdown's front matter.
+    pub title: String,
+    /// The author the cover names; empty takes the Markdown's front matter.
+    pub author: String,
+    /// Open the output folder when the conversion finishes.
+    pub open_after: bool,
 }
 
 impl Default for ConvertOptions {
@@ -106,10 +114,14 @@ impl ConvertOptions {
             flow: spec.flow,
             paper: Paper::A4,
             font_size: spec.typeface.body_pt,
+            leading_percent: (spec.typeface.leading * 100.0).round() as u16,
             margin_mm: spec.frame.margin_mm,
             link_colour: LinkColour::Blue,
             page_numbers: true,
             clickable_links: true,
+            title: String::new(),
+            author: String::new(),
+            open_after: false,
         }
     }
 }
