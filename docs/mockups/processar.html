@@ -428,6 +428,11 @@
   }
 
   $('convert').onclick=()=>{const b=$('convert');b.textContent='A converter…';setTimeout(()=>b.textContent='Converter em PDF',900);};
+  $('edit').onclick=()=>{
+    const ed=$('editor'); const open=ed.style.display!=='none';
+    ed.style.display=open?'none':'';
+    $('edit').textContent=open?'editar':'fechar';
+  };
   renderQueue();syncControls();renderPreview();
 })();
 </script>
