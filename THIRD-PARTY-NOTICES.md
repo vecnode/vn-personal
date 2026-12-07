@@ -3,7 +3,7 @@
 Every crate the Cargo registry provides to the build, across every target the graph covers,
 with the licence it keeps. The suite's own crates — `vn-*` from
 [vecnode/vn-core](https://github.com/vecnode/vn-core) and this workspace's `vnp-*` — are
-AGPL-3.0-only and named in `NOTICE`; they are not repeated here. This is the 0.1.5 snapshot:
+AGPL-3.0-only and named in `NOTICE`; they are not repeated here. This is the 0.1.6 snapshot:
 `cargo metadata --locked` gives the versions and the licences, and
 `cargo tree --workspace --edges normal,build --target all` gives the crates the build actually
 reaches, so an optional provider that is never compiled (the C-backed `ring`, for example) is

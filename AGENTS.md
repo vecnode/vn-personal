@@ -100,7 +100,7 @@ times out, or a full disk must produce an outcome a person can act on — never 
 - A page with no data says so. Zeros that look like figures are a bug.
 - "This PDF uses a feature the reader does not implement" is a state with a next action,
   not an empty page.
-- The Zotero writer is not in 0.1.5; the page says that rather than offering a button that
+- The Zotero writer is not in 0.1.6; the page says that rather than offering a button that
   does nothing.
 - If a documented promise stops being true, the documentation changes in the same commit.
 
