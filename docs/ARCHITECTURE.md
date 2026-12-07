@@ -63,10 +63,11 @@ epoch, a leap day and a known date.
 ## Configuration and data
 
 ```
-<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui, git
+<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui, git, doc
 <data_local_dir>/vn/sessions/      one JSON file per chat session
 <data_local_dir>/vn/logs/          vn-personal.log (append-only)
 <data_local_dir>/vn/window.lock    the single-instance lock
+<exe>/output/                      the PDFs the converter writes, one folder per run
 <repo>/library/                    the PDFs, with .portal/portal.json
 <repo>/zotero/references.bib       the bibliography
 ```
@@ -97,14 +98,14 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 |---|---|---|
 | Processes | `host::runner` | `command-group`; lines, cancellation, outcomes |
 | Reader | `host::reader` | `vn-pdf` for text and budgets, `hayro` for one page at a time |
-| Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages, a rename |
+| Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages; the template's cover, contents page and furniture are laid out around the body, several sources are read as one book, and the footer number and the link annotations are placed from the words the engine laid out |
 | Downloader | `host::media` | `rustls` with a pure-Rust provider; resolve, validate, stream |
 | Ollama | `host::ollama` | plain HTTP/1.1 over `TcpStream`; no TLS, no proxy, no redirect |
 | git | `host::git` | `[git] root` from the configuration, `~/dev` by default; `pull --ff-only` |
 | Network | `host::net` | a native TCP connect scan; common ports for a subnet |
 | Library | `host::library` | read-only; nothing in this application writes it |
 | Downloads | `host::downloads` | read-only; the downloader writes the Desktop |
-| Bibliography | `host::bib` | status only in 0.1.5; the writer is the next engine release |
+| Bibliography | `host::bib` | status only in 0.1.6; the writer is the next engine release |
 | Instance | `host::instance` | advisory lock; a second launch wakes the first |
 
 ## What is tested
@@ -113,11 +114,12 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
   classification, the reader state, the conversion options.
 - `vnp-ui`: the palette (every text pair, both modes), the type scale, the mark geometry
   and the icon, the widget tones.
-- `vnp-host`: the runner against a real short command.
+- `vnp-host`: the runner against a real short command, and the converter's front matter,
+  outline, contents page, page furniture and Markdown-to-PDF output.
 - `cargo xtask ci`: fmt, clippy `-D warnings`, the tests, the unsafe audit, the layer
   audit, the dependency audit and the logo manifest.
 
-## What 0.1.5 does not do yet
+## What 0.1.6 does not do yet
 
 The Zotero writer (the pure-Rust SQLite reader). The page says so instead of pretending;
 `docs/PORT-PLAN.md` has the order it arrives in.

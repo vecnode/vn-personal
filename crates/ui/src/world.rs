@@ -26,6 +26,8 @@ pub struct PathsView {
     pub library: Option<String>,
     /// The Desktop.
     pub desktop: String,
+    /// `output/` beside the executable, where the converted PDFs go.
+    pub output: String,
 }
 
 /// The assistant's view.
@@ -171,6 +173,8 @@ pub struct World {
     pub downloads: Load<DownloadsState>,
     /// The last Markdown-to-PDF run.
     pub docproc: Load<ConvertReport>,
+    /// A conversion that needs a folder the operating system will accept.
+    pub docproc_prompt: Option<vnp_core::docproc::FolderPrompt>,
     /// The media downloader.
     pub download: DownloadView,
     /// The programs the dependency check found, when it has run.
@@ -210,6 +214,7 @@ impl Default for World {
             reader: ReaderView::default(),
             downloads: Load::Unknown,
             docproc: Load::Unknown,
+            docproc_prompt: None,
             download: DownloadView::default(),
             dependencies: None,
             peripherals: None,

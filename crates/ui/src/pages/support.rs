@@ -99,6 +99,11 @@ pub fn settings(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> 
                     small: Some("library/ e zotero/"),
                 },
                 Def {
+                    label: "saída",
+                    value: world.paths.output.as_str(),
+                    small: Some("PDFs convertidos, numa pasta nova em output/"),
+                },
+                Def {
                     label: "biblioteca",
                     value: world.paths.library.as_deref().unwrap_or("—"),
                     small: None,

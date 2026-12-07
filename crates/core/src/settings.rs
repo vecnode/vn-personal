@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::docproc::{ConvertOptions, LinkColour, Paper, Template};
+
 /// The whole configuration file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct AppConfig {
@@ -27,6 +29,9 @@ pub struct AppConfig {
     /// Where the git repositories live.
     #[serde(default)]
     pub git: GitConfig,
+    /// The Markdown converter's template and its overrides.
+    #[serde(default)]
+    pub doc: DocConfig,
 }
 
 /// Ollama.
@@ -169,6 +174,133 @@ pub enum BrowserPreference {
     System,
 }
 
+/// The Markdown converter's preferences.
+///
+/// The template is stored by name, so a configuration file written by one version keeps
+/// opening in the next; a template this build does not know falls back to the reading one.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DocConfig {
+    /// The page template.
+    #[serde(default)]
+    pub template: Template,
+    /// The page size.
+    #[serde(default)]
+    pub paper: Paper,
+    /// The body size, in points.
+    #[serde(default = "default_body_pt")]
+    pub body: u8,
+    /// The line height, as a percentage of the body size.
+    #[serde(default = "default_leading_percent")]
+    pub leading_percent: u16,
+    /// The margin, in millimetres.
+    #[serde(default = "default_margin_mm")]
+    pub margin: u16,
+    /// The link colour.
+    #[serde(default)]
+    pub link_colour: LinkColour,
+    /// Draw a page number in the footer.
+    #[serde(default = "default_true")]
+    pub page_numbers: bool,
+    /// Make a link clickable in the PDF.
+    #[serde(default = "default_true")]
+    pub clickable_links: bool,
+    /// The title the book opens on; empty takes the Markdown's front matter.
+    #[serde(default)]
+    pub title: String,
+    /// The author the cover names; empty takes the Markdown's front matter.
+    #[serde(default)]
+    pub author: String,
+    /// Open the output folder when the conversion finishes.
+    #[serde(default)]
+    pub open_after: bool,
+    /// Draw the cover; `None` follows the template.
+    #[serde(default)]
+    pub cover: Option<bool>,
+    /// Draw the contents page; `None` follows the template.
+    #[serde(default)]
+    pub contents: Option<bool>,
+    /// Number the sections; `None` follows the template.
+    #[serde(default)]
+    pub numbered_sections: Option<bool>,
+    /// Start every section on a new page; `None` follows the template.
+    #[serde(default)]
+    pub section_break: Option<bool>,
+}
+
+const fn default_leading_percent() -> u16 {
+    145
+}
+
+const fn default_body_pt() -> u8 {
+    11
+}
+
+const fn default_margin_mm() -> u16 {
+    25
+}
+
+impl Default for DocConfig {
+    fn default() -> Self {
+        Self::from_options(&ConvertOptions::default())
+    }
+}
+
+impl DocConfig {
+    /// The conversion the configuration describes.
+    #[must_use]
+    pub fn to_options(&self) -> ConvertOptions {
+        let mut flow = self.template.spec().flow;
+        if let Some(cover) = self.cover {
+            flow.cover = cover;
+        }
+        if let Some(contents) = self.contents {
+            flow.contents = contents;
+        }
+        if let Some(numbered) = self.numbered_sections {
+            flow.numbered_sections = numbered;
+        }
+        if let Some(section_break) = self.section_break {
+            flow.section_break = section_break;
+        }
+        ConvertOptions {
+            template: self.template,
+            flow,
+            paper: self.paper,
+            font_size: self.body,
+            leading_percent: self.leading_percent,
+            margin_mm: self.margin,
+            link_colour: self.link_colour,
+            page_numbers: self.page_numbers,
+            clickable_links: self.clickable_links,
+            title: self.title.clone(),
+            author: self.author.clone(),
+            open_after: self.open_after,
+        }
+    }
+
+    /// The configuration a conversion leaves behind.
+    #[must_use]
+    pub fn from_options(options: &ConvertOptions) -> Self {
+        Self {
+            template: options.template,
+            paper: options.paper,
+            body: options.font_size,
+            leading_percent: options.leading_percent,
+            margin: options.margin_mm,
+            link_colour: options.link_colour,
+            page_numbers: options.page_numbers,
+            clickable_links: options.clickable_links,
+            title: options.title.clone(),
+            author: options.author.clone(),
+            open_after: options.open_after,
+            cover: Some(options.flow.cover),
+            contents: Some(options.flow.contents),
+            numbered_sections: Some(options.flow.numbered_sections),
+            section_break: Some(options.flow.section_break),
+        }
+    }
+}
+
 impl AppConfig {
     /// Parse a configuration file.
     ///
@@ -232,6 +364,10 @@ system = "be brief"
         // A file written before the git table existed keeps the historical default.
         assert_eq!(config.git.root, "");
         assert_eq!(config.git.label(), "~/dev");
+        // A file written before the converter had templates opens on Fólio.
+        assert_eq!(config.doc.template, Template::Folio);
+        assert_eq!(config.doc.paper, Paper::A4);
+        assert_eq!(config.doc.body, 11);
     }
 
     #[test]
@@ -261,5 +397,36 @@ system = "be brief"
         assert_eq!(back.git.label(), "D:\\work");
         config.git.root = "  ".to_owned();
         assert_eq!(config.git.label(), "~/dev");
+    }
+
+    #[test]
+    fn the_document_choice_round_trips_through_the_file() {
+        let config = AppConfig {
+            doc: DocConfig::from_options(&ConvertOptions::for_template(Template::Report)),
+            ..AppConfig::default()
+        };
+        let text = config.to_toml().unwrap();
+        assert!(text.contains("template = \"report\""), "{text}");
+        let back = AppConfig::from_toml(&text).unwrap();
+        assert_eq!(back.doc.template, Template::Report);
+        assert_eq!(back.doc.body, 10, "the report's body size is kept");
+        assert_eq!(back.doc.margin, 22);
+        assert!(back.doc.page_numbers);
+    }
+
+    #[test]
+    fn the_options_a_config_describes_carry_its_flow() {
+        let doc = DocConfig {
+            template: Template::Report,
+            cover: None,
+            contents: None,
+            numbered_sections: None,
+            section_break: None,
+            ..DocConfig::default()
+        };
+        let options = doc.to_options();
+        assert_eq!(options.template, Template::Report);
+        assert!(options.flow.cover, "the report brings its cover back");
+        assert!(options.flow.contents);
     }
 }

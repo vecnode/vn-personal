@@ -13,6 +13,7 @@ use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
 
+use vnp_core::docproc::{ConvertOptions, LinkColour, Paper, Template};
 use vnp_core::settings::{AppConfig, Theme};
 
 use crate::action::{Action, Page};
@@ -73,16 +74,50 @@ pub struct Window {
     pub docproc_dropped: Vec<String>,
     /// What the last drop refused, in one sentence.
     pub docproc_drop_note: Option<String>,
+    /// The folder typed into the prompt Windows opens when it refuses the output folder.
+    pub docproc_output: String,
+    /// Which refused folder the prompt's field was filled for.
+    pub docproc_prompt_for: Option<String>,
     /// The folder the git repositories are read from.
     pub git_root: String,
+    /// The page template the converter uses.
+    pub docproc_template: Template,
+    /// The title the book opens on.
+    pub docproc_title: String,
+    /// The author the cover names.
+    pub docproc_author: String,
     /// The paper size the converter uses.
-    pub docproc_paper: vnp_core::docproc::Paper,
+    pub docproc_paper: Paper,
     /// The body size, in points.
     pub docproc_font: u8,
+    /// The line height, as a percentage of the body size.
+    pub docproc_leading: u16,
     /// The margin, in millimetres.
     pub docproc_margin: u16,
     /// Whether links print black.
     pub docproc_black_links: bool,
+    /// Whether the PDF draws a page number in the footer.
+    pub docproc_page_numbers: bool,
+    /// Whether a link in the Markdown is clickable in the PDF.
+    pub docproc_clickable_links: bool,
+    /// Whether the cover is drawn.
+    pub docproc_cover: bool,
+    /// Whether the contents page is drawn.
+    pub docproc_contents: bool,
+    /// Whether sections are numbered.
+    pub docproc_numbered: bool,
+    /// Whether every section starts on a new page.
+    pub docproc_section_break: bool,
+    /// The folder the PDFs go in; empty is `output/` beside the executable.
+    pub docproc_output_dir: String,
+    /// Open the output folder when the conversion finishes.
+    pub docproc_open_after: bool,
+    /// Whether the PDF preview modal is open.
+    pub docproc_preview: bool,
+    /// Whether the template's own knobs are showing.
+    pub docproc_editor: bool,
+    /// Which page of the preview is showing.
+    pub docproc_preview_page: usize,
     /// The link the downloader will fetch.
     pub download_url: String,
 }
@@ -100,6 +135,7 @@ impl Window {
         theme::install(ctx, look::BRAND);
         theme::apply(ctx, dark);
         let page = Page::from_slug(&world.settings.ui.last_page).unwrap_or_default();
+        let doc = world.settings.doc.to_options();
         Self {
             page,
             dark,
@@ -121,11 +157,28 @@ impl Window {
             docproc_input: String::new(),
             docproc_dropped: Vec::new(),
             docproc_drop_note: None,
+            docproc_output: String::new(),
+            docproc_prompt_for: None,
             git_root: world.settings.git.root.clone(),
-            docproc_paper: vnp_core::docproc::Paper::default(),
-            docproc_font: 11,
-            docproc_margin: 25,
-            docproc_black_links: false,
+            docproc_template: doc.template,
+            docproc_title: doc.title.clone(),
+            docproc_author: doc.author.clone(),
+            docproc_paper: doc.paper,
+            docproc_font: doc.font_size,
+            docproc_leading: doc.leading_percent,
+            docproc_margin: doc.margin_mm,
+            docproc_black_links: doc.link_colour == LinkColour::Black,
+            docproc_page_numbers: doc.page_numbers,
+            docproc_clickable_links: doc.clickable_links,
+            docproc_cover: doc.flow.cover,
+            docproc_contents: doc.flow.contents,
+            docproc_numbered: doc.flow.numbered_sections,
+            docproc_section_break: doc.flow.section_break,
+            docproc_output_dir: String::new(),
+            docproc_open_after: doc.open_after,
+            docproc_preview: false,
+            docproc_editor: true,
+            docproc_preview_page: 0,
             download_url: String::new(),
         }
     }
@@ -150,6 +203,25 @@ impl Window {
         }
         self.settings = config.clone();
         self.settings_loaded = true;
+        // A conversion saves what it used, and the save reaches the window as the
+        // configuration it wrote: the chips follow it so the next conversion starts where
+        // this one ended instead of on the values the window opened with.
+        let doc = config.doc.to_options();
+        self.docproc_template = doc.template;
+        self.docproc_title = doc.title.clone();
+        self.docproc_author = doc.author.clone();
+        self.docproc_paper = doc.paper;
+        self.docproc_font = doc.font_size;
+        self.docproc_leading = doc.leading_percent;
+        self.docproc_margin = doc.margin_mm;
+        self.docproc_black_links = doc.link_colour == LinkColour::Black;
+        self.docproc_page_numbers = doc.page_numbers;
+        self.docproc_clickable_links = doc.clickable_links;
+        self.docproc_cover = doc.flow.cover;
+        self.docproc_contents = doc.flow.contents;
+        self.docproc_numbered = doc.flow.numbered_sections;
+        self.docproc_section_break = doc.flow.section_break;
+        self.docproc_open_after = doc.open_after;
         let dark = config.ui.theme.is_dark();
         if dark != self.dark {
             // The chrome owns the palette it is drawing, and it applies a change on the
@@ -169,6 +241,31 @@ impl Window {
     /// the machine's folders live; this crate only keeps it.
     pub fn log(&mut self, record: vn_core::log::Record) {
         self.logs.push(record);
+    }
+
+    /// The conversion the page currently describes.
+    #[must_use]
+    pub fn docproc_options(&self) -> ConvertOptions {
+        let mut options = ConvertOptions::for_template(self.docproc_template);
+        options.flow.cover = self.docproc_cover;
+        options.flow.contents = self.docproc_contents;
+        options.flow.numbered_sections = self.docproc_numbered;
+        options.flow.section_break = self.docproc_section_break;
+        options.paper = self.docproc_paper;
+        options.font_size = self.docproc_font;
+        options.leading_percent = self.docproc_leading;
+        options.margin_mm = self.docproc_margin;
+        options.link_colour = if self.docproc_black_links {
+            LinkColour::Black
+        } else {
+            LinkColour::Blue
+        };
+        options.page_numbers = self.docproc_page_numbers;
+        options.clickable_links = self.docproc_clickable_links;
+        options.title = self.docproc_title.clone();
+        options.author = self.docproc_author.clone();
+        options.open_after = self.docproc_open_after;
+        options
     }
 
     /// Draw one frame and return what the person asked for.
@@ -404,7 +501,7 @@ mod tests {
         // The drop target is the page's first element: a person dragging a Markdown file
         // onto the window has to see where it will land before they let go.
         let (_, text) = frame(Page::Process, &[]);
-        assert!(text.contains("Arrasta ficheiros Markdown"), "{text}");
+        assert!(text.contains("larga ficheiros"), "{text}");
         assert!(text.contains(".md"), "{text}");
         assert!(text.contains("Converter"), "{text}");
     }
@@ -420,6 +517,65 @@ mod tests {
         assert!(text.contains("~/dev"), "{text}");
         assert!(text.contains("usar esta pasta"), "{text}");
         assert!(text.contains("predefinido"), "{text}");
+    }
+
+    #[test]
+    fn a_converted_document_offers_to_open_each_pdf() {
+        // The output folder is the point of the page; a person who converted a document
+        // has to be able to open it from here, not go looking for it.
+        let world = World {
+            docproc: vnp_core::state::Load::Ready(vnp_core::docproc::ConvertReport {
+                folder: "C:\\app\\output\\pdf-2026".to_owned(),
+                files: vec![vnp_core::docproc::ConvertedFile {
+                    source: "C:\\docs\\note.md".to_owned(),
+                    output: "C:\\app\\output\\pdf-2026\\note.pdf".to_owned(),
+                    pages: 1,
+                }],
+                warnings: 0,
+            }),
+            ..World::default()
+        };
+        let (_, text) = frame_world(Page::Process, &[], &world);
+        let text = text.to_lowercase();
+        for expected in ["note.pdf", "abrir pasta"] {
+            assert!(
+                text.contains(expected),
+                "the result did not offer {expected:?}:\n{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_folder_opens_a_modal_with_a_place_to_save() {
+        // Windows can refuse the Desktop this process runs from (a lowered-integrity
+        // window is the common case). The page has to say what was refused and ask where
+        // the PDFs go, instead of ending in an error with nothing to do next.
+        let world = World {
+            docproc_prompt: Some(vnp_core::docproc::FolderPrompt {
+                sources: vec!["C:\\docs\\portfolio.md".to_owned()],
+                options: vnp_core::docproc::ConvertOptions::default(),
+                refused: "C:\\Users\\ana\\Desktop".to_owned(),
+                default: "C:\\Users\\ana\\Desktop".to_owned(),
+                reason: "Access is denied. (os error 5)".to_owned(),
+                suggested: vec!["C:\\Users\\ana\\AppData\\Local\\Temp\\vn-personal-pdf".to_owned()],
+            }),
+            ..World::default()
+        };
+        let (_, text) = frame_world(Page::Process, &[], &world);
+        let text = text.to_lowercase();
+        for expected in [
+            "o windows recusou a pasta dos pdfs",
+            "access is denied",
+            "escolher a pasta dos pdfs",
+            "guardar aqui",
+            "cancelar",
+            "vn-personal-pdf",
+        ] {
+            assert!(
+                text.contains(expected),
+                "the prompt did not draw {expected:?}:\n{text}"
+            );
+        }
     }
 
     #[test]

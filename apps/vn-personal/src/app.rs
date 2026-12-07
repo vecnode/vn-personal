@@ -44,6 +44,7 @@ impl App {
             repo: paths.repo_root.as_ref().map(|path| path.display().to_string()),
             library: paths.library_dir.as_ref().map(|path| path.display().to_string()),
             desktop: paths.desktop.display().to_string(),
+            output: paths.output_dir.display().to_string(),
         };
         world.version = env!("CARGO_PKG_VERSION").to_owned();
         world.today = vn_core::time::date_unix(store::now_unix());
@@ -101,6 +102,8 @@ impl App {
             }
             Event::Downloads(load) => self.world.downloads = load,
             Event::DocProc(load) => self.world.docproc = load,
+            Event::DocProcPrompt(prompt) => self.world.docproc_prompt = Some(*prompt),
+            Event::DocProcPromptClear => self.world.docproc_prompt = None,
             Event::DownloadStarted => {
                 self.world.download.running = true;
                 self.world.download.received = 0;

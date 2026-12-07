@@ -100,7 +100,7 @@ times out, or a full disk must produce an outcome a person can act on — never 
 - A page with no data says so. Zeros that look like figures are a bug.
 - "This PDF uses a feature the reader does not implement" is a state with a next action,
   not an empty page.
-- The Zotero writer is not in 0.1.5; the page says that rather than offering a button that
+- The Zotero writer is not in 0.1.6; the page says that rather than offering a button that
   does nothing.
 - If a documented promise stops being true, the documentation changes in the same commit.
 
@@ -155,7 +155,15 @@ job.
 - **Reader:** `vn-pdf` enforces its budgets while reading; `hayro` draws one page at a
   time. The path is resolved against `library/`; anything that leaves it is refused.
 - **Converter:** `pulldown-cmark` to HTML, `printpdf` to pages, a sibling temporary file
-  and a rename. The bundled fonts are the only fonts it needs.
+  and a rename. Two page templates are data in `vnp-core` (`Fólio` and `Relatório`): the
+  reading document runs one column with a title block, the working one adds a cover, a
+  paginated contents page and numbered sections. The bundled fonts are the only fonts it
+  needs. The header, the footer page number and the clickable links are added after the
+  layout, from the words the engine placed: a link whose label names two different
+  addresses stays plain rather than guessing. The template and the person's overrides are
+  stored under `[doc]`, so a launch opens on the choices the last conversion used. Several
+  Markdown files are one book: they are read in the order the page lists them, with one
+  cover, one contents page and a page-number counter that runs across all of them.
 - **Downloader:** resolve once, validate every address, connect to the validated one,
   revalidate redirects, cap the body, and write through a temporary file. Only `http` and
   `https`; no JavaScript, no DRM, no transcoding.

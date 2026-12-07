@@ -214,13 +214,20 @@ pub enum Action {
     ReaderZoom(u16),
     /// Close the reader and return to the list.
     ReaderClose,
-    /// Convert a Markdown file or folder to PDF.
+    /// Convert the Markdown files or folders to PDF, in this order.
+    ///
+    /// One file is one PDF; several files are one PDF, read in the order they appear. A
+    /// folder alone keeps its old meaning: every `.md` under it becomes its own PDF.
     ConvertMarkdown {
-        /// The file or folder to read.
-        input: String,
+        /// The files or folders to read, in reading order.
+        inputs: Vec<String>,
         /// Page size, type size, margin and link colour.
         options: ConvertOptions,
+        /// The folder the PDFs go in; `None` is `output/` beside the executable.
+        output: Option<String>,
     },
+    /// Close the folder prompt without converting.
+    DismissConvertPrompt,
     /// Download the media a link points at.
     DownloadMedia(String),
     /// Open a path with the OS handler.
