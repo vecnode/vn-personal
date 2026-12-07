@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use egui::{RichText, Ui};
 
 use vn_core::bytes::format_bytes;
-use vnp_core::docproc::{ConvertOptions, LinkColour, Paper};
+use vnp_core::docproc::{ConvertOptions, LinkColour, Paper, Template};
 use vnp_core::state::{LibraryState, Load};
 
 use crate::action::Action;
@@ -342,6 +342,16 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         );
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
+            widgets::micro_label(ui, "Modelo", theme::palette(ui.ctx()).text_4);
+            for template in Template::ALL {
+                if widgets::chip(ui, window.docproc_template == template, template.label()).clicked() {
+                    window.docproc_template = template;
+                }
+            }
+        });
+        widgets::caption(ui, window.docproc_template.blurb());
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
             widgets::micro_label(ui, "Papel", theme::palette(ui.ctx()).text_4);
             for paper in [Paper::A4, Paper::Letter] {
                 if widgets::chip(ui, window.docproc_paper == paper, paper.label()).clicked() {
@@ -392,6 +402,7 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                         },
                         page_numbers: window.docproc_page_numbers,
                         clickable_links: window.docproc_clickable_links,
+                        ..ConvertOptions::for_template(window.docproc_template)
                     },
                     output: None,
                 });

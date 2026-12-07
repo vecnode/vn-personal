@@ -433,10 +433,9 @@ h2 { margin-top: @h2before; }
 .num { color: @accent; }
 .toc-heading { font-size: @h1size; margin: 0 0 16pt 0; }
 .toc-page { height: @tocpagemm; }
-.toc-table { width: 100%; border-collapse: collapse; margin: 0; }
-.toc-table td { border-bottom: 0.5pt solid @rule; padding: 4.5pt 0; vertical-align: bottom; }
+.toc-row { display: flex; justify-content: space-between; border-bottom: 0.5pt solid @rule; padding: 4.5pt 0; }
 .toc-title { font-size: @tocentry; }
-.toc-number { width: 34pt; text-align: right; font-size: @tocentry; color: @muted; }
+.toc-number { font-size: @tocentry; color: @muted; text-align: right; }
 .toc-note { font-size: @tocentry; color: @muted; margin-top: 6pt; }
 thead th { background: @tint; color: #0B4F4A; }
 "#;

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use vn_core::output::LogEntry;
 use vnp_core::docproc::{ConvertOptions, ConvertReport, FolderPrompt};
-use vnp_core::settings::AppConfig;
+use vnp_core::settings::{AppConfig, DocConfig};
 use vnp_core::state::{
     AiStatus, BibState, ChatRole, ChatTurn, DownloadsState, GitReport, JobId, JobOutcome, JobRow,
     LibraryState, Load, ReaderDocument, RenderedPage, SysFacts, Tone,
@@ -518,6 +518,13 @@ impl State {
             return;
         }
         let _ = self.events.send(Event::DocProcPromptClear);
+        // The next launch opens on the choices this conversion used: the template and the
+        // overrides are the converter's preferences, so they are written where the settings
+        // file keeps them. A refused write is not worth interrupting the job for.
+        self.config.doc = DocConfig::from_options(&options);
+        if store::save(&self.paths, &self.config).is_ok() {
+            let _ = self.events.send(Event::Config(Box::new(self.config.clone())));
+        }
         let paths = self.paths.clone();
         let input = input.to_owned();
         let events = self.events.clone();

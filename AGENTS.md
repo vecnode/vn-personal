@@ -155,9 +155,13 @@ job.
 - **Reader:** `vn-pdf` enforces its budgets while reading; `hayro` draws one page at a
   time. The path is resolved against `library/`; anything that leaves it is refused.
 - **Converter:** `pulldown-cmark` to HTML, `printpdf` to pages, a sibling temporary file
-  and a rename. The bundled fonts are the only fonts it needs. The footer page number and
-  the clickable links are added after the layout, from the words the engine placed: a link
-  whose label names two different addresses stays plain rather than guessing.
+  and a rename. Two page templates are data in `vnp-core` (`Fólio` and `Relatório`): the
+  reading document runs one column with a title block, the working one adds a cover, a
+  paginated contents page and numbered sections. The bundled fonts are the only fonts it
+  needs. The header, the footer page number and the clickable links are added after the
+  layout, from the words the engine placed: a link whose label names two different
+  addresses stays plain rather than guessing. The template and the person's overrides are
+  stored under `[doc]`, so a launch opens on the choices the last conversion used.
 - **Downloader:** resolve once, validate every address, connect to the validated one,
   revalidate redirects, cap the body, and write through a temporary file. Only `http` and
   `https`; no JavaScript, no DRM, no transcoding.

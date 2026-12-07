@@ -348,8 +348,10 @@ system = "be brief"
 
     #[test]
     fn the_document_choice_round_trips_through_the_file() {
-        let mut config = AppConfig::default();
-        config.doc = DocConfig::from_options(&ConvertOptions::for_template(Template::Report));
+        let config = AppConfig {
+            doc: DocConfig::from_options(&ConvertOptions::for_template(Template::Report)),
+            ..AppConfig::default()
+        };
         let text = config.to_toml().unwrap();
         assert!(text.contains("template = \"report\""), "{text}");
         let back = AppConfig::from_toml(&text).unwrap();

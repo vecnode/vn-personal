@@ -1,24 +1,34 @@
 //! Markdown to PDF, in process.
 //!
 //! The converter is `pulldown-cmark` for the Markdown and `printpdf` for the page: the
-//! prose becomes HTML, the HTML is paginated by `printpdf`'s own layout engine, and the PDF
-//! is written in `output/` beside the executable. No pandoc, no TeX, no container.
+//! prose becomes HTML, the HTML is paginated by the layout engine, and the cover, the
+//! contents page, the page numbers and the header and footer are added around it — the
+//! cover and the contents as HTML, the furniture as drawing operations, from the words the
+//! engine placed. No pandoc, no TeX, no container.
+
+mod furniture;
+mod html;
+mod outline;
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, bail};
+use printpdf::html::SharedFontPool;
 use printpdf::{
     Actions, Base64OrRaw, GeneratePdfOptions, LinkAnnotation, Op, PdfDocument, PdfSaveOptions, PdfWarnMsg,
     Pt, Rect,
 };
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use vn_core::output::LogEntry;
 use vnp_core::docproc::{ConvertOptions, ConvertReport, ConvertedFile, Paper};
 
 use crate::paths::Paths;
 use crate::store;
+
+use furniture::PagePlan;
+use outline::{Outline, outline, split_frontmatter};
 
 /// The Inter regular face, bundled with the application (SIL OFL 1.1).
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
@@ -68,8 +78,13 @@ pub fn convert(
     } else {
         root.parent().unwrap_or(&root).to_path_buf()
     };
-    let fonts = font_map();
-    let mut files = Vec::new();
+    let files = font_files();
+    let fonts = font_map(&files);
+    let families = ["Inter", "Inter SemiBold", "JetBrains Mono"];
+    // The system's fonts are scanned once per run, not once per document and not once per
+    // layout pass.
+    let pool = printpdf::html::build_font_pool(&files, Some(&families));
+    let mut converted = Vec::new();
     let mut warnings = 0_usize;
     for source in sources {
         if cancel.load(Ordering::Relaxed) {
@@ -81,21 +96,23 @@ pub fn convert(
             std::fs::create_dir_all(parent)
                 .map_err(|error| anyhow::anyhow!("could not create {}: {error}", parent.display()))?;
         }
-        let count = convert_one(&source, &output, options, &fonts, report)?;
-        warnings += count;
-        files.push(ConvertedFile {
+        let outcome = convert_one(&source, &output, options, &fonts, &pool, report)?;
+        warnings += outcome.warnings;
+        converted.push(ConvertedFile {
             source: source.display().to_string(),
             output: output.display().to_string(),
+            pages: outcome.pages,
         });
         report(LogEntry::Info(format!(
-            "[DOC] {} → {}",
+            "[DOC] {} → {} ({} página(s))",
             relative.display(),
-            output.display()
+            output.display(),
+            outcome.pages
         )));
     }
     Ok(ConvertReport {
         folder: folder.display().to_string(),
-        files,
+        files: converted,
         warnings,
     })
 }
@@ -154,14 +171,23 @@ pub fn suggested_roots(paths: &Paths) -> Vec<String> {
     .collect()
 }
 
-/// Convert one Markdown file and return how many PDF warnings it produced.
+/// What one document produced.
+struct Outcome {
+    /// How many warnings the engine reported.
+    warnings: usize,
+    /// How many pages the PDF has.
+    pages: usize,
+}
+
+/// Convert one Markdown file.
 fn convert_one(
     source: &Path,
     output: &Path,
     options: &ConvertOptions,
     fonts: &BTreeMap<String, Base64OrRaw>,
+    pool: &SharedFontPool,
     report: &mut dyn FnMut(LogEntry),
-) -> anyhow::Result<usize> {
+) -> anyhow::Result<Outcome> {
     let size = std::fs::metadata(source)
         .with_context(|| format!("could not read {}", source.display()))?
         .len();
@@ -175,24 +201,183 @@ fn convert_one(
     let text =
         std::fs::read_to_string(source).with_context(|| format!("could not read {}", source.display()))?;
     let text = text.trim_start_matches('\u{feff}');
-    let (title, body) = split_frontmatter(text);
+    let (meta, body) = split_frontmatter(text);
     let (body, images) = collect_images(body, source, report)?;
-    let html = render_html(body, options, title.as_deref(), &images.dimensions);
-    let page = page_options(options);
+    let fallback = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("Documento")
+        .to_owned();
+    let outline = outline(body, &options.flow);
+    let title_block = if options.flow.cover {
+        String::new()
+    } else {
+        html::title_block(&meta, &fallback)
+    };
+    let body_html = format!(
+        "{title_block}{}",
+        html::render_body(body, options, &images.dimensions, &outline)
+    );
+    let cover = options.flow.cover.then(|| html::cover(&meta, &fallback));
+    let cover_pages = usize::from(cover.is_some());
 
     let mut warnings: Vec<PdfWarnMsg> = Vec::new();
-    let mut document = PdfDocument::from_html(&html, &images.bytes, fonts, &page, &mut warnings)
-        .map_err(|error| anyhow::anyhow!("the PDF engine refused {}: {error}", source.display()))?;
+    let mut contents = if options.flow.contents && !outline.is_empty() {
+        Some(html::contents(&outline, options, None))
+    } else {
+        None
+    };
+    let toc_pages = contents.as_ref().map_or(0, |contents| contents.pages);
+    let mut pages: Vec<Option<usize>> = vec![None; outline.headings.len()];
+
+    // Pass one: the cover and the body, without the contents. The headings land on the
+    // pages they will land on in the finished document once the contents' fixed number of
+    // pages is added, because the contents is built to occupy exactly `toc_pages`.
+    if contents.is_some() {
+        let draft = html::assemble(cover.as_deref(), None, &body_html, options);
+        // The draft exists only to find the headings: its warnings would be the same ones
+        // the finished document reports, so they are thrown away rather than counted twice.
+        let mut draft_warnings = Vec::new();
+        let document = layout(&draft, &images.bytes, fonts, options, pool, &mut draft_warnings)?;
+        pages = locate(&document, &outline, cover_pages)
+            .into_iter()
+            .map(|page| page.map(|page| page + toc_pages))
+            .collect();
+    }
+    let body_start = cover_pages + toc_pages;
+    let printed: Vec<Option<usize>> = pages
+        .iter()
+        .map(|page| {
+            page.map(|page| {
+                if options.flow.body_starts_at_one {
+                    page.saturating_sub(body_start) + 1
+                } else {
+                    page + 1
+                }
+            })
+        })
+        .collect();
+
+    // Pass two: the finished document, with the contents carrying the numbers pass one
+    // found. The number column was reserved in pass one, so the body lands identically.
+    contents = contents.map(|contents| {
+        let mut numbered = html::contents(&outline, options, Some(&printed));
+        numbered.pages = contents.pages;
+        numbered
+    });
+    let document_html = html::assemble(
+        cover.as_deref(),
+        contents.as_ref().map(|contents| contents.html.as_str()),
+        &body_html,
+        options,
+    );
+    let mut document = layout(&document_html, &images.bytes, fonts, options, pool, &mut warnings)?;
+    let title = meta
+        .title
+        .clone()
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| fallback.clone());
+    document.metadata.info.document_title = title.clone();
+    document.metadata.info.author = meta.author.clone().unwrap_or_default();
+    document.metadata.info.creator = "vn-personal".to_owned();
+    document.metadata.info.producer = "vn-personal".to_owned();
+
+    let plan = PagePlan::new(
+        document.pages.len(),
+        body_start,
+        &outline,
+        &pages,
+        options.flow.body_starts_at_one,
+    );
+    let unfurnished = furniture::draw(&mut document, options, &meta, &title, &plan);
+    if unfurnished > 0 {
+        report(LogEntry::Info(format!(
+            "[DOC] {}: o texto não pôde ser numerado ({unfurnished} página(s))",
+            source.display()
+        )));
+    }
     if options.clickable_links {
         add_links(&mut document, &collect_links(body));
     }
+    let pages = document.pages.len();
     let mut save_warnings: Vec<PdfWarnMsg> = Vec::new();
     let bytes = document.save(&PdfSaveOptions::default(), &mut save_warnings);
     if bytes.len() < 32 || !bytes.starts_with(b"%PDF") {
         bail!("the PDF engine produced no PDF for {}", source.display());
     }
     write_atomic(output, &bytes)?;
-    Ok(warnings.len() + save_warnings.len())
+    Ok(Outcome {
+        warnings: warnings.len() + save_warnings.len() + unfurnished,
+        pages,
+    })
+}
+
+/// Lay one HTML document out.
+fn layout(
+    document: &str,
+    images: &BTreeMap<String, Base64OrRaw>,
+    fonts: &BTreeMap<String, Base64OrRaw>,
+    options: &ConvertOptions,
+    pool: &SharedFontPool,
+    warnings: &mut Vec<PdfWarnMsg>,
+) -> anyhow::Result<PdfDocument> {
+    PdfDocument::from_html_with_cache(
+        document,
+        images,
+        fonts,
+        &page_options(options),
+        warnings,
+        Some(pool.clone()),
+    )
+    .map_err(|error| anyhow::anyhow!("the PDF engine refused the document: {error}"))
+}
+
+/// The page each heading landed on, in the order the headings appear.
+///
+/// A heading is found by its words, and by its number when the template prints one; a
+/// heading that wraps is matched by the first line it leaves on the page.
+fn locate(document: &PdfDocument, outline: &Outline, skip: usize) -> Vec<Option<usize>> {
+    let pages = document.extract_text_boxes();
+    let mut found = vec![None; outline.headings.len()];
+    for (index, page) in pages.iter().enumerate().skip(skip) {
+        for line in &page.lines {
+            let text = normalise(
+                &line
+                    .words
+                    .iter()
+                    .map(|word| word.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            for (position, heading) in outline.headings.iter().enumerate() {
+                if found[position].is_some() {
+                    continue;
+                }
+                let wanted = normalise(&heading.text);
+                if wanted.is_empty() {
+                    continue;
+                }
+                let numbered = if heading.number.is_empty() {
+                    wanted.clone()
+                } else {
+                    format!("{} {wanted}", heading.number)
+                };
+                let wrapped = text.chars().count() >= 24 && numbered.starts_with(&text);
+                if text == numbered || text == wanted || wrapped {
+                    found[position] = Some(index);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// A line of text, case-folded and with its runs of whitespace collapsed.
+fn normalise(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// Write a file through a sibling temporary file, then rename it.
@@ -253,51 +438,30 @@ fn is_markdown(path: &Path) -> bool {
         })
 }
 
-/// The fonts the HTML names, with the faces this application ships.
-fn font_map() -> BTreeMap<String, Base64OrRaw> {
-    let mut fonts = BTreeMap::new();
-    fonts.insert("Inter".to_owned(), Base64OrRaw::Raw(INTER.to_vec()));
-    fonts.insert(
-        "Inter SemiBold".to_owned(),
-        Base64OrRaw::Raw(INTER_SEMIBOLD.to_vec()),
-    );
-    fonts.insert("JetBrains Mono".to_owned(), Base64OrRaw::Raw(JETBRAINS.to_vec()));
-    fonts
+/// The faces this application ships, by the name the stylesheet uses.
+fn font_files() -> BTreeMap<String, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    files.insert("Inter".to_owned(), INTER.to_vec());
+    files.insert("Inter SemiBold".to_owned(), INTER_SEMIBOLD.to_vec());
+    files.insert("JetBrains Mono".to_owned(), JETBRAINS.to_vec());
+    files
 }
 
-/// Split a leading YAML front matter block from the Markdown body.
-fn split_frontmatter(text: &str) -> (Option<String>, &str) {
-    let Some(rest) = text.strip_prefix("---") else {
-        return (None, text);
-    };
-    let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n'));
-    let Some(rest) = rest else {
-        return (None, text);
-    };
-    let Some(end) = rest.find("\n---") else {
-        return (None, text);
-    };
-    let front = &rest[..end];
-    let body = &rest[end + 4..];
-    let body = body
-        .strip_prefix("\r\n")
-        .or_else(|| body.strip_prefix('\n'))
-        .unwrap_or(body);
-    let title = front
-        .lines()
-        .find_map(|line| line.strip_prefix("title:"))
-        .map(|value| value.trim().trim_matches('"').trim_matches('\'').to_owned())
-        .filter(|value| !value.is_empty());
-    (title, body)
+/// The same faces, in the form the layout engine takes them.
+fn font_map(files: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Base64OrRaw> {
+    files
+        .iter()
+        .map(|(name, bytes)| (name.clone(), Base64OrRaw::Raw(bytes.clone())))
+        .collect()
 }
 
-/// Read every local image a document names, keyed by the name the HTML uses.
 /// The images a document names: the bytes to embed and the size to draw them at.
 struct CollectedImages {
     bytes: BTreeMap<String, Base64OrRaw>,
     dimensions: BTreeMap<String, (u32, u32)>,
 }
 
+/// Read every local image a document names, keyed by the name the HTML uses.
 fn collect_images<'a>(
     markdown: &'a str,
     source: &Path,
@@ -306,7 +470,7 @@ fn collect_images<'a>(
     let mut images = BTreeMap::new();
     let mut dimensions = BTreeMap::new();
     let base = source.parent().unwrap_or(source);
-    let parser = Parser::new_ext(markdown, markdown_options()).filter_map(|event| {
+    let parser = Parser::new_ext(markdown, html::markdown_options()).filter_map(|event| {
         if let pulldown_cmark::Event::Start(pulldown_cmark::Tag::Image { dest_url, .. }) = event {
             Some(dest_url.to_string())
         } else {
@@ -381,58 +545,11 @@ fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
     Some((width, height))
 }
 
-fn markdown_options() -> Options {
-    let mut options = Options::empty();
-    options.insert(Options::ENABLE_TABLES);
-    options.insert(Options::ENABLE_STRIKETHROUGH);
-    options.insert(Options::ENABLE_TASKLISTS);
-    options.insert(Options::ENABLE_FOOTNOTES);
-    options.insert(Options::ENABLE_SMART_PUNCTUATION);
-    options
-}
-
-/// The HTML the page is laid out from.
-fn render_html(
-    markdown: &str,
-    options: &ConvertOptions,
-    title: Option<&str>,
-    dimensions: &BTreeMap<String, (u32, u32)>,
-) -> String {
-    let parser = Parser::new_ext(markdown, markdown_options());
-    let mut body = String::new();
-    html::push_html(&mut body, parser);
-    for (destination, (width, height)) in dimensions {
-        let from = format!("src=\"{destination}\"");
-        let to = format!("src=\"{destination}\" style=\"width:{width}px;height:{height}px\"");
-        body = body.replace(&from, &to);
-    }
-    let title = title.map(|title| format!("<h1 class=\"doc-title\">{}</h1>", escape_html(title)));
-    let title = title.unwrap_or_default();
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><style>\
-         body{{font-family:\"Inter\";font-size:{size}pt;line-height:1.45;color:#1f1f1a;margin:0;}}\
-         h1,h2,h3,h4,h5,h6{{font-family:\"Inter SemiBold\";color:#1f1f1a;line-height:1.2;}}\
-         strong,b{{font-family:\"Inter SemiBold\";font-weight:normal;}}\
-         em,i{{font-style:italic;}}\
-         h1{{font-size:1.8em;}} h2{{font-size:1.45em;}} h3{{font-size:1.2em;}}\
-         .doc-title{{font-size:2.0em;margin-top:0;}}\
-         code,pre{{font-family:\"JetBrains Mono\";font-size:0.85em;}}\
-         pre{{background:#f3f1e9;padding:8pt;border-radius:4pt;white-space:pre-wrap;}}\
-         code{{background:#f3f1e9;padding:0 3pt;border-radius:3pt;}}\
-         blockquote{{border-left:3pt solid #cdcabf;margin-left:0;padding-left:10pt;color:#66655f;}}\
-         table{{border-collapse:collapse;width:100%;}}\
-         th,td{{border:0.5pt solid #dfddd5;padding:4pt;text-align:left;}}\
-         th{{font-family:\"Inter SemiBold\";background:#fbfaf7;}}\
-         img{{max-width:100%;}}\
-         a{{color:{link};text-decoration:none;}}\
-         hr{{border:none;border-top:0.5pt solid #dfddd5;}}\
-         </style></head><body>{title}{body}</body></html>",
-        size = options.font_size,
-        link = options.link_colour.css()
-    )
-}
-
 /// The page setup the layout engine uses.
+///
+/// The engine's own counter and margin boxes stay off: the furniture is drawn by
+/// [`furniture`], in the template's colours and with the body's own numbering. Leaving
+/// `show_page_numbers` on would print the engine's English "Page N of M" as well.
 fn page_options(options: &ConvertOptions) -> GeneratePdfOptions {
     let (width, height) = options.paper.millimetres();
     let margin = f32::from(options.margin_mm);
@@ -443,9 +560,10 @@ fn page_options(options: &ConvertOptions) -> GeneratePdfOptions {
         margin_right: Some(margin),
         margin_bottom: Some(margin),
         margin_left: Some(margin),
-        show_page_numbers: Some(options.page_numbers),
-        skip_first_page: Some(true),
-        ..GeneratePdfOptions::default()
+        show_page_numbers: Some(false),
+        header_text: None,
+        footer_text: None,
+        skip_first_page: Some(false),
     }
 }
 
@@ -456,7 +574,7 @@ fn page_options(options: &ConvertOptions) -> GeneratePdfOptions {
 fn collect_links(markdown: &str) -> Vec<(String, String)> {
     let mut links = Vec::new();
     let mut current: Option<(String, String)> = None;
-    for event in Parser::new_ext(markdown, markdown_options()) {
+    for event in Parser::new_ext(markdown, html::markdown_options()) {
         match event {
             Event::Start(Tag::Link { dest_url, .. }) => {
                 current = Some((String::new(), dest_url.to_string()));
@@ -604,22 +722,7 @@ fn folder_stamp() -> String {
         .collect()
 }
 
-fn escape_html(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(character),
-        }
-    }
-    out
-}
-
-/// The paper size a label maps to, for the command line.
+/// The paper size a label maps to.
 #[must_use]
 pub fn paper_from_label(label: &str) -> Paper {
     match label.to_ascii_lowercase().as_str() {
@@ -631,15 +734,69 @@ pub fn paper_from_label(label: &str) -> Paper {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vnp_core::docproc::Template;
+
+    fn a_folder() -> tempfile::TempDir {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
+        tempfile::Builder::new()
+            .prefix("vn-personal-docproc-")
+            .tempdir_in(&root)
+            .expect("a temporary directory")
+    }
+
+    /// Convert one document and hand back its PDF bytes.
+    fn convert_markdown(markdown: &str, options: &ConvertOptions) -> (tempfile::TempDir, Vec<u8>) {
+        let directory = a_folder();
+        let source = directory.path().join("note.md");
+        std::fs::write(&source, markdown).expect("a markdown file");
+        let paths = Paths::resolve(None, None);
+        let cancel = AtomicBool::new(false);
+        let mut quiet = |_: LogEntry| {};
+        let report = convert(
+            &paths,
+            &source.display().to_string(),
+            directory.path(),
+            options,
+            &cancel,
+            &mut quiet,
+        )
+        .expect("a convertible document");
+        let bytes = std::fs::read(&report.files[0].output).expect("the PDF");
+        (directory, bytes)
+    }
+
+    /// The text of every page, one string per page.
+    fn page_texts(bytes: &[u8]) -> Vec<String> {
+        let mut warnings = Vec::new();
+        let document = PdfDocument::parse(bytes, &printpdf::PdfParseOptions::default(), &mut warnings)
+            .expect("a readable PDF");
+        document
+            .extract_text_boxes()
+            .iter()
+            .map(|page| {
+                page.lines
+                    .iter()
+                    .map(|line| {
+                        line.words
+                            .iter()
+                            .map(|word| word.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            })
+            .collect()
+    }
+
+    const REPORT_SOURCE: &str = "---\ntitle: Relatório Anual\nauthor: L. Arandas\n\
+                                 date: 2026-12-06\n---\n\n# Introdução\n\nUm parágrafo.\n\n\
+                                 # Método\n\nOutro parágrafo.\n";
 
     #[test]
     fn the_output_folder_is_created_and_then_must_take_a_file() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
-        let directory = tempfile::Builder::new()
-            .prefix("vn-personal-output-")
-            .tempdir_in(&root)
-            .expect("a temporary directory");
+        let directory = a_folder();
         let output = directory.path().join("output");
         assert!(!output.exists());
         assert!(prepare_output_root(&output).is_ok());
@@ -655,15 +812,7 @@ mod tests {
 
     #[test]
     fn the_write_test_names_a_folder_that_cannot_take_a_file() {
-        // The workspace's own `target/tmp`, not the system temp: a sandboxed test process
-        // on Windows may be refused the latter, and a test that cannot create a folder says
-        // nothing about the rule it is checking.
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
-        let directory = tempfile::Builder::new()
-            .prefix("vn-personal-docproc-")
-            .tempdir_in(&root)
-            .expect("a temporary directory");
+        let directory = a_folder();
         assert!(check_output_root(directory.path()).is_ok());
 
         let file = directory.path().join("a-file");
@@ -699,26 +848,17 @@ mod tests {
     }
 
     #[test]
-    fn the_page_number_switch_reaches_the_layout_engine() {
-        let on = ConvertOptions::default();
-        assert_eq!(page_options(&on).show_page_numbers, Some(true));
-        let off = ConvertOptions {
-            page_numbers: false,
-            ..ConvertOptions::default()
-        };
-        assert_eq!(page_options(&off).show_page_numbers, Some(false));
+    fn the_layout_engine_never_draws_its_own_english_counter() {
+        let options = ConvertOptions::default();
+        let page = page_options(&options);
+        assert_eq!(page.show_page_numbers, Some(false));
+        assert!(page.header_text.is_none(), "the header is drawn by us");
+        assert!(page.footer_text.is_none(), "the footer is drawn by us");
     }
 
     #[test]
     fn a_link_becomes_a_clickable_rectangle_and_the_switch_removes_it() {
-        use std::sync::atomic::AtomicBool;
-
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
-        let directory = tempfile::Builder::new()
-            .prefix("vn-personal-links-")
-            .tempdir_in(&root)
-            .expect("a temporary directory");
+        let directory = a_folder();
         let source = directory.path().join("note.md");
         std::fs::write(
             &source,
@@ -772,68 +912,165 @@ mod tests {
     }
 
     #[test]
-    fn a_front_matter_title_is_split_from_the_body() {
-        let (title, body) = split_frontmatter("---\ntitle: A Note\n---\n\nHello");
-        assert_eq!(title.as_deref(), Some("A Note"));
-        assert_eq!(body.trim(), "Hello");
-    }
-
-    #[test]
-    fn a_document_without_front_matter_is_unchanged() {
-        let (title, body) = split_frontmatter("# Hello\n");
-        assert_eq!(title, None);
-        assert_eq!(body, "# Hello\n");
-    }
-
-    #[test]
-    fn headings_become_html() {
-        let html = render_html(
-            "# Title\n\nText **bold**",
-            &ConvertOptions::default(),
-            None,
-            &BTreeMap::new(),
+    fn a_report_opens_on_a_cover_and_a_contents_page() {
+        let options = ConvertOptions::for_template(Template::Report);
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &options);
+        let pages = page_texts(&bytes);
+        assert!(pages.len() >= 3, "cover, contents and one body page");
+        assert!(pages[0].contains("Relatório Anual"), "{}", pages[0]);
+        assert!(
+            !pages[0].contains("Introdução"),
+            "the cover carries no body: {}",
+            pages[0]
         );
-        assert!(html.contains("<h1>Title</h1>"));
-        assert!(html.contains("<strong>bold</strong>"));
+        assert!(pages[1].contains("Índice"), "{}", pages[1]);
     }
 
     #[test]
-    fn an_image_gets_an_explicit_size() {
-        let mut dimensions = BTreeMap::new();
-        dimensions.insert("mark.png".to_owned(), (100, 50));
-        let html = render_html(
-            "![the mark](mark.png)",
-            &ConvertOptions::default(),
-            None,
-            &dimensions,
+    fn the_contents_names_the_page_each_section_landed_on() {
+        let options = ConvertOptions::for_template(Template::Report);
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &options);
+        let pages = page_texts(&bytes);
+        let body: Vec<usize> = pages
+            .iter()
+            .enumerate()
+            .filter(|(index, page)| *index >= 2 && page.contains("Introdução"))
+            .map(|(index, _)| index)
+            .collect();
+        let Some(first) = body.first() else {
+            panic!("the body page was found");
+        };
+        let printed = *first - 1;
+        let contents = pages[1].clone();
+        // The layout engine's extractor glues the two ends of a flex row into one word,
+        // so the check ignores the space between a title and its page number.
+        let compact = contents.replace(' ', "");
+        assert!(
+            compact.contains(&format!("Introdução{printed}")),
+            "contents say {contents:?}, heading is on printed page {printed}"
         );
-        assert!(html.contains("style=\"width:100px;height:50px\""));
     }
 
     #[test]
-    fn a_title_is_escaped() {
-        let html = render_html(
-            "body",
-            &ConvertOptions::default(),
-            Some("<A & B>"),
-            &BTreeMap::new(),
+    fn the_body_is_numbered_from_one_and_never_in_english() {
+        let options = ConvertOptions::for_template(Template::Report);
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &options);
+        let pages = page_texts(&bytes);
+        let body = pages.iter().skip(2).cloned().collect::<Vec<_>>();
+        assert!(
+            body.iter().any(|page| page.contains("1 / 2")),
+            "the first body page says 1 / 2: {body:?}"
         );
-        assert!(html.contains("&lt;A &amp; B&gt;"));
+        for page in &pages {
+            assert!(!page.contains("Page "), "the English counter is gone: {page:?}");
+        }
+        assert!(
+            !pages[0].contains(" / 2"),
+            "the cover is not numbered: {:?}",
+            pages[0]
+        );
+        assert!(
+            !pages[1].contains(" / 2"),
+            "the contents is not numbered: {:?}",
+            pages[1]
+        );
+    }
+
+    #[test]
+    fn the_report_starts_each_section_on_a_new_page_and_a_reading_document_does_not() {
+        let report = ConvertOptions::for_template(Template::Report);
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &report);
+        let pages = page_texts(&bytes);
+        let with_introduction = pages
+            .iter()
+            .enumerate()
+            .skip(2)
+            .find(|(_, page)| page.contains("Introdução"))
+            .map(|(index, _)| index);
+        let with_method = pages
+            .iter()
+            .enumerate()
+            .skip(2)
+            .find(|(_, page)| page.contains("Método"))
+            .map(|(index, _)| index);
+        assert!(
+            with_introduction.is_some() && with_method.is_some(),
+            "both sections are in the PDF"
+        );
+        assert_ne!(
+            with_introduction, with_method,
+            "each section of a report opens a page"
+        );
+
+        let folio = ConvertOptions::for_template(Template::Folio);
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &folio);
+        let pages = page_texts(&bytes);
+        assert!(
+            pages[0].contains("Introdução"),
+            "the reading document opens on the text: {:?}",
+            pages[0]
+        );
+        assert!(
+            !pages.iter().any(|page| page.contains("Índice")),
+            "and has no contents page"
+        );
+    }
+
+    #[test]
+    fn a_reading_document_numbers_its_pages_from_the_first_one() {
+        let options = ConvertOptions::for_template(Template::Folio);
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &options);
+        let pages = page_texts(&bytes);
+        assert!(
+            pages[0].contains("1 / "),
+            "the first page is page one: {:?}",
+            pages[0]
+        );
+    }
+
+    #[test]
+    fn a_reading_document_keeps_its_title_block() {
+        let options = ConvertOptions::for_template(Template::Folio);
+        let (_directory, bytes) = convert_markdown(REPORT_SOURCE, &options);
+        let pages = page_texts(&bytes);
+        assert!(pages[0].contains("Relatório Anual"), "{:?}", pages[0]);
+    }
+
+    #[test]
+    fn a_conversion_reports_how_many_pages_it_wrote() {
+        let options = ConvertOptions::for_template(Template::Report);
+        let directory = a_folder();
+        let source = directory.path().join("note.md");
+        std::fs::write(&source, REPORT_SOURCE).expect("a markdown file");
+        let paths = Paths::resolve(None, None);
+        let cancel = AtomicBool::new(false);
+        let mut quiet = |_: LogEntry| {};
+        let report = convert(
+            &paths,
+            &source.display().to_string(),
+            directory.path(),
+            &options,
+            &cancel,
+            &mut quiet,
+        )
+        .expect("a convertible document");
+        let bytes = std::fs::read(&report.files[0].output).expect("the PDF");
+        assert_eq!(report.files[0].pages, page_texts(&bytes).len());
     }
 
     #[test]
     fn only_markdown_files_are_collected() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
-        let directory = tempfile::Builder::new()
-            .prefix("vn-personal-docproc-")
-            .tempdir_in(&root)
-            .expect("a temporary directory");
+        let directory = a_folder();
         std::fs::write(directory.path().join("a.md"), "# A").expect("a");
         std::fs::write(directory.path().join("b.txt"), "b").expect("b");
         std::fs::create_dir_all(directory.path().join("sub")).expect("sub");
         std::fs::write(directory.path().join("sub").join("c.markdown"), "# C").expect("c");
         let found = collect_markdown(directory.path()).expect("the walk");
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn a_line_of_a_heading_is_normalised_before_it_is_compared() {
+        assert_eq!(normalise("  Um   Parágrafo "), "um parágrafo");
     }
 }

@@ -63,7 +63,7 @@ epoch, a leap day and a known date.
 ## Configuration and data
 
 ```
-<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui, git
+<config_dir>/vn/config.toml        AppConfig: ollama, sessions, prompts, zotero, ui, git, doc
 <data_local_dir>/vn/sessions/      one JSON file per chat session
 <data_local_dir>/vn/logs/          vn-personal.log (append-only)
 <data_local_dir>/vn/window.lock    the single-instance lock
@@ -98,7 +98,7 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 |---|---|---|
 | Processes | `host::runner` | `command-group`; lines, cancellation, outcomes |
 | Reader | `host::reader` | `vn-pdf` for text and budgets, `hayro` for one page at a time |
-| Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages; the footer number and the link annotations are placed from the words the engine laid out |
+| Converter | `host::docproc` | `pulldown-cmark` to HTML, `printpdf` to pages; the template's cover, contents page and furniture are laid out around the body, and the footer number and the link annotations are placed from the words the engine laid out |
 | Downloader | `host::media` | `rustls` with a pure-Rust provider; resolve, validate, stream |
 | Ollama | `host::ollama` | plain HTTP/1.1 over `TcpStream`; no TLS, no proxy, no redirect |
 | git | `host::git` | `[git] root` from the configuration, `~/dev` by default; `pull --ff-only` |
@@ -114,7 +114,8 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
   classification, the reader state, the conversion options.
 - `vnp-ui`: the palette (every text pair, both modes), the type scale, the mark geometry
   and the icon, the widget tones.
-- `vnp-host`: the runner against a real short command.
+- `vnp-host`: the runner against a real short command, and the converter's front matter,
+  outline, contents page, page furniture and Markdown-to-PDF output.
 - `cargo xtask ci`: fmt, clippy `-D warnings`, the tests, the unsafe audit, the layer
   audit, the dependency audit and the logo manifest.
 

@@ -13,6 +13,7 @@ use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
 
+use vnp_core::docproc::{LinkColour, Paper, Template};
 use vnp_core::settings::{AppConfig, Theme};
 
 use crate::action::{Action, Page};
@@ -79,8 +80,10 @@ pub struct Window {
     pub docproc_prompt_for: Option<String>,
     /// The folder the git repositories are read from.
     pub git_root: String,
+    /// The page template the converter uses.
+    pub docproc_template: Template,
     /// The paper size the converter uses.
-    pub docproc_paper: vnp_core::docproc::Paper,
+    pub docproc_paper: Paper,
     /// The body size, in points.
     pub docproc_font: u8,
     /// The margin, in millimetres.
@@ -132,12 +135,13 @@ impl Window {
             docproc_output: String::new(),
             docproc_prompt_for: None,
             git_root: world.settings.git.root.clone(),
-            docproc_paper: vnp_core::docproc::Paper::default(),
-            docproc_font: 11,
-            docproc_margin: 25,
-            docproc_black_links: false,
-            docproc_page_numbers: true,
-            docproc_clickable_links: true,
+            docproc_template: world.settings.doc.template,
+            docproc_paper: world.settings.doc.paper,
+            docproc_font: world.settings.doc.body,
+            docproc_margin: world.settings.doc.margin,
+            docproc_black_links: world.settings.doc.link_colour == LinkColour::Black,
+            docproc_page_numbers: world.settings.doc.page_numbers,
+            docproc_clickable_links: world.settings.doc.clickable_links,
             download_url: String::new(),
         }
     }
@@ -162,6 +166,16 @@ impl Window {
         }
         self.settings = config.clone();
         self.settings_loaded = true;
+        // A conversion saves what it used, and the save reaches the window as the
+        // configuration it wrote: the chips follow it so the next conversion starts where
+        // this one ended instead of on the values the window opened with.
+        self.docproc_template = config.doc.template;
+        self.docproc_paper = config.doc.paper;
+        self.docproc_font = config.doc.body;
+        self.docproc_margin = config.doc.margin;
+        self.docproc_black_links = config.doc.link_colour == LinkColour::Black;
+        self.docproc_page_numbers = config.doc.page_numbers;
+        self.docproc_clickable_links = config.doc.clickable_links;
         let dark = config.ui.theme.is_dark();
         if dark != self.dark {
             // The chrome owns the palette it is drawing, and it applies a change on the
@@ -444,6 +458,7 @@ mod tests {
                 files: vec![vnp_core::docproc::ConvertedFile {
                     source: "C:\\docs\\note.md".to_owned(),
                     output: "C:\\app\\output\\pdf-2026\\note.pdf".to_owned(),
+                    pages: 1,
                 }],
                 warnings: 0,
             }),
