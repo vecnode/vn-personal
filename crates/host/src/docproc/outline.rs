@@ -104,8 +104,6 @@ pub fn split_frontmatter(text: &str) -> (Meta, &str) {
 pub fn outline(markdown: &str, flow: &Flow) -> Outline {
     let mut headings = Vec::new();
     let mut current: Option<(u8, String)> = None;
-    let mut chapter = 0_u32;
-    let mut section = 0_u32;
     for event in Parser::new_ext(markdown, markdown_options()) {
         match event {
             Event::Start(Tag::Heading { level, .. }) => {
@@ -119,27 +117,11 @@ pub fn outline(markdown: &str, flow: &Flow) -> Outline {
                 if text.is_empty() {
                     continue;
                 }
-                let number = if flow.numbered_sections {
-                    match level {
-                        1 => {
-                            chapter += 1;
-                            section = 0;
-                            chapter.to_string()
-                        }
-                        2 => {
-                            section += 1;
-                            if chapter == 0 {
-                                section.to_string()
-                            } else {
-                                format!("{chapter}.{section}")
-                            }
-                        }
-                        _ => String::new(),
-                    }
-                } else {
-                    String::new()
-                };
-                headings.push(Heading { level, text, number });
+                headings.push(Heading {
+                    level,
+                    text,
+                    number: String::new(),
+                });
             }
             Event::Text(text) | Event::Code(text) => {
                 if let Some((_, heading)) = current.as_mut() {
@@ -154,7 +136,40 @@ pub fn outline(markdown: &str, flow: &Flow) -> Outline {
             _ => {}
         }
     }
+    number(&mut headings, flow);
     Outline { headings }
+}
+
+/// Give every heading its number.
+///
+/// A sequence of documents is numbered as one book: the counter runs across the whole
+/// outline, so the second file's first chapter continues the first file's last one rather
+/// than starting again at one.
+pub(super) fn number(headings: &mut [Heading], flow: &Flow) {
+    let mut chapter = 0_u32;
+    let mut section = 0_u32;
+    for heading in headings {
+        heading.number = if flow.numbered_sections {
+            match heading.level {
+                1 => {
+                    chapter += 1;
+                    section = 0;
+                    chapter.to_string()
+                }
+                2 => {
+                    section += 1;
+                    if chapter == 0 {
+                        section.to_string()
+                    } else {
+                        format!("{chapter}.{section}")
+                    }
+                }
+                _ => String::new(),
+            }
+        } else {
+            String::new()
+        };
+    }
 }
 
 /// The level of a heading, as a number.

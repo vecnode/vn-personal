@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<!-- impeccable-disable cream-palette: the warm paper is the vn suite's verdigris palette, not a default cream -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processar — vn-personal (mockup)</title>
+<style>
+  :root{
+    --paper:#f4f1e8; --rail:#ece7da; --surface:#fffefb; --surface-2:#f8f5ec;
+    --line:#e2dcce; --line-2:#d5cebd; --ink:#1f1f1a; --ink-2:#44433c; --mut:#6b685e;
+    --teal:#0f766e; --teal-soft:#e3f1ee; --teal-line:#b9d9d4; --ember:#b45309;
+    --r:12px; --shadow:0 1px 0 rgba(31,31,26,.04),0 8px 24px -18px rgba(31,31,26,.25);
+    --ui:"Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+    --mono:"Cascadia Mono","JetBrains Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--ui);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  button{font:inherit;color:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+  .app{display:grid;grid-template-rows:56px 1fr;grid-template-columns:248px 1fr;height:100vh;min-height:720px}
+  /* top bar */
+  .top{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:0 20px;background:var(--paper);border-bottom:1px solid var(--line)}
+  .mark{width:26px;height:26px;flex:none}
+  .brand{font-weight:600;letter-spacing:-.01em}
+  .tag{color:var(--mut);font-size:12px;border-left:1px solid var(--line-2);padding-left:14px}
+  .top .grow{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:12px;color:var(--ink-2)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+  .icon-btn{width:30px;height:30px;display:grid;place-items:center;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--ink-2)}
+
+  /* rail */
+  .rail{background:var(--rail);border-right:1px solid var(--line);padding:16px 12px;overflow:auto}
+  .grp{margin:14px 0 6px;padding:0 10px;font-size:12px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+  .grp:first-child{margin-top:2px}
+  .nav{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;color:var(--ink-2);text-decoration:none;position:relative}
+  .nav:hover{background:#e4ddcd}
+  .nav.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+  .nav.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--teal)}
+  .nav .ic{width:16px;text-align:center;color:var(--mut);font-size:14px}
+  .nav.on .ic{color:var(--teal)}
+
+  /* main */
+  main{overflow:auto;padding:26px 30px 96px}
+  .head{display:flex;align-items:flex-end;gap:18px;margin-bottom:22px}
+  .head h1{margin:0;font-size:28px;font-weight:600;letter-spacing:-.025em}
+  .head p{margin:3px 0 0;color:var(--mut);font-size:12.5px}
+  .head .grow{flex:1}
+  .crumbs{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:12px}
+  .crumbs b{color:var(--ink-2);font-weight:500}
+  .sep{color:var(--line-2)}
+
+  .grid{display:grid;grid-template-columns:330px minmax(360px,1fr) 360px;gap:16px;align-items:start}
+  @media (max-width:1180px){.grid{grid-template-columns:1fr 1fr}.preview{grid-column:1/-1}}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px}
+  .card + .card{margin-top:16px}
+  .card-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .micro{font-size:11px;font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--mut)}
+  .badge{display:inline-flex;min-width:20px;height:20px;align-items:center;justify-content:center;border-radius:999px;background:var(--teal-soft);color:var(--teal);font-size:11px;font-weight:600;padding:0 6px}
+  .card-head .grow{flex:1}
+  .link{background:none;border:0;padding:5px 4px;border-radius:6px;color:var(--teal);font-size:12px;font-weight:600}
+  .link:hover{text-decoration:underline}
+
+  /* queue */
+  .queue{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+  .row{display:grid;grid-template-columns:22px 20px 1fr auto;gap:8px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line)}
+  .row:hover{background:var(--surface-2)}
+  .row .n{font-family:var(--mono);font-size:10.5px;color:var(--mut);text-align:right}
+  .row .grip{color:#8a8779;font-size:12px;letter-spacing:-2px;user-select:none}
+  .row .name{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .name small{display:block;font-weight:400;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .acts{display:flex;gap:2px;opacity:0}
+  .row:hover .acts,.row:focus-within .acts{opacity:1}
+  .mini{width:24px;height:24px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink-2);display:grid;place-items:center;font-size:11px;line-height:1}
+  .mini:hover{border-color:var(--line-2);background:var(--surface-2)}
+  .mini[disabled]{opacity:.35;cursor:default}
+  .add{display:flex;gap:8px;margin-top:12px}
+  .add input{flex:1;min-width:0;height:34px;border:1px solid var(--line-2);border-radius:8px;background:var(--surface-2);padding:0 10px;font:inherit;color:var(--ink)}
+  .add input::placeholder{color:#6b685e}
+  .btn{height:34px;padding:0 13px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);font-weight:550;font-size:12.5px}
+  .btn:hover{background:var(--surface-2)}
+  .primary{background:var(--teal);border-color:var(--teal);color:#fff}
+  .primary:hover{background:#0b645d}
+  .drop{margin-top:12px;border:1px dashed var(--line-2);border-radius:9px;padding:10px;text-align:center;color:var(--mut);font-size:12px;background:linear-gradient(0deg,rgba(255,255,255,.4),rgba(255,255,255,.4))}
+  .hint{margin:10px 0 0;color:var(--mut);font-size:12px;line-height:1.5}
+
+  /* templates */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tile{position:relative;display:flex;gap:10px;text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);align-items:center}
+  .tile:hover{border-color:var(--line-2);background:var(--surface-2)}
+  .tile.on{border-color:var(--teal);background:var(--teal-soft);box-shadow:0 0 0 1px var(--teal) inset}
+  .tile .t{display:block;font-weight:650;font-size:12.5px}
+  .tile .b{display:block;font-size:11px;color:var(--mut);line-height:1.35;margin-top:2px}
+  .tile>span:nth-child(2){display:flex;flex-direction:column;min-width:0}
+  .tile .check{position:absolute;top:7px;right:7px;width:15px;height:15px;border-radius:50%;background:var(--teal);color:#fff;display:none;place-items:center;font-size:9px}
+  .tile.on .check{display:grid}
+  .thumb{width:48px;height:66px;background:#fff;border:1px solid var(--line);border-radius:3px;flex:none;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .thumb .band{position:absolute;left:7px;right:7px;top:7px;height:15px;background:var(--teal)}
+  .thumb .l{position:absolute;left:7px;right:7px;height:2px;background:#d9d4c6;border-radius:2px}
+  .thumb .ttl{position:absolute;left:7px;top:9px;width:24px;height:3px;background:#fff;border-radius:1px}
+  .thumb.read .paperline{position:absolute;left:7px;right:7px;top:12px;height:3px;background:#aca89b;border-radius:1px}
+  .thumb .rule{position:absolute;left:7px;top:26px;height:1px;background:#d9d4c6;width:26px}
+
+  .fieldrow{display:grid;grid-template-columns:76px 1fr 58px;gap:8px;align-items:center;margin-top:10px}
+  .fieldrow label{font-size:12px;color:var(--ink-2)}
+  .fieldrow output{font-family:var(--mono);font-size:12px;color:var(--mut);text-align:right}
+  input[type=range]{width:100%;accent-color:var(--teal);height:24px}
+  .swatches{display:flex;gap:6px}
+  .sw{width:24px;height:24px;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px var(--line-2) inset}
+  .sw.on{border-color:var(--surface);box-shadow:0 0 0 2px var(--teal)}
+  .toggles{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .tg{border:1px solid var(--line-2);background:var(--surface);border-radius:999px;height:26px;padding:0 10px;font-size:12px;color:var(--mut);display:inline-flex;align-items:center;gap:6px}
+  .tg .tick{width:12px;height:12px;border-radius:3px;border:1px solid var(--line-2);display:grid;place-items:center;font-size:8px;color:transparent}
+  .tg.on{background:var(--teal-soft);border-color:var(--teal-line);color:#0b5f58}
+  .tg.on .tick{background:var(--teal);border-color:var(--teal);color:#fff}
+  .editor{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+  .editor .toprow{display:flex;align-items:center}
+  .editor .toprow .grow{flex:1}
+
+  /* preview */
+  .preview .card{position:sticky;top:0}
+  .sheet{
+    --pm:25mm;--pb:11pt;--pl:1.5;--ac:var(--teal);
+    width:100%;aspect-ratio:210/297;background:#fff;border:1px solid var(--line-2);
+    border-radius:3px;padding:calc(var(--pm) * .38);position:relative;overflow:hidden;
+    box-shadow:0 10px 24px -18px rgba(0,0,0,.35);font-size:calc(var(--pb) * .73);line-height:var(--pl)
+  }
+  .sheet .cover-band{background:var(--ac);height:34%;margin:0 0 0 0;display:flex;align-items:center;padding:9% 8%;color:#fff;font-weight:600;letter-spacing:-.02em;font-size:1.75em;line-height:1.12}
+  .sheet .cover-meta{margin-top:16%;color:#55534a;font-size:.92em}
+  .sheet .cover-meta span{display:block;margin-bottom:7px}
+  .sheet .cover-rule{width:38%;height:1.5px;background:var(--ac);margin-top:10%}
+  .sheet .hdr{display:flex;justify-content:space-between;color:#6a675c;font-size:.72em;letter-spacing:.02em;border-bottom:1px solid #ded9ca;padding-bottom:4px;margin-bottom:9%}
+  .sheet h2{margin:0 0 6px;font-size:2.05em;line-height:1.1;letter-spacing:-.02em;font-weight:600}
+  .sheet h2 .num{color:var(--ac);margin-right:.32em}
+  .sheet p{margin:0 0 .55em;color:#2c2b25}
+  .sheet .pnum{position:absolute;bottom:calc(var(--pm) * .24);right:calc(var(--pm) * .38);color:#777;font-size:.72em}
+  .sheet.toc{padding-top:calc(var(--pm) * .45)}
+  .sheet .toc-h{font-size:2.05em;font-weight:600;margin-bottom:9px}
+  .toc-row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ded9ca;padding:5px 0;color:#2c2b25}
+  .toc-row b{font-weight:400}
+  .toc-row span{color:#777;font-variant-numeric:tabular-nums}
+  .pagenum{position:absolute;bottom:6%;left:0;right:0;text-align:center;font-size:10px;color:var(--mut)}
+  .stack{display:flex;gap:10px;align-items:flex-start}
+  .stack .sheet{flex:1}
+  .stack .sheet.ghost{opacity:.55;transform:translateY(8px)}
+  .meta-row{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--mut);font-size:12px}
+  .meta-row .grow{flex:1}
+  .meta-row b{color:var(--ink-2);font-weight:550}
+  .bar{position:fixed;left:248px;right:0;bottom:0;height:64px;background:rgba(244,241,232,.94);border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 30px;backdrop-filter:blur(6px)}
+  .bar .grow{flex:1}
+  .bar .note{color:var(--mut);font-size:12px;margin-right:8px}
+  .bar .note b{color:var(--ink-2);font-weight:600}
+  .big{height:38px;padding:0 18px;border-radius:9px;font-size:13px}
+  .ghost{background:transparent}
+  @media (max-width:1180px){.bar{left:0}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 3 28 16 16 29 4 16Z" fill="none" stroke="#0f766e" stroke-width="1.6"/>
+      <path d="M16 9 22 16 16 23 10 16Z" fill="#0f766e" opacity=".18"/>
+      <path d="M16 9v14M10 16h12" stroke="#0f766e" stroke-width="1"/>
+    </svg>
+    <span class="brand">vn-personal</span>
+    <span class="tag">Documentos, transferências e a máquina.</span>
+    <span class="grow"></span>
+    <span class="pill"><span class="dot"></span> Ollama · ligado</span>
+    <button class="icon-btn" aria-label="Alternar tema">◐</button>
+  </header>
+
+  <nav class="rail" aria-label="Páginas">
+    <div class="grp">Geral</div>
+    <a class="nav" href="#"><span class="ic">◫</span>Resumo</a>
+    <a class="nav" href="#"><span class="ic">≣</span>Atividade</a>
+    <div class="grp">Aplicações</div>
+    <a class="nav" href="#"><span class="ic">▤</span>Documentos</a>
+    <a class="nav" href="#"><span class="ic">⇣</span>Transferências</a>
+    <a class="nav on" href="#" aria-current="page"><span class="ic">⇡</span>Processar</a>
+    <div class="grp">Ferramentas</div>
+    <a class="nav" href="#"><span class="ic">✦</span>IA</a>
+    <a class="nav" href="#"><span class="ic">❝</span>Bibliografia</a>
+    <a class="nav" href="#"><span class="ic">⌁</span>Rede</a>
+    <a class="nav" href="#"><span class="ic">▦</span>Sistema</a>
+    <a class="nav" href="#"><span class="ic">✓</span>Tarefas</a>
+    <div class="grp">Apoio</div>
+    <a class="nav" href="#"><span class="ic">≡</span>Registo</a>
+    <a class="nav" href="#"><span class="ic">⚙</span>Definições</a>
+    <a class="nav" href="#"><span class="ic">ⓘ</span>Sobre</a>
+  </nav>
+
+  <main>
+    <div class="head">
+      <div>
+        <h1>Processar</h1>
+        <p>Markdown para PDF, nesta janela: sem pandoc, sem TeX e sem contentor.</p>
+      </div>
+      <span class="grow"></span>
+      <div class="crumbs"><b>A4</b><span class="sep">·</span><b id="seqLabel">3 ficheiros</b><span class="sep">·</span><b>1 PDF</b></div>
+    </div>
+
+    <div class="grid">
+      <!-- source queue -->
+      <section class="card" aria-labelledby="fonte">
+        <div class="card-head">
+          <span class="micro" id="fonte">Fonte</span>
+          <span class="badge" id="count">3</span>
+          <span class="grow"></span>
+          <button class="link" id="clear">limpar</button>
+        </div>
+        <ul class="queue" id="queue" aria-label="Sequência de ficheiros"></ul>
+        <div class="add">
+          <input id="path" placeholder="um ficheiro .md ou uma pasta" aria-label="Adicionar ficheiro ou pasta">
+          <button class="btn" id="addBtn">Adicionar</button>
+        </div>
+        <div class="drop">larga ficheiros Markdown para juntar à sequência</div>
+        <p class="hint">A ordem da lista é a ordem do PDF. Um só ficheiro converte-se sozinho; vários são um livro — capa, índice e numeração contínua.</p>
+      </section>
+
+      <!-- template studio -->
+      <section class="card" aria-labelledby="modelo">
+        <div class="card-head">
+          <span class="micro" id="modelo">Modelo</span>
+          <span class="grow"></span>
+          <button class="link" id="edit">editar</button>
+        </div>
+        <div class="tiles">
+          <button class="tile" data-template="folio" aria-pressed="false">
+            <span class="thumb read" aria-hidden="true">
+              <span class="paperline"></span><span class="l" style="top:19px"></span>
+              <span class="l" style="top:23px"></span><span class="l" style="top:27px;right:18px"></span>
+              <span class="rule" style="top:33px"></span>
+              <span class="l" style="top:38px"></span><span class="l" style="top:42px"></span>
+              <span class="l" style="top:46px;right:16px"></span>
+            </span>
+            <span><span class="t">Fólio</span><span class="b">Ensaio: uma coluna, sem capa.</span></span>
+            <span class="check">✓</span>
+          </button>
+          <button class="tile on" data-template="report" aria-pressed="true">
+            <span class="thumb" aria-hidden="true">
+              <span class="band"></span><span class="ttl"></span>
+              <span class="l" style="top:30px"></span><span class="l" style="top:34px;right:22px"></span>
+              <span class="l" style="top:40px"></span><span class="l" style="top:44px"></span>
+              <span class="l" style="top:48px;right:18px"></span>
+            </span>
+            <span><span class="t">Relatório</span><span class="b">Capa, índice e secções numeradas.</span></span>
+            <span class="check">✓</span>
+          </button>
+        </div>
+
+        <div class="editor" id="editor">
+          <div class="fieldrow">
+            <label for="margin">Margem</label>
+            <input id="margin" type="range" min="15" max="35" step="1" value="22">
+            <output id="marginOut">22 mm</output>
+          </div>
+          <div class="fieldrow">
+            <label for="body">Corpo</label>
+            <input id="body" type="range" min="9" max="14" step="1" value="10">
+            <output id="bodyOut">10 pt</output>
+          </div>
+          <div class="fieldrow">
+            <label for="leading">Entrelinha</label>
+            <input id="leading" type="range" min="1.3" max="1.8" step=".01" value="1.45">
+            <output id="leadingOut">1,45</output>
+          </div>
+          <div class="fieldrow">
+            <label>Acento</label>
+            <div class="swatches" role="group" aria-label="Cor de acento">
+              <button class="sw on" data-accent="#0f766e" style="background:#0f766e" aria-label="verdigris" aria-pressed="true"></button>
+              <button class="sw" data-accent="#1f1f1a" style="background:#1f1f1a" aria-label="tinta" aria-pressed="false"></button>
+              <button class="sw" data-accent="#b45309" style="background:#b45309" aria-label="ember" aria-pressed="false"></button>
+            </div>
+            <output id="accentOut">verdigris</output>
+          </div>
+          <div class="toggles" aria-label="Partes do modelo">
+            <button class="tg on" data-toggle="cover"><span class="tick">✓</span>capa</button>
+            <button class="tg on" data-toggle="contents"><span class="tick">✓</span>índice</button>
+            <button class="tg on" data-toggle="numbered"><span class="tick">✓</span>numeração</button>
+            <button class="tg on" data-toggle="sectionBreak"><span class="tick">✓</span>quebra por secção</button>
+          </div>
+          <p class="hint" id="modelHint">Documento de trabalho: capa, índice paginado e secções numeradas.</p>
+        </div>
+      </section>
+
+      <!-- preview -->
+      <section class="card preview" aria-labelledby="prev">
+        <div class="card-head">
+          <span class="micro" id="prev">Pré-visualização</span>
+          <span class="grow"></span>
+          <span class="micro" id="pgCount">3 páginas</span>
+        </div>
+        <div class="stack">
+          <div class="sheet" id="sheet1"></div>
+          <div class="sheet ghost" id="sheet2"></div>
+        </div>
+        <div class="meta-row"><span>Os números do índice são calculados na conversão.</span><span class="grow"></span><b>A4</b></div>
+      </section>
+    </div>
+  </main>
+
+  <div class="bar">
+    <button class="btn primary big" id="convert">Converter em PDF</button>
+    <button class="btn ghost big">Abrir pasta</button>
+    <span class="grow"></span>
+    <span class="note"><b id="outFiles">3 ficheiros</b> · 1 PDF · <span id="outTemplate">Relatório</span></span>
+  </div>
+</div>
+
+<script>
+(function(){
+  const state={template:'report',margin:22,body:10,leading:1.45,accent:'#0f766e',cover:true,contents:true,numbered:true,sectionBreak:true};
+  const defaults={
+    folio:{margin:25,body:11,leading:1.53,cover:false,contents:false,numbered:false,sectionBreak:false},
+    report:{margin:22,body:10,leading:1.45,cover:true,contents:true,numbered:true,sectionBreak:true}
+  };
+  let files=[
+    {name:'00-capa.md',dir:'~/docs/relatorio'},
+    {name:'01-introducao.md',dir:'~/docs/relatorio'},
+    {name:'02-metodo.md',dir:'~/docs/relatorio'}
+  ];
+  const $=id=>document.getElementById(id);
+  const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  function renderQueue(){
+    $('queue').innerHTML=files.map((f,i)=>`
+      <li class="row" data-i="${i}">
+        <span class="n">${String(i+1).padStart(2,'0')}</span>
+        <span class="grip" aria-hidden="true">⋮⋮</span>
+        <span class="name">${esc(f.name)}<small>${esc(f.dir)}</small></span>
+        <span class="acts">
+          <button class="mini" data-act="up" aria-label="Mover ${esc(f.name)} para cima" ${i===0?'disabled':''}>↑</button>
+          <button class="mini" data-act="down" aria-label="Mover ${esc(f.name)} para baixo" ${i===files.length-1?'disabled':''}>↓</button>
+          <button class="mini" data-act="rm" aria-label="Remover ${esc(f.name)}">×</button>
+        </span>
+      </li>`).join('');
+    $('count').textContent=files.length;
+    $('seqLabel').textContent=files.length===0?'sem ficheiros':files.length+' ficheiro'+(files.length===1?'':'s');
+    $('outFiles').textContent=files.length===0?'sem ficheiros':files.length+' ficheiro'+(files.length===1?'':'s');
+  }
+
+  $('queue').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-act]'); if(!b)return;
+    const i=+b.closest('[data-i]').dataset.i;
+    if(b.dataset.act==='up'&&i>0)[files[i-1],files[i]]=[files[i],files[i-1]];
+    if(b.dataset.act==='down'&&i<files.length-1)[files[i+1],files[i]]=[files[i],files[i+1]];
+    if(b.dataset.act==='rm')files.splice(i,1);
+    renderQueue(); renderPreview();
+  });
+  $('addBtn').onclick=()=>{
+    const v=$('path').value.trim(); if(!v)return;
+    files.push({name:v.split(/[\\/]/).pop(),dir:v.includes('\\')||v.includes('/')?v.replace(/[\\/][^\\/]*$/,''):'~'});
+    $('path').value=''; renderQueue(); renderPreview();
+  };
+  $('path').addEventListener('keydown',e=>{if(e.key==='Enter')$('addBtn').click();});
+  $('clear').onclick=()=>{files=[];renderQueue();renderPreview();};
+
+  document.querySelectorAll('.tile').forEach(t=>t.onclick=()=>{
+    state.template=t.dataset.template;
+    Object.assign(state,defaults[state.template]);
+    document.querySelectorAll('.tile').forEach(x=>{const on=x===t;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});
+    syncControls(); renderPreview();
+  });
+
+  const controls={margin:['marginOut',' mm'],body:['bodyOut',' pt'],leading:['leadingOut','']};
+  function syncControls(){
+    for(const key in controls){$(key).value=state[key];updateOut(key);}
+    document.querySelectorAll('.sw').forEach(s=>{const on=s.dataset.accent===state.accent;s.classList.toggle('on',on);s.setAttribute('aria-pressed',on)});
+    $('accentOut').textContent=state.accent==='#0f766e'?'verdigris':state.accent==='#b45309'?'ember':'tinta';
+    document.querySelectorAll('.tg').forEach(b=>{const on=!!state[b.dataset.toggle];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+    $('modelHint').textContent=state.template==='report'
+      ? 'Documento de trabalho: capa, índice paginado e secções numeradas.'
+      : 'Ensaio e artigo: uma coluna, sem capa, o título no topo da primeira página.';
+    $('outTemplate').textContent=state.template==='report'?'Relatório':'Fólio';
+  }
+  function updateOut(key){
+    if(key==='leading')$('leadingOut').textContent=state.leading.toFixed(2).replace('.',',');
+    else $(controls[key][0]).textContent=state[key]+controls[key][1];
+  }
+  for(const key in controls){
+    $(key).addEventListener('input',e=>{state[key]=key==='leading'?parseFloat(e.target.value):+e.target.value;updateOut(key);renderPreview();});
+  }
+  document.querySelectorAll('.sw').forEach(s=>s.onclick=()=>{state.accent=s.dataset.accent;syncControls();renderPreview();});
+  document.querySelectorAll('.tg').forEach(b=>b.onclick=()=>{state[b.dataset.toggle]=!state[b.dataset.toggle];syncControls();renderPreview();});
+
+  function sheetStyle(el){
+    el.style.setProperty('--pm',state.margin+'mm');
+    el.style.setProperty('--pb',state.body+'pt');
+    el.style.setProperty('--pl',state.leading);
+    el.style.setProperty('--ac',state.accent);
+  }
+  function toc(){
+    const rows=[['Introdução','1'],['Método','2'],['Resultados','3']];
+    return `<div class="toc-h">Índice</div>`+rows.map(([t,n])=>`<div class="toc-row"><b>${t}</b><span>${n}</span></div>`).join('');
+  }
+  function cover(){
+    return `<div class="cover-band">Relatório Anual</div>
+      <div class="cover-meta"><span>L. Arandas</span><span>2026-12-06</span></div>
+      <div class="cover-rule"></div>`;
+  }
+  function bodySheet(){
+    return `<div class="hdr"><span>Relatório Anual</span><span>Introdução</span></div>
+      <h2>${state.numbered?'<span class="num">1</span>':''}Introdução</h2>
+      <p>Este relatório reúne o trabalho do ano: o que foi lido, o que foi escrito e o que ficou por fazer.</p>
+      <p>A numeração continua ao longo dos ficheiros, para que a sequência se leia como um só documento.</p>
+      <div class="pnum">1 / 3</div>`;
+  }
+  function renderPreview(){
+    const s1=$('sheet1'),s2=$('sheet2');
+    sheetStyle(s1);sheetStyle(s2);
+    if(state.cover){
+      s1.innerHTML=cover();
+      s2.classList.remove('ghost');
+      s2.style.display='';
+      if(state.contents){s2.classList.add('toc');s2.innerHTML=toc()+`<div class="pnum"></div>`;}
+      else{s2.classList.remove('toc');s2.innerHTML=bodySheet();}
+      $('pgCount').textContent=state.contents?'3 páginas':'2 páginas';
+    }else{
+      s1.innerHTML=bodySheet();
+      s2.classList.remove('toc');
+      if(state.contents){s2.classList.add('ghost');s2.style.display='';s2.innerHTML=toc();}
+      else{s2.style.display='none';}
+      $('pgCount').textContent=state.contents?'2 páginas':'1 página';
+    }
+  }
+
+  $('convert').onclick=()=>{const b=$('convert');b.textContent='A converter…';setTimeout(()=>b.textContent='Converter em PDF',900);};
+  renderQueue();syncControls();renderPreview();
+})();
+</script>
+</body>
+</html>

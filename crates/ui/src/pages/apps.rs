@@ -337,9 +337,58 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         );
         widgets::caption(
             ui,
-            "Larga um ficheiro ou uma pasta na zona acima, ou escreve o caminho. \
-             Uma pasta converte todos os .md que tem dentro.",
+            "Larga ficheiros ou uma pasta na zona acima, ou escreve o caminho. \
+             Uma pasta converte todos os .md que tem dentro; vários ficheiros são um só \
+             PDF, pela ordem da sequência.",
         );
+        ui.horizontal(|ui| {
+            if widgets::button(ui, "Adicionar à sequência").clicked() {
+                let text = window.docproc_input.trim().to_owned();
+                if !text.is_empty() && !window.docproc_dropped.contains(&text) {
+                    window.docproc_dropped.push(text);
+                    window.docproc_input.clear();
+                }
+            }
+            if !window.docproc_dropped.is_empty() && widgets::button(ui, "Limpar sequência").clicked() {
+                window.docproc_dropped.clear();
+            }
+        });
+        if !window.docproc_dropped.is_empty() {
+            ui.add_space(8.0);
+            let mut up = None;
+            let mut down = None;
+            let mut remove = None;
+            for (index, path) in window.docproc_dropped.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    widgets::micro_label(ui, &format!("{:02}", index + 1), theme::palette(ui.ctx()).text_4);
+                    ui.label(file_name(path));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if widgets::button(ui, "×").clicked() {
+                            remove = Some(index);
+                        }
+                        if widgets::button(ui, "↓").clicked() {
+                            down = Some(index);
+                        }
+                        if widgets::button(ui, "↑").clicked() {
+                            up = Some(index);
+                        }
+                    });
+                });
+            }
+            if let Some(index) = up
+                && index > 0
+            {
+                window.docproc_dropped.swap(index, index - 1);
+            }
+            if let Some(index) = down
+                && index + 1 < window.docproc_dropped.len()
+            {
+                window.docproc_dropped.swap(index, index + 1);
+            }
+            if let Some(index) = remove {
+                window.docproc_dropped.remove(index);
+            }
+        }
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
             widgets::micro_label(ui, "Modelo", theme::palette(ui.ctx()).text_4);
@@ -387,10 +436,17 @@ pub fn process(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         });
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            let ready = !window.docproc_input.trim().is_empty() && !matches!(world.docproc, Load::Loading);
+            let mut inputs = window.docproc_dropped.clone();
+            if inputs.is_empty() {
+                let typed = window.docproc_input.trim();
+                if !typed.is_empty() {
+                    inputs.push(typed.to_owned());
+                }
+            }
+            let ready = !inputs.is_empty() && !matches!(world.docproc, Load::Loading);
             if widgets::primary_button_enabled(ui, "Converter", ready).clicked() {
                 actions.push(Action::ConvertMarkdown {
-                    input: window.docproc_input.trim().to_owned(),
+                    inputs,
                     options: ConvertOptions {
                         paper: window.docproc_paper,
                         font_size: window.docproc_font,
@@ -573,7 +629,7 @@ fn folder_prompt(
                 let chosen = window.docproc_output.trim().to_owned();
                 if widgets::primary_button_enabled(ui, "Guardar aqui", !chosen.is_empty()).clicked() {
                     actions.push(Action::ConvertMarkdown {
-                        input: prompt.input.clone(),
+                        inputs: prompt.sources.clone(),
                         options: prompt.options,
                         output: Some(chosen),
                     });
@@ -614,7 +670,7 @@ fn drop_zone(window: &mut Window, ui: &mut Ui, hovering: &[String]) {
                 "{} ficheiro(s) Markdown carregado(s)",
                 window.docproc_dropped.len()
             ),
-            "pronto a converter; larga outros para trocar".to_owned(),
+            "larga outros para juntar à sequência".to_owned(),
         )
     };
 
@@ -647,19 +703,10 @@ fn drop_zone(window: &mut Window, ui: &mut Ui, hovering: &[String]) {
                     return;
                 }
                 ui.add_space(10.0);
-                let loaded = window.docproc_dropped.clone();
-                ui.horizontal_wrapped(|ui| {
-                    for path in &loaded {
-                        let selected = window.docproc_input == *path;
-                        if widgets::chip(ui, selected, &file_name(path)).clicked() {
-                            window.docproc_input = path.clone();
-                        }
-                    }
-                    if widgets::chip(ui, false, "limpar").clicked() {
-                        window.docproc_dropped.clear();
-                        window.docproc_drop_note = None;
-                    }
-                });
+                if widgets::chip(ui, false, "limpar").clicked() {
+                    window.docproc_dropped.clear();
+                    window.docproc_drop_note = None;
+                }
             });
         });
 
@@ -707,8 +754,11 @@ fn accept_drop(window: &mut Window, dropped: &[PathBuf]) {
         ));
         return;
     }
-    window.docproc_input = accepted[0].clone();
-    window.docproc_dropped = accepted;
+    for text in accepted {
+        if !window.docproc_dropped.contains(&text) {
+            window.docproc_dropped.push(text);
+        }
+    }
     window.docproc_drop_note =
         (!refused.is_empty()).then(|| format!("Ficou de fora: {} — só Markdown.", refused.join(", ")));
 }
@@ -919,7 +969,7 @@ mod tests {
         let three = folder.join("three.md");
 
         accept_drop(&mut window, &[one.clone(), two.clone(), three.clone()]);
-        assert_eq!(window.docproc_input, one.display().to_string());
+        assert!(window.docproc_input.is_empty(), "a drop fills the sequence");
         assert_eq!(
             window.docproc_dropped,
             vec![one.display().to_string(), three.display().to_string()]
@@ -936,7 +986,7 @@ mod tests {
         // says why, instead of emptying the form.
         let photo = folder.join("photo.png");
         accept_drop(&mut window, &[photo]);
-        assert_eq!(window.docproc_input, one.display().to_string());
+        assert!(window.docproc_input.is_empty());
         assert!(
             window
                 .docproc_drop_note
@@ -953,7 +1003,7 @@ mod tests {
         let mut window = Window::new(&context, &world, vn_shell::logs::Logs::new(None));
         let folder = std::env::temp_dir().join("notes");
         accept_drop(&mut window, std::slice::from_ref(&folder));
-        assert_eq!(window.docproc_input, folder.display().to_string());
+        assert_eq!(window.docproc_dropped, vec![folder.display().to_string()]);
         assert!(window.docproc_drop_note.is_none());
     }
 }

@@ -10,7 +10,7 @@ mod furniture;
 mod html;
 mod outline;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -28,7 +28,7 @@ use crate::paths::Paths;
 use crate::store;
 
 use furniture::PagePlan;
-use outline::{Outline, outline, split_frontmatter};
+use outline::{Heading, Meta, Outline, outline, split_frontmatter};
 
 /// The Inter regular face, bundled with the application (SIL OFL 1.1).
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
@@ -45,39 +45,37 @@ const MAX_MARKDOWN_BYTES: u64 = 8 * 1024 * 1024;
 /// The largest image that will be handed to the layout engine.
 const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 
-/// Convert every Markdown file under `input` to PDF.
+/// Convert the Markdown the person named.
 ///
-/// `input` is a file or a folder. A folder is walked recursively; the PDFs keep the
-/// folder's relative structure under a timestamped folder in the output root, which is
-/// `output/` beside the executable unless the person named another one.
+/// One input is one document: a file becomes one PDF, and a folder keeps its old meaning —
+/// every `.md` under it becomes its own PDF, mirroring the folder's structure under a
+/// timestamped folder in the output root. Several inputs are one book: they are read in the
+/// order given, numbered as one outline, and written as a single PDF.
 ///
 /// # Errors
 ///
-/// The input does not exist, nothing under it is Markdown, a file cannot be read, or the
-/// PDF engine refuses a document.
+/// An input does not exist or is not Markdown, nothing under a folder is Markdown, a file
+/// cannot be read, or the PDF engine refuses a document.
 pub fn convert(
     _paths: &Paths,
-    input: &str,
+    inputs: &[String],
     output_root: &Path,
     options: &ConvertOptions,
     cancel: &AtomicBool,
     report: &mut dyn FnMut(LogEntry),
 ) -> anyhow::Result<ConvertReport> {
-    let root = std::fs::canonicalize(input).with_context(|| format!("could not find {input}"))?;
-    let sources = collect_markdown(&root)?;
-    if sources.is_empty() {
-        bail!("no .md or .markdown file was found under {}", root.display());
+    if inputs.is_empty() {
+        bail!("nothing was handed to the converter");
+    }
+    let mut roots = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        roots.push(std::fs::canonicalize(input).with_context(|| format!("could not find {input}"))?);
     }
     let stamp = folder_stamp();
     let folder = output_root.join(format!("pdf-{stamp}"));
     std::fs::create_dir_all(&folder)
         .map_err(|error| anyhow::anyhow!("could not create {}: {error}", folder.display()))?;
 
-    let base = if root.is_dir() {
-        root.clone()
-    } else {
-        root.parent().unwrap_or(&root).to_path_buf()
-    };
     let files = font_files();
     let fonts = font_map(&files);
     let families = ["Inter", "Inter SemiBold", "JetBrains Mono"];
@@ -86,30 +84,84 @@ pub fn convert(
     let pool = printpdf::html::build_font_pool(&files, Some(&families));
     let mut converted = Vec::new();
     let mut warnings = 0_usize;
-    for source in sources {
-        if cancel.load(Ordering::Relaxed) {
-            bail!("cancelled");
+
+    if roots.len() == 1 {
+        let root = &roots[0];
+        let sources = collect_markdown(root)?;
+        if sources.is_empty() {
+            bail!("no .md or .markdown file was found under {}", root.display());
         }
-        let relative = source.strip_prefix(&base).unwrap_or(&source);
-        let output = folder.join(relative).with_extension("pdf");
-        if let Some(parent) = output.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| anyhow::anyhow!("could not create {}: {error}", parent.display()))?;
+        let base = if root.is_dir() {
+            root.clone()
+        } else {
+            root.parent().unwrap_or(root).to_path_buf()
+        };
+        for source in sources {
+            if cancel.load(Ordering::Relaxed) {
+                bail!("cancelled");
+            }
+            let relative = source.strip_prefix(&base).unwrap_or(&source);
+            let output = folder.join(relative).with_extension("pdf");
+            if let Some(parent) = output.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| anyhow::anyhow!("could not create {}: {error}", parent.display()))?;
+            }
+            let outcome = convert_one(&source, &output, options, &fonts, &pool, cancel, report)?;
+            warnings += outcome.warnings;
+            converted.push(ConvertedFile {
+                source: source.display().to_string(),
+                output: output.display().to_string(),
+                pages: outcome.pages,
+            });
+            report(LogEntry::Info(format!(
+                "[DOC] {} → {} ({} página(s))",
+                relative.display(),
+                output.display(),
+                outcome.pages
+            )));
         }
-        let outcome = convert_one(&source, &output, options, &fonts, &pool, report)?;
+    } else {
+        let mut sources: Vec<PathBuf> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for root in &roots {
+            if root.is_dir() {
+                for source in collect_markdown(root)? {
+                    if seen.insert(source.clone()) {
+                        sources.push(source);
+                    }
+                }
+            } else if root.is_file() && is_markdown(root) {
+                if seen.insert(root.clone()) {
+                    sources.push(root.clone());
+                }
+            } else {
+                bail!("{} is not a Markdown file or a folder", root.display());
+            }
+        }
+        if sources.is_empty() {
+            bail!("no .md or .markdown file was found in the sequence");
+        }
+        let output = folder.join(format!("{}-sequencia.pdf", stem_of(&sources[0])));
+        let outcome = convert_sequence(&sources, &output, options, &fonts, &pool, cancel, report)?;
         warnings += outcome.warnings;
+        let listed = sources
+            .iter()
+            .map(|source| source.display().to_string())
+            .collect::<Vec<_>>()
+            .join(" + ");
         converted.push(ConvertedFile {
-            source: source.display().to_string(),
+            source: listed,
             output: output.display().to_string(),
             pages: outcome.pages,
         });
         report(LogEntry::Info(format!(
-            "[DOC] {} → {} ({} página(s))",
-            relative.display(),
+            "[DOC] {} documento(s) → {} ({} página(s))",
+            sources.len(),
             output.display(),
             outcome.pages
         )));
     }
+
     Ok(ConvertReport {
         folder: folder.display().to_string(),
         files: converted,
@@ -179,15 +231,26 @@ struct Outcome {
     pages: usize,
 }
 
-/// Convert one Markdown file.
-fn convert_one(
+/// One source, read and split into the parts the layout needs.
+struct Prepared {
+    /// The front matter the source declared.
+    meta: Meta,
+    /// The Markdown with its front matter removed.
+    body: String,
+    /// The images it names, by the name its HTML uses.
+    images: CollectedImages,
+    /// Its headings, in document order.
+    headings: Vec<Heading>,
+    /// The name to fall back on when the front matter has no title.
+    fallback: String,
+}
+
+/// Read one Markdown file without laying it out.
+fn prepare(
     source: &Path,
-    output: &Path,
     options: &ConvertOptions,
-    fonts: &BTreeMap<String, Base64OrRaw>,
-    pool: &SharedFontPool,
     report: &mut dyn FnMut(LogEntry),
-) -> anyhow::Result<Outcome> {
+) -> anyhow::Result<Prepared> {
     let size = std::fs::metadata(source)
         .with_context(|| format!("could not read {}", source.display()))?
         .len();
@@ -203,23 +266,120 @@ fn convert_one(
     let text = text.trim_start_matches('\u{feff}');
     let (meta, body) = split_frontmatter(text);
     let (body, images) = collect_images(body, source, report)?;
+    let headings = outline(body, &options.flow).headings;
     let fallback = source
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or("Documento")
         .to_owned();
-    let outline = outline(body, &options.flow);
-    let title_block = if options.flow.cover {
-        String::new()
-    } else {
-        html::title_block(&meta, &fallback)
-    };
-    let body_html = format!(
-        "{title_block}{}",
-        html::render_body(body, options, &images.dimensions, &outline)
-    );
+    Ok(Prepared {
+        meta,
+        body: body.to_owned(),
+        images,
+        headings,
+        fallback,
+    })
+}
+
+/// Convert one Markdown file.
+fn convert_one(
+    source: &Path,
+    output: &Path,
+    options: &ConvertOptions,
+    fonts: &BTreeMap<String, Base64OrRaw>,
+    pool: &SharedFontPool,
+    _cancel: &AtomicBool,
+    report: &mut dyn FnMut(LogEntry),
+) -> anyhow::Result<Outcome> {
+    let part = prepare(source, options, report)?;
+    render_document(vec![part], output, options, fonts, pool, report)
+}
+
+/// Convert several Markdown files into one PDF, in the order given.
+fn convert_sequence(
+    sources: &[PathBuf],
+    output: &Path,
+    options: &ConvertOptions,
+    fonts: &BTreeMap<String, Base64OrRaw>,
+    pool: &SharedFontPool,
+    cancel: &AtomicBool,
+    report: &mut dyn FnMut(LogEntry),
+) -> anyhow::Result<Outcome> {
+    let mut parts = Vec::with_capacity(sources.len());
+    for source in sources {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("cancelled");
+        }
+        report(LogEntry::Info(format!("[DOC] incluído: {}", source.display())));
+        parts.push(prepare(source, options, report)?);
+    }
+    render_document(parts, output, options, fonts, pool, report)
+}
+
+/// Lay the prepared documents out as one book and write it.
+fn render_document(
+    parts: Vec<Prepared>,
+    output: &Path,
+    options: &ConvertOptions,
+    fonts: &BTreeMap<String, Base64OrRaw>,
+    pool: &SharedFontPool,
+    report: &mut dyn FnMut(LogEntry),
+) -> anyhow::Result<Outcome> {
+    let markdown = parts
+        .iter()
+        .map(|part| part.body.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    // One outline for the whole book: the counter runs across the files, so the second
+    // document's first chapter is not the first document's first chapter again.
+    let mut outline = Outline::default();
+    let mut bounds = Vec::with_capacity(parts.len());
+    for part in &parts {
+        let start = outline.headings.len();
+        outline.headings.extend(part.headings.iter().cloned());
+        bounds.push((start, outline.headings.len()));
+    }
+    outline::number(&mut outline.headings, &options.flow);
+    let meta = parts
+        .iter()
+        .find(|part| !part.meta.is_empty())
+        .map(|part| part.meta.clone())
+        .unwrap_or_default();
+    let fallback = parts
+        .first()
+        .map(|part| part.fallback.clone())
+        .unwrap_or_else(|| "Documento".to_owned());
     let cover = options.flow.cover.then(|| html::cover(&meta, &fallback));
     let cover_pages = usize::from(cover.is_some());
+
+    let mut body_html = String::new();
+    let mut images: BTreeMap<String, Base64OrRaw> = BTreeMap::new();
+    for (index, part) in parts.into_iter().enumerate() {
+        if index > 0 {
+            // Every document after the first opens a page. The section break inside a
+            // report skips this boundary because its first heading is not a later section.
+            body_html.push_str("<div class=\"doc-break\"></div>");
+        }
+        if !options.flow.cover {
+            body_html.push_str(&html::title_block(&part.meta, &part.fallback));
+        }
+        let (start, end) = bounds[index];
+        let part_outline = Outline {
+            headings: outline.headings[start..end].to_vec(),
+        };
+        let mut part_html = html::render_body(&part.body, options, &part.images.dimensions, &part_outline);
+        // Two files may both name `figure.png`. The key the engine sees is namespaced, so
+        // the second file's image cannot replace the first one's.
+        for (destination, bytes) in part.images.bytes {
+            let namespaced = format!("doc{index}/{destination}");
+            part_html = part_html.replace(
+                &format!("src=\"{destination}\""),
+                &format!("src=\"{namespaced}\""),
+            );
+            images.insert(namespaced, bytes);
+        }
+        body_html.push_str(&part_html);
+    }
 
     let mut warnings: Vec<PdfWarnMsg> = Vec::new();
     let mut contents = if options.flow.contents && !outline.is_empty() {
@@ -238,7 +398,7 @@ fn convert_one(
         // The draft exists only to find the headings: its warnings would be the same ones
         // the finished document reports, so they are thrown away rather than counted twice.
         let mut draft_warnings = Vec::new();
-        let document = layout(&draft, &images.bytes, fonts, options, pool, &mut draft_warnings)?;
+        let document = layout(&draft, &images, fonts, options, pool, &mut draft_warnings)?;
         pages = locate(&document, &outline, cover_pages)
             .into_iter()
             .map(|page| page.map(|page| page + toc_pages))
@@ -271,7 +431,7 @@ fn convert_one(
         &body_html,
         options,
     );
-    let mut document = layout(&document_html, &images.bytes, fonts, options, pool, &mut warnings)?;
+    let mut document = layout(&document_html, &images, fonts, options, pool, &mut warnings)?;
     let title = meta
         .title
         .clone()
@@ -293,17 +453,17 @@ fn convert_one(
     if unfurnished > 0 {
         report(LogEntry::Info(format!(
             "[DOC] {}: o texto não pôde ser numerado ({unfurnished} página(s))",
-            source.display()
+            output.display()
         )));
     }
     if options.clickable_links {
-        add_links(&mut document, &collect_links(body));
+        add_links(&mut document, &collect_links(&markdown));
     }
     let pages = document.pages.len();
     let mut save_warnings: Vec<PdfWarnMsg> = Vec::new();
     let bytes = document.save(&PdfSaveOptions::default(), &mut save_warnings);
     if bytes.len() < 32 || !bytes.starts_with(b"%PDF") {
-        bail!("the PDF engine produced no PDF for {}", source.display());
+        bail!("the PDF engine produced no PDF for {}", output.display());
     }
     write_atomic(output, &bytes)?;
     Ok(Outcome {
@@ -708,6 +868,15 @@ fn trim_word(text: &str) -> &str {
     })
 }
 
+/// The name a sequence takes from its first document.
+fn stem_of(path: &Path) -> String {
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .filter(|stem| !stem.trim().is_empty())
+        .unwrap_or("documento")
+        .to_owned()
+}
+
 /// A folder-safe timestamp for the output folder.
 fn folder_stamp() -> String {
     let raw = vn_core::time::format_unix(store::now_unix());
@@ -755,7 +924,7 @@ mod tests {
         let mut quiet = |_: LogEntry| {};
         let report = convert(
             &paths,
-            &source.display().to_string(),
+            &[source.display().to_string()],
             directory.path(),
             options,
             &cancel,
@@ -873,7 +1042,7 @@ mod tests {
         let with_links = ConvertOptions::default();
         let report = convert(
             &paths,
-            &source.display().to_string(),
+            &[source.display().to_string()],
             directory.path(),
             &with_links,
             &cancel,
@@ -897,7 +1066,7 @@ mod tests {
         };
         let report = convert(
             &paths,
-            &source.display().to_string(),
+            &[source.display().to_string()],
             directory.path(),
             &without_links,
             &cancel,
@@ -1047,7 +1216,7 @@ mod tests {
         let mut quiet = |_: LogEntry| {};
         let report = convert(
             &paths,
-            &source.display().to_string(),
+            &[source.display().to_string()],
             directory.path(),
             &options,
             &cancel,
@@ -1067,6 +1236,46 @@ mod tests {
         std::fs::write(directory.path().join("sub").join("c.markdown"), "# C").expect("c");
         let found = collect_markdown(directory.path()).expect("the walk");
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn a_sequence_is_one_pdf_with_the_numbers_running_on() {
+        let options = ConvertOptions::for_template(Template::Report);
+        let directory = a_folder();
+        let first = directory.path().join("primeiro.md");
+        let second = directory.path().join("segundo.md");
+        std::fs::write(
+            &first,
+            "---\ntitle: Primeiro Livro\n---\n\n# Primeiro\n\nUm parágrafo.\n",
+        )
+        .expect("the first file");
+        std::fs::write(&second, "# Segundo\n\nOutro parágrafo.\n").expect("the second file");
+        let paths = Paths::resolve(None, None);
+        let cancel = AtomicBool::new(false);
+        let mut quiet = |_: LogEntry| {};
+        let report = convert(
+            &paths,
+            &[first.display().to_string(), second.display().to_string()],
+            directory.path(),
+            &options,
+            &cancel,
+            &mut quiet,
+        )
+        .expect("a convertible sequence");
+        assert_eq!(report.files.len(), 1, "a sequence is one PDF");
+        let bytes = std::fs::read(&report.files[0].output).expect("the PDF");
+        let pages = page_texts(&bytes);
+        assert!(pages[0].contains("Primeiro Livro"), "{:?}", pages[0]);
+        assert!(
+            pages[1].contains("Segundo"),
+            "the contents lists both files: {:?}",
+            pages[1]
+        );
+        assert!(
+            pages.iter().any(|page| page.contains("2 Segundo")),
+            "the second document continues the numbering: {pages:?}"
+        );
+        assert_eq!(report.files[0].pages, pages.len());
     }
 
     #[test]

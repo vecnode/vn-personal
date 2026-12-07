@@ -427,6 +427,7 @@ const REPORT: &str = r#"
 .cover .cover-rule { width: 44mm; height: 1.2pt; background: @accent; margin: 12pt 0 0 0; }
 .toc.after-cover { break-before: always; page-break-before: always; }
 .doc-body.break { break-before: always; page-break-before: always; }
+.doc-break { break-before: always; page-break-before: always; }
 h1 { margin: 0 0 10pt 0; }
 h1.section { break-before: always; page-break-before: always; }
 h2 { margin-top: @h2before; }

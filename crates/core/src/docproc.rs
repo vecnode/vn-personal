@@ -142,8 +142,9 @@ pub struct ConvertReport {
 /// asks for another one instead of ending in an error nobody can act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderPrompt {
-    /// The file or folder the person asked to convert.
-    pub input: String,
+    /// The files or folders the person asked to convert, in the order the PDF should read
+    /// them.
+    pub sources: Vec<String>,
     /// The page size, type size, margin and link colour they chose.
     pub options: ConvertOptions,
     /// The folder that refused the write, as the person named it.

@@ -314,10 +314,10 @@ impl State {
             Action::ReaderZoom(zoom) => self.reader_zoom(zoom),
             Action::ReaderClose => self.reader_close(),
             Action::ConvertMarkdown {
-                input,
+                inputs,
                 options,
                 output,
-            } => self.convert_markdown(&input, options, output),
+            } => self.convert_markdown(&inputs, options, output),
             Action::DismissConvertPrompt => {
                 let _ = self.events.send(Event::DocProcPromptClear);
             }
@@ -500,7 +500,7 @@ impl State {
     /// write (a lowered-integrity window, a protected folder, a read-only drive) refuses
     /// the output folder for the same reason, and the person is asked where to put the
     /// PDFs instead of reading an error after a conversion that never began.
-    fn convert_markdown(&mut self, input: &str, options: ConvertOptions, output: Option<String>) {
+    fn convert_markdown(&mut self, inputs: &[String], options: ConvertOptions, output: Option<String>) {
         let root = output
             .as_deref()
             .map(str::trim)
@@ -508,7 +508,7 @@ impl State {
             .map_or_else(|| self.paths.output_dir.clone(), PathBuf::from);
         if let Err(error) = docproc::prepare_output_root(&root) {
             let _ = self.events.send(Event::DocProcPrompt(Box::new(FolderPrompt {
-                input: input.to_owned(),
+                sources: inputs.to_vec(),
                 options,
                 refused: root.display().to_string(),
                 default: self.paths.output_dir.display().to_string(),
@@ -526,12 +526,12 @@ impl State {
             let _ = self.events.send(Event::Config(Box::new(self.config.clone())));
         }
         let paths = self.paths.clone();
-        let input = input.to_owned();
+        let inputs = inputs.to_vec();
         let events = self.events.clone();
         let _ = events.send(Event::DocProc(Load::Loading));
         self.spawn_job(
             "Markdown → PDF".to_owned(),
-            move |cancel, report| match docproc::convert(&paths, &input, &root, &options, cancel, report) {
+            move |cancel, report| match docproc::convert(&paths, &inputs, &root, &options, cancel, report) {
                 Ok(result) => {
                     let count = result.files.len();
                     let warnings = result.warnings;

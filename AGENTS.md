@@ -161,7 +161,9 @@ job.
   needs. The header, the footer page number and the clickable links are added after the
   layout, from the words the engine placed: a link whose label names two different
   addresses stays plain rather than guessing. The template and the person's overrides are
-  stored under `[doc]`, so a launch opens on the choices the last conversion used.
+  stored under `[doc]`, so a launch opens on the choices the last conversion used. Several
+  Markdown files are one book: they are read in the order the page lists them, with one
+  cover, one contents page and a page-number counter that runs across all of them.
 - **Downloader:** resolve once, validate every address, connect to the validated one,
   revalidate redirects, cap the body, and write through a temporary file. Only `http` and
   `https`; no JavaScript, no DRM, no transcoding.

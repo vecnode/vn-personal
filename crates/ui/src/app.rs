@@ -481,7 +481,7 @@ mod tests {
         // the PDFs go, instead of ending in an error with nothing to do next.
         let world = World {
             docproc_prompt: Some(vnp_core::docproc::FolderPrompt {
-                input: "C:\\docs\\portfolio.md".to_owned(),
+                sources: vec!["C:\\docs\\portfolio.md".to_owned()],
                 options: vnp_core::docproc::ConvertOptions::default(),
                 refused: "C:\\Users\\ana\\Desktop".to_owned(),
                 default: "C:\\Users\\ana\\Desktop".to_owned(),
