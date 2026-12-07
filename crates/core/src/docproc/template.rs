@@ -80,12 +80,12 @@ impl Template {
                     h3_before: 12.0,
                 },
                 palette: Palette {
-                    ink: "#1F1F1A",
-                    muted: "#5F5E58",
-                    rule: "#D9D6CC",
-                    accent: "#0F766E",
-                    tint: "#ECFDF5",
-                    code: "#F4F2EA",
+                    ink: "#111111",
+                    muted: "#555555",
+                    rule: "#CFCFCF",
+                    accent: "#111111",
+                    tint: "#F2F2F2",
+                    code: "#F4F4F4",
                 },
                 flow: Flow {
                     cover: false,
@@ -127,12 +127,12 @@ impl Template {
                     h3_before: 10.0,
                 },
                 palette: Palette {
-                    ink: "#171717",
-                    muted: "#5A5952",
-                    rule: "#DCD9CF",
-                    accent: "#0F766E",
-                    tint: "#ECFDF5",
-                    code: "#F6F3EA",
+                    ink: "#111111",
+                    muted: "#555555",
+                    rule: "#CFCFCF",
+                    accent: "#111111",
+                    tint: "#F2F2F2",
+                    code: "#F4F4F4",
                 },
                 flow: Flow {
                     cover: true,
@@ -315,7 +315,7 @@ fn stylesheet(spec: &Spec, options: &ConvertOptions) -> String {
         Template::Report => REPORT,
     });
     let align = if spec.flow.justified { "justify" } else { "left" };
-    let values: [(&str, String); 21] = [
+    let values: [(&str, String); 22] = [
         ("@sizept", points(body)),
         (
             "@leadpt",
@@ -340,6 +340,7 @@ fn stylesheet(spec: &Spec, options: &ConvertOptions) -> String {
         ("@rule", spec.palette.rule.to_owned()),
         ("@accent", spec.palette.accent.to_owned()),
         ("@tint", spec.palette.tint.to_owned()),
+        ("@link", options.link_colour.css().to_owned()),
     ];
     for (placeholder, value) in values {
         css = css.replace(placeholder, &value);
@@ -405,7 +406,7 @@ thead { display: table-header-group; }
 th, td { padding: 4pt 5pt; text-align: left; vertical-align: top; border-bottom: 0.5pt solid @rule; }
 th { font-family: "Inter SemiBold"; font-weight: normal; }
 img { max-width: 100%; }
-a { color: @accent; text-decoration: none; }
+a { color: @link; text-decoration: none; }
 hr { border: none; border-top: 0.5pt solid @rule; margin: 14pt 0; }
 "#;
 
@@ -423,11 +424,11 @@ h3 { text-transform: uppercase; letter-spacing: 0.08em; color: @muted; }
 /// The working template: a cover with a verdigris band, a contents page, numbered sections.
 const REPORT: &str = r#"
 .cover { height: @covermm; }
-.cover .band { background: @accent; height: 36mm; padding: 18mm 14mm 0 14mm; }
-.cover .title { color: #FFFFFF; font-size: @title; line-height: 1.12; margin: 0; }
-.cover .subtitle { color: @tint; font-size: @subtitle; margin: 7pt 0 0 0; }
+.cover .band { border: 1.4pt solid @ink; height: 46mm; padding: 15mm 12mm 0 12mm; }
+.cover .title { color: @ink; font-size: @title; line-height: 1.12; margin: 0; }
+.cover .subtitle { color: @muted; font-size: @subtitle; margin: 7pt 0 0 0; }
 .cover .meta { margin: 18mm 0 6pt 0; font-size: @byline; color: @muted; }
-.cover .cover-rule { width: 44mm; height: 1.2pt; background: @accent; margin: 12pt 0 0 0; }
+.cover .cover-rule { width: 44mm; height: 1pt; background: @ink; margin: 12pt 0 0 0; }
 .toc.after-cover { break-before: always; page-break-before: always; }
 .doc-body.break { break-before: always; page-break-before: always; }
 .doc-break { break-before: always; page-break-before: always; }
@@ -441,5 +442,5 @@ h2 { margin-top: @h2before; }
 .toc-title { font-size: @tocentry; }
 .toc-number { font-size: @tocentry; color: @muted; text-align: right; }
 .toc-note { font-size: @tocentry; color: @muted; margin-top: 6pt; }
-thead th { background: @tint; color: #0B4F4A; }
+thead th { background: @tint; color: @ink; }
 "#;

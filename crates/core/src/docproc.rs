@@ -116,7 +116,7 @@ impl ConvertOptions {
             font_size: spec.typeface.body_pt,
             leading_percent: (spec.typeface.leading * 100.0).round() as u16,
             margin_mm: spec.frame.margin_mm,
-            link_colour: LinkColour::Blue,
+            link_colour: LinkColour::Black,
             page_numbers: true,
             clickable_links: true,
             title: String::new(),

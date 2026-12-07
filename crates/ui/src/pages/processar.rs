@@ -9,6 +9,7 @@ use vnp_core::state::Load;
 
 use crate::action::Action;
 use crate::app::Window;
+use crate::switch::switch;
 use crate::theme;
 use crate::widgets::{self, Column, Tone};
 use crate::world::World;
@@ -38,29 +39,34 @@ pub(super) fn show(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Actio
     } else {
         let middle = (total - SIDE_WIDTH - PREVIEW_WIDTH - 32.0).max(340.0);
         ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
+            ui.spacing_mut().item_spacing.x = 0.0;
             ui.allocate_ui_with_layout(
                 egui::vec2(SIDE_WIDTH, 0.0),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
                     ui.set_width(SIDE_WIDTH);
                     source_card(window, ui);
                     ui.add_space(16.0);
                     pdf_card(window, ui);
                 },
             );
+            ui.add_space(16.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(middle, 0.0),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
                     ui.set_width(middle);
                     model_card(window, ui);
                 },
             );
+            ui.add_space(16.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(PREVIEW_WIDTH, 0.0),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
                     ui.set_width(PREVIEW_WIDTH);
                     preview_card(window, ui);
                 },
@@ -180,9 +186,8 @@ fn source_card(window: &mut Window, ui: &mut Ui) {
     widgets::card(ui, |ui| {
         ui.horizontal(|ui| {
             widgets::micro_label(ui, "Fonte", theme::palette(ui.ctx()).text_4);
-            widgets::caption(
-                ui,
-                &format!(
+            ui.label(
+                RichText::new(format!(
                     "{} ficheiro{}",
                     window.docproc_dropped.len(),
                     if window.docproc_dropped.len() == 1 {
@@ -190,7 +195,9 @@ fn source_card(window: &mut Window, ui: &mut Ui) {
                     } else {
                         "s"
                     }
-                ),
+                ))
+                .size(theme::CAPTION)
+                .color(theme::palette(ui.ctx()).accent),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !window.docproc_dropped.is_empty() && widgets::button(ui, "limpar").clicked() {
@@ -210,7 +217,7 @@ fn source_card(window: &mut Window, ui: &mut Ui) {
                     RichText::new(format!("{:02}", index + 1))
                         .monospace()
                         .size(theme::CAPTION)
-                        .color(theme::palette(ui.ctx()).text_4),
+                        .color(theme::palette(ui.ctx()).accent),
                 );
                 ui.label(
                     RichText::new(file_name(path))
@@ -218,13 +225,13 @@ fn source_card(window: &mut Window, ui: &mut Ui) {
                         .color(theme::palette(ui.ctx()).text_2),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("×").clicked() {
+                    if row_button(ui, "×") {
                         remove = Some(index);
                     }
-                    if ui.small_button("↓").clicked() {
+                    if row_button(ui, "↓") {
                         down = Some(index);
                     }
-                    if ui.small_button("↑").clicked() {
+                    if row_button(ui, "↑") {
                         up = Some(index);
                     }
                 });
@@ -286,7 +293,11 @@ fn pdf_card(window: &mut Window, ui: &mut Ui) {
         ui.horizontal(|ui| {
             widgets::micro_label(ui, "PDF", theme::palette(ui.ctx()).text_4);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                widgets::caption(ui, &format!("{} página(s)", page_kinds(window).len()));
+                ui.label(
+                    RichText::new(format!("{} página(s)", page_kinds(window).len()))
+                        .size(theme::CAPTION)
+                        .color(theme::palette(ui.ctx()).accent),
+                );
             });
         });
         ui.horizontal_wrapped(|ui| {
@@ -307,13 +318,13 @@ fn pdf_card(window: &mut Window, ui: &mut Ui) {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if widgets::chip(ui, window.docproc_page_numbers, "n.º de página").clicked() {
+            if switch(ui, window.docproc_page_numbers, "n.º de página") {
                 window.docproc_page_numbers = !window.docproc_page_numbers;
             }
-            if widgets::chip(ui, window.docproc_clickable_links, "clicáveis").clicked() {
+            if switch(ui, window.docproc_clickable_links, "clicáveis") {
                 window.docproc_clickable_links = !window.docproc_clickable_links;
             }
-            if widgets::chip(ui, window.docproc_open_after, "abrir no fim").clicked() {
+            if switch(ui, window.docproc_open_after, "abrir no fim") {
                 window.docproc_open_after = !window.docproc_open_after;
             }
         });
@@ -379,19 +390,25 @@ fn model_card(window: &mut Window, ui: &mut Ui) {
             let palette = theme::palette(ui.ctx());
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Margem").size(theme::CAPTION).color(palette.text_2));
-                ui.add(
-                    egui::Slider::new(&mut window.docproc_margin, 15..=35)
-                        .suffix(" mm")
-                        .show_value(true),
-                );
+                ui.scope(|ui| {
+                    ui.visuals_mut().override_text_color = Some(palette.accent);
+                    ui.add(
+                        egui::Slider::new(&mut window.docproc_margin, 15..=35)
+                            .suffix(" mm")
+                            .show_value(true),
+                    );
+                });
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Corpo").size(theme::CAPTION).color(palette.text_2));
-                ui.add(
-                    egui::Slider::new(&mut window.docproc_font, 9..=14)
-                        .suffix(" pt")
-                        .show_value(true),
-                );
+                ui.scope(|ui| {
+                    ui.visuals_mut().override_text_color = Some(palette.accent);
+                    ui.add(
+                        egui::Slider::new(&mut window.docproc_font, 9..=14)
+                            .suffix(" pt")
+                            .show_value(true),
+                    );
+                });
             });
             ui.horizontal(|ui| {
                 ui.label(
@@ -399,32 +416,28 @@ fn model_card(window: &mut Window, ui: &mut Ui) {
                         .size(theme::CAPTION)
                         .color(palette.text_2),
                 );
-                ui.add(
-                    egui::Slider::new(&mut window.docproc_leading, 130..=180)
-                        .suffix("%")
-                        .show_value(true),
-                );
+                ui.scope(|ui| {
+                    ui.visuals_mut().override_text_color = Some(palette.accent);
+                    ui.add(
+                        egui::Slider::new(&mut window.docproc_leading, 130..=180)
+                            .suffix("%")
+                            .show_value(true),
+                    );
+                });
             });
             ui.add_space(4.0);
-            let toggles: [(&str, bool, fn(&mut Window)); 4] = [
-                ("capa", window.docproc_cover, |window| {
-                    window.docproc_cover = !window.docproc_cover;
-                }),
-                ("índice", window.docproc_contents, |window| {
-                    window.docproc_contents = !window.docproc_contents;
-                }),
-                ("numeração", window.docproc_numbered, |window| {
-                    window.docproc_numbered = !window.docproc_numbered;
-                }),
-                ("quebra por secção", window.docproc_section_break, |window| {
-                    window.docproc_section_break = !window.docproc_section_break;
-                }),
-            ];
             ui.horizontal_wrapped(|ui| {
-                for (label, on, set) in toggles {
-                    if widgets::chip(ui, on, label).clicked() {
-                        set(window);
-                    }
+                if switch(ui, window.docproc_cover, "capa") {
+                    window.docproc_cover = !window.docproc_cover;
+                }
+                if switch(ui, window.docproc_contents, "índice") {
+                    window.docproc_contents = !window.docproc_contents;
+                }
+                if switch(ui, window.docproc_numbered, "numeração") {
+                    window.docproc_numbered = !window.docproc_numbered;
+                }
+                if switch(ui, window.docproc_section_break, "quebra por secção") {
+                    window.docproc_section_break = !window.docproc_section_break;
                 }
             });
             widgets::caption(
@@ -544,7 +557,11 @@ fn preview_card(window: &mut Window, ui: &mut Ui) {
         ui.horizontal(|ui| {
             widgets::micro_label(ui, "Pré-visualização", theme::palette(ui.ctx()).text_4);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                widgets::caption(ui, &format!("{} página(s)", page_kinds(window).len()));
+                ui.label(
+                    RichText::new(format!("{} página(s)", page_kinds(window).len()))
+                        .size(theme::CAPTION)
+                        .color(theme::palette(ui.ctx()).accent),
+                );
             });
         });
         ui.add_space(6.0);
@@ -803,6 +820,32 @@ fn preview_modal(window: &mut Window, ctx: &egui::Context) {
         let next = (page as isize + direction).clamp(0, pages.len() as isize - 1) as usize;
         window.docproc_preview_page = next;
     }
+}
+
+/// A row action: a small square drawn from the theme, not the platform button.
+fn row_button(ui: &mut Ui, glyph: &str) -> bool {
+    let palette = theme::palette(ui.ctx());
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::click());
+    let hot = response.hovered();
+    ui.painter()
+        .rect_filled(rect, 6.0, if hot { palette.surface_3 } else { palette.surface });
+    ui.painter().rect_stroke(
+        rect,
+        6.0,
+        Stroke::new(1.0, if hot { palette.accent } else { palette.border }),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        glyph,
+        FontId::proportional(11.0),
+        if hot { palette.accent } else { palette.text_2 },
+    );
+    if hot {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.clicked()
 }
 
 /// The last component of a path, for a row.
