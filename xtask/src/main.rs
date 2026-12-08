@@ -50,14 +50,12 @@ fn main() -> ExitCode {
         "lint" => run("cargo", &clippy_arguments()),
         "test" => run("cargo", &test_arguments()),
         "audit" => audits(),
-        // The engine's own tools. They live here because they are harness work, not the
-        // application; the rasteriser behind `pdf-render` and `pdf-diff` is a feature so the
-        // gate never compiles it.
-        "pdf-spike" => pdf::spike::run(&rest).map_err(|error| format!("{error:#}")),
+        // The harness. It lives here because it is not the application, and the rasteriser
+        // behind it is a feature so the gate never compiles one.
         "pdf-render" => pdf::harness::render(&rest).map_err(|error| format!("{error:#}")),
         "pdf-diff" => pdf::harness::diff(&rest).map_err(|error| format!("{error:#}")),
         other => Err(format!(
-            "unknown task `{other}`; try ci, fmt-fix, lint, test, audit, pdf-spike, pdf-render or pdf-diff"
+            "unknown task `{other}`; try ci, fmt-fix, lint, test, audit, pdf-render or pdf-diff"
         )),
     };
     match outcome {

@@ -271,7 +271,28 @@ impl<'a> Reader<'a, '_> {
             return Err(ModelError::TooDeep);
         }
         Ok(match tag {
-            Tag::Paragraph => Block::Paragraph(self.inlines(depth)?),
+            Tag::Paragraph => {
+                // An image alone in its paragraph is a block: that is how a figure is
+                // written, and the layout scales it to the measure instead of setting it
+                // in the middle of a line.
+                let spans = self.inlines(depth)?;
+                match spans.as_slice() {
+                    [
+                        Inline::Image {
+                            src,
+                            alt,
+                            width_px,
+                            height_px,
+                        },
+                    ] => Block::Image {
+                        src: src.clone(),
+                        alt: alt.clone(),
+                        width_px: *width_px,
+                        height_px: *height_px,
+                    },
+                    _ => Block::Paragraph(spans),
+                }
+            }
             Tag::Heading { level, .. } => Block::Heading {
                 level: level_of(level),
                 number: None,
@@ -565,6 +586,15 @@ mod tests {
     }
 
     #[test]
+    fn an_image_alone_in_its_paragraph_is_a_block() {
+        let document = parse("![a figura](figura.png)\n");
+        let [Block::Image { src, alt, .. }] = document.blocks.as_slice() else {
+            panic!("one image block: {:?}", document.blocks);
+        };
+        assert_eq!(src, "figura.png");
+        assert_eq!(alt, "a figura");
+    }
+    #[test]
     fn a_link_keeps_its_address_and_its_spans() {
         let document = parse("[o sítio](https://example.com)");
         let [Block::Paragraph(spans)] = document.blocks.as_slice() else {
@@ -670,19 +700,19 @@ mod tests {
     }
 
     #[test]
-    fn an_image_takes_the_size_it_was_measured_at() {
+    fn an_image_inside_a_sentence_takes_the_size_it_was_measured_at() {
         let mut dimensions = BTreeMap::new();
         dimensions.insert("figura.png".to_owned(), (240_u32, 64_u32));
-        let document = from_markdown("![a marca](figura.png)", &dimensions).expect("parses");
+        let document = from_markdown("texto ![a marca](figura.png) e mais", &dimensions).expect("parses");
         let [Block::Paragraph(spans)] = document.blocks.as_slice() else {
-            panic!("one paragraph");
+            panic!("one paragraph: {:?}", document.blocks);
         };
         let Some(Inline::Image {
             src,
             alt,
             width_px,
             height_px,
-        }) = spans.first()
+        }) = spans.iter().find(|span| matches!(span, Inline::Image { .. }))
         else {
             panic!("one image: {spans:?}");
         };
@@ -690,7 +720,6 @@ mod tests {
         assert_eq!(alt, "a marca");
         assert_eq!((*width_px, *height_px), (240, 64));
     }
-
     #[test]
     fn a_soft_break_is_a_space_and_a_hard_break_is_a_line() {
         let document = parse("uma\nlinha\n\noutra  \nlinha\n");

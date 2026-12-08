@@ -203,12 +203,14 @@ pub struct Link {
 }
 
 /// Where a heading landed, so the contents page can say.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct HeadingMark {
     /// One to six.
     pub level: u8,
     /// The page it starts on, counted from zero.
     pub page: usize,
+    /// The heading's words, for the outline a reader shows.
+    pub title: String,
 }
 
 /// One laid-out page.
@@ -563,6 +565,7 @@ impl Engine<'_> {
         self.page.headings.push(HeadingMark {
             level,
             page: self.pages.len(),
+            title: text_of(spans),
         });
         self.y = baseline + size * 0.22 + after;
     }
@@ -930,6 +933,24 @@ impl Engine<'_> {
     }
 }
 
+/// The words of some spans, without their styling.
+fn text_of(spans: &[Inline]) -> String {
+    let mut out = String::new();
+    for span in spans {
+        match span {
+            Inline::Text { text, .. } => out.push_str(text),
+            Inline::Link { spans, .. } => out.push_str(&text_of(spans)),
+            Inline::Note(label) => {
+                out.push('[');
+                out.push_str(label);
+                out.push(']');
+            }
+            Inline::Image { alt, .. } => out.push_str(alt),
+            Inline::Break => out.push(' '),
+        }
+    }
+    out
+}
 #[cfg(test)]
 mod tests {
     use super::*;

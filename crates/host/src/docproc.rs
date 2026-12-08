@@ -6,13 +6,13 @@
 //! cover and the contents as HTML, the furniture as drawing operations, from the words the
 //! engine placed. No pandoc, no TeX, no container.
 
-// The bundled faces' tables. Until the block layout measures with them, they are proved by
-// the parity test below rather than by a caller; Phase 3 wires them into `layout`.
-#[cfg(test)]
 mod font;
 mod furniture;
 mod html;
 mod outline;
+pub mod pdf;
+
+pub use font::Faces;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};

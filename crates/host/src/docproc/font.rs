@@ -13,24 +13,23 @@ use vnp_core::docproc::layout::{Face, Metrics};
 /// One face: its bytes, its metrics and its character map.
 pub(crate) struct Font {
     /// The PostScript name, which is also the PDF base font name.
-    #[allow(dead_code)]
     pub(crate) name: &'static str,
-    /// The TrueType file, embedded whole until Phase 4 subsets it.
-    #[allow(dead_code)]
+    /// The TrueType file, embedded whole until a subsetter earns its place.
     pub(crate) bytes: &'static [u8],
     /// Units per em, from `head`.
-    #[allow(dead_code)]
     pub(crate) units: u32,
-    /// Ascent, descent, line gap, cap height and bounding box, in the 1000-unit space.
-    ascent: f32,
-    descent: f32,
-    line_gap: f32,
-    #[allow(dead_code)]
+    /// Ascent, in the 1000-unit space.
+    pub(crate) ascent: f32,
+    /// Descent, in the 1000-unit space (negative).
+    pub(crate) descent: f32,
+    /// The space the face asks for between two lines, in the 1000-unit space.
+    pub(crate) line_gap: f32,
+    /// The cap height, in the 1000-unit space.
     pub(crate) cap_height: f32,
-    #[allow(dead_code)]
+    /// The bounding box, in the 1000-unit space.
     pub(crate) bbox: [f32; 4],
     /// Advance widths, in font units, one per glyph.
-    widths: Vec<u16>,
+    pub(crate) widths: Vec<u16>,
     /// The character map the face actually has.
     cmap: Cmap,
 }
@@ -121,6 +120,14 @@ impl Font {
         self.cmap.lookup(character as u32)
     }
 
+    /// The glyph ids a string draws as, one per character.
+    pub(crate) fn glyphs(&self, value: &str) -> Vec<u16> {
+        value
+            .chars()
+            .map(|character| self.glyph(character).unwrap_or(0))
+            .collect()
+    }
+
     /// The advance width of a glyph, in the 1000-unit space.
     pub(crate) fn advance(&self, glyph: u16) -> f32 {
         f32::from(self.widths.get(usize::from(glyph)).copied().unwrap_or(0)) * 1000.0 / self.units as f32
@@ -169,16 +176,16 @@ impl Font {
 }
 
 /// The three faces, as the layout asks for them.
-pub(crate) struct Faces([Font; 3]);
+pub struct Faces([Font; 3]);
 
 impl Faces {
     /// Read the three faces the converter ships.
-    pub(crate) fn bundled() -> anyhow::Result<Self> {
+    pub fn bundled() -> anyhow::Result<Self> {
         Ok(Self(bundled()?))
     }
 
     /// The face behind a role.
-    fn get(&self, face: Face) -> &Font {
+    pub(crate) fn get(&self, face: Face) -> &Font {
         &self.0[face as usize % 3]
     }
 }

@@ -5269,6 +5269,7 @@ version = "0.1.6"
 dependencies = [
  "anyhow",
  "directories",
+ "flate2",
  "harfrust",
  "hayro",
  "image",

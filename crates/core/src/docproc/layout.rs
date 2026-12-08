@@ -101,6 +101,9 @@ pub struct Word {
     pub width: f32,
     /// The address it links to, when it is inside a link.
     pub link: Option<String>,
+    /// Whether a space separates it from the word before it. A punctuation run that
+    /// follows a bold word has none, and must not be pushed to the next line alone.
+    pub space_before: bool,
 }
 
 /// One line of a paragraph.
@@ -130,7 +133,7 @@ impl Line {
 /// inline image contributes its alt text, because a line break has to measure something.
 #[must_use]
 pub fn break_paragraph(spans: &[Inline], paragraph: &Paragraph, metrics: &dyn Metrics) -> Vec<Line> {
-    let pieces = pieces(spans, paragraph.size, metrics, None);
+    let pieces = pieces(spans, paragraph.size, metrics);
     let mut lines: Vec<Line> = Vec::new();
     let mut current: Vec<Word> = Vec::new();
     let mut right = 0.0_f32;
@@ -145,9 +148,16 @@ pub fn break_paragraph(spans: &[Inline], paragraph: &Paragraph, metrics: &dyn Me
             }
             Piece::Word(word) => {
                 let space = current.last().map_or(0.0, |previous| {
-                    metrics.advance(previous.face, paragraph.size, " ")
+                    if word.space_before {
+                        metrics.advance(previous.face, paragraph.size, " ")
+                    } else {
+                        0.0
+                    }
                 });
-                if !current.is_empty() && right + space + word.width > paragraph.measure {
+                // A break is only allowed where the source had a space: "forte," is one
+                // thing even when the comma is its own run.
+                if !current.is_empty() && word.space_before && right + space + word.width > paragraph.measure
+                {
                     lines.push(Line {
                         width: right,
                         words: std::mem::take(&mut current),
@@ -200,55 +210,99 @@ enum Piece {
 }
 
 /// Flatten inline content into the pieces a line is made of.
-fn pieces(spans: &[Inline], size: f32, metrics: &dyn Metrics, link: Option<&str>) -> Vec<Piece> {
+fn pieces(spans: &[Inline], size: f32, metrics: &dyn Metrics) -> Vec<Piece> {
     let mut out = Vec::new();
+    let mut space = false;
+    flatten(spans, size, metrics, None, &mut out, &mut space);
+    out
+}
+
+/// Walk the spans, carrying the link and whether a space is pending from the last word.
+fn flatten(
+    spans: &[Inline],
+    size: f32,
+    metrics: &dyn Metrics,
+    link: Option<&str>,
+    out: &mut Vec<Piece>,
+    space: &mut bool,
+) {
     for span in spans {
         match span {
             Inline::Text { text, style } => {
                 let face = Face::of(*style);
-                for word in text.split_whitespace() {
-                    out.push(Piece::Word(Word {
-                        text: word.to_owned(),
-                        face,
-                        style: *style,
-                        x: 0.0,
-                        width: metrics.advance(face, size, word),
-                        link: link.map(str::to_owned),
-                    }));
+                let mut word = String::new();
+                for character in text.chars() {
+                    if character.is_whitespace() {
+                        if !word.is_empty() {
+                            out.push(word_piece(&word, face, *style, size, metrics, link, *space));
+                            word.clear();
+                        }
+                        *space = true;
+                    } else {
+                        word.push(character);
+                    }
+                }
+                if !word.is_empty() {
+                    out.push(word_piece(&word, face, *style, size, metrics, link, *space));
+                    *space = false;
                 }
             }
-            Inline::Link { spans, url } => out.extend(pieces(spans, size, metrics, Some(url))),
+            Inline::Link { spans, url } => flatten(spans, size, metrics, Some(url), out, space),
             Inline::Note(label) => {
                 let text = format!("[{label}]");
-                let face = Face::Regular;
-                out.push(Piece::Word(Word {
-                    width: metrics.advance(face, size, &text),
-                    text,
-                    face,
-                    style: Style::default(),
-                    x: 0.0,
-                    link: link.map(str::to_owned),
-                }));
+                out.push(word_piece(
+                    &text,
+                    Face::Regular,
+                    Style::default(),
+                    size,
+                    metrics,
+                    link,
+                    *space,
+                ));
+                *space = false;
             }
             Inline::Image { alt, .. } => {
                 if !alt.is_empty() {
-                    let face = Face::Regular;
-                    out.push(Piece::Word(Word {
-                        width: metrics.advance(face, size, alt),
-                        text: alt.clone(),
-                        face,
-                        style: Style::default(),
-                        x: 0.0,
-                        link: link.map(str::to_owned),
-                    }));
+                    out.push(word_piece(
+                        alt,
+                        Face::Regular,
+                        Style::default(),
+                        size,
+                        metrics,
+                        link,
+                        *space,
+                    ));
+                    *space = false;
                 }
             }
-            Inline::Break => out.push(Piece::Break),
+            Inline::Break => {
+                out.push(Piece::Break);
+                *space = false;
+            }
         }
     }
-    out
 }
 
+/// One word, measured.
+fn word_piece(
+    text: &str,
+    face: Face,
+    style: Style,
+    size: f32,
+    metrics: &dyn Metrics,
+    link: Option<&str>,
+    space_before: bool,
+) -> Piece {
+    Piece::Word(Word {
+        text: text.to_owned(),
+        face,
+        style,
+        x: 0.0,
+        width: metrics.advance(face, size, text),
+        link: link.map(str::to_owned),
+        space_before,
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
