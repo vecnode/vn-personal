@@ -13,6 +13,13 @@
 //! with the block layout; until then such a word overflows, which is visible and fixable,
 //! rather than being cut at a place the language would not cut it.
 
+mod blocks;
+
+pub use blocks::{
+    Colour, Fill, Frame, Hairline, HeadingMark, Layout, Link, Page, Palette, Picture, Placed, Rect, Scale,
+    layout,
+};
+
 use super::model::{Inline, Style};
 
 /// One of the three faces the window ships.
@@ -92,6 +99,8 @@ pub struct Word {
     pub x: f32,
     /// How wide it is.
     pub width: f32,
+    /// The address it links to, when it is inside a link.
+    pub link: Option<String>,
 }
 
 /// One line of a paragraph.
@@ -121,7 +130,7 @@ impl Line {
 /// inline image contributes its alt text, because a line break has to measure something.
 #[must_use]
 pub fn break_paragraph(spans: &[Inline], paragraph: &Paragraph, metrics: &dyn Metrics) -> Vec<Line> {
-    let pieces = pieces(spans, paragraph.size, metrics);
+    let pieces = pieces(spans, paragraph.size, metrics, None);
     let mut lines: Vec<Line> = Vec::new();
     let mut current: Vec<Word> = Vec::new();
     let mut right = 0.0_f32;
@@ -191,7 +200,7 @@ enum Piece {
 }
 
 /// Flatten inline content into the pieces a line is made of.
-fn pieces(spans: &[Inline], size: f32, metrics: &dyn Metrics) -> Vec<Piece> {
+fn pieces(spans: &[Inline], size: f32, metrics: &dyn Metrics, link: Option<&str>) -> Vec<Piece> {
     let mut out = Vec::new();
     for span in spans {
         match span {
@@ -204,10 +213,11 @@ fn pieces(spans: &[Inline], size: f32, metrics: &dyn Metrics) -> Vec<Piece> {
                         style: *style,
                         x: 0.0,
                         width: metrics.advance(face, size, word),
+                        link: link.map(str::to_owned),
                     }));
                 }
             }
-            Inline::Link { spans, .. } => out.extend(pieces(spans, size, metrics)),
+            Inline::Link { spans, url } => out.extend(pieces(spans, size, metrics, Some(url))),
             Inline::Note(label) => {
                 let text = format!("[{label}]");
                 let face = Face::Regular;
@@ -217,6 +227,7 @@ fn pieces(spans: &[Inline], size: f32, metrics: &dyn Metrics) -> Vec<Piece> {
                     face,
                     style: Style::default(),
                     x: 0.0,
+                    link: link.map(str::to_owned),
                 }));
             }
             Inline::Image { alt, .. } => {
@@ -228,6 +239,7 @@ fn pieces(spans: &[Inline], size: f32, metrics: &dyn Metrics) -> Vec<Piece> {
                         face,
                         style: Style::default(),
                         x: 0.0,
+                        link: link.map(str::to_owned),
                     }));
                 }
             }
