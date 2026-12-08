@@ -265,6 +265,55 @@ impl Layout {
     }
 }
 
+impl Layout {
+    /// The contents rows: every heading's title and the page it starts on, counted from
+    /// one, in reading order.
+    #[must_use]
+    pub fn contents(&self) -> Vec<(String, usize)> {
+        let mut rows = Vec::new();
+        for (index, page) in self.pages.iter().enumerate() {
+            for heading in &page.headings {
+                let mut title = heading.title.clone();
+                if title.chars().count() > 96 {
+                    title = title.chars().take(95).collect::<String>() + "…";
+                }
+                rows.push((title, index + 1));
+            }
+        }
+        rows
+    }
+}
+
+/// Number the pages: one number at the foot of every page from `first` on.
+///
+/// The number is placed after the layout, because it is the only thing on the page that
+/// depends on how many pages there are. `restarts` counts the body from one from the page
+/// the numbering starts on; otherwise the count is the document's.
+pub fn furnish(
+    layout: &mut Layout,
+    frame: &Frame,
+    scale: &Scale,
+    palette: &Palette,
+    metrics: &dyn Metrics,
+    first: usize,
+    restarts: bool,
+) {
+    for (index, page) in layout.pages.iter_mut().enumerate() {
+        if index < first {
+            continue;
+        }
+        let number = if restarts { index - first + 1 } else { index + 1 }.to_string();
+        let width = metrics.advance(Face::Regular, scale.body * 0.85, &number);
+        page.runs.push(Placed {
+            face: Face::Regular,
+            size: scale.body * 0.85,
+            x: (frame.width - width) / 2.0,
+            y: frame.height - frame.margin * 0.45,
+            text: number,
+            colour: palette.muted,
+        });
+    }
+}
 /// Lay a document out.
 #[must_use]
 pub fn layout(
@@ -390,9 +439,12 @@ impl Engine<'_> {
                 self.y += self.scale.paragraph;
             }
             Block::Contents { rows } => self.contents(rows, indent),
-            // The cover is the template's furniture; it arrives with the furniture in
-            // Phase 5, and an empty block leaves no trace until then.
-            Block::Cover { .. } => {}
+            Block::Cover {
+                title,
+                subtitle,
+                author,
+                date,
+            } => self.cover(title, subtitle.as_deref(), author.as_deref(), date.as_deref()),
         }
     }
 
@@ -781,6 +833,112 @@ impl Engine<'_> {
         self.y = top + height;
     }
 
+    /// The cover: a title block at the top, the author and the date at the foot, and a
+    /// hairline between them. It always starts a page.
+    fn cover(&mut self, title: &str, subtitle: Option<&str>, author: Option<&str>, date: Option<&str>) {
+        if !self.at_top() {
+            self.next_page();
+        }
+        let measure = self.measure();
+        let title_size = self.scale.h1 * 1.35;
+        let mut y = self.top() + self.scale.leading * 6.0;
+        let lines = super::break_paragraph(
+            &[Inline::Text {
+                text: title.to_owned(),
+                style: Style {
+                    strong: true,
+                    ..Style::default()
+                },
+            }],
+            &Paragraph {
+                size: title_size,
+                leading: title_size * 1.15,
+                measure,
+                justify: false,
+            },
+            self.metrics,
+        );
+        for line in &lines {
+            for word in &line.words {
+                self.page.runs.push(Placed {
+                    face: Face::Semibold,
+                    size: title_size,
+                    x: self.frame.margin + word.x,
+                    y,
+                    text: word.text.clone(),
+                    colour: self.palette.ink,
+                });
+            }
+            y += title_size * 1.15;
+        }
+        if let Some(subtitle) = subtitle {
+            y += self.scale.leading * 0.6;
+            let lines = super::break_paragraph(
+                &[Inline::Text {
+                    text: subtitle.to_owned(),
+                    style: Style::default(),
+                }],
+                &Paragraph {
+                    size: self.scale.h2,
+                    leading: self.scale.h2 * 1.2,
+                    measure,
+                    justify: false,
+                },
+                self.metrics,
+            );
+            for line in &lines {
+                for word in &line.words {
+                    self.page.runs.push(Placed {
+                        face: Face::Regular,
+                        size: self.scale.h2,
+                        x: self.frame.margin + word.x,
+                        y,
+                        text: word.text.clone(),
+                        colour: self.palette.muted,
+                    });
+                }
+                y += self.scale.h2 * 1.2;
+            }
+        }
+        let foot = self.bottom() - self.scale.leading * 3.0;
+        let mut foot_y = foot;
+        for entry in [author, date].into_iter().flatten() {
+            let lines = super::break_paragraph(
+                &[Inline::Text {
+                    text: entry.to_owned(),
+                    style: Style::default(),
+                }],
+                &Paragraph {
+                    size: self.scale.body,
+                    leading: self.scale.leading,
+                    measure,
+                    justify: false,
+                },
+                self.metrics,
+            );
+            for line in &lines {
+                for word in &line.words {
+                    self.page.runs.push(Placed {
+                        face: Face::Regular,
+                        size: self.scale.body,
+                        x: self.frame.margin + word.x,
+                        y: foot_y,
+                        text: word.text.clone(),
+                        colour: self.palette.muted,
+                    });
+                }
+                foot_y += self.scale.leading;
+            }
+        }
+        self.page.rules.push(Hairline {
+            from: self.frame.margin,
+            to: self.frame.margin + measure,
+            y: self.bottom() - self.scale.leading * 4.0,
+            thickness: 0.6,
+            colour: self.palette.rule,
+        });
+        self.next_page();
+    }
     /// The contents page: one row per heading, the number flush right.
     fn contents(&mut self, rows: &[(String, Option<usize>)], indent: f32) {
         let size = self.scale.body;
@@ -1083,6 +1241,59 @@ mod tests {
             assert!(!page.runs.is_empty(), "page {index} is blank");
         }
         assert_eq!(laid.heading_pages().len(), 2, "a heading lost its page");
+    }
+    #[test]
+    fn the_cover_sets_the_title_and_the_author_and_starts_a_page() {
+        let pages = laid(&[
+            paragraph("antes"),
+            Block::Cover {
+                title: "Um livro".to_owned(),
+                subtitle: Some("com subtítulo".to_owned()),
+                author: Some("vecnode".to_owned()),
+                date: Some("2026".to_owned()),
+            },
+            paragraph("depois"),
+        ])
+        .pages;
+        assert_eq!(pages.len(), 3, "{} pages", pages.len());
+        let words: Vec<&str> = pages[1].runs.iter().map(|run| run.text.as_str()).collect();
+        assert!(words.contains(&"Um"), "{words:?}");
+        assert!(words.contains(&"vecnode"), "{words:?}");
+        assert!(words.contains(&"2026"), "{words:?}");
+    }
+
+    #[test]
+    fn the_furniture_numbers_the_pages_it_is_given() {
+        let mut document = laid(&[paragraph("um"), Block::PageBreak, paragraph("dois")]);
+        furnish(
+            &mut document,
+            &frame(),
+            &scale(),
+            &Palette::default(),
+            &Mock,
+            0,
+            false,
+        );
+        let numbers: Vec<&str> = document
+            .pages
+            .iter()
+            .map(|page| page.runs.last().map_or("", |run| run.text.as_str()))
+            .collect();
+        assert_eq!(numbers, ["1", "2"]);
+    }
+
+    #[test]
+    fn the_contents_rows_are_the_headings_with_their_pages() {
+        let document = laid(&[
+            heading(1, "Um"),
+            paragraph("texto"),
+            Block::PageBreak,
+            heading(2, "Dois"),
+        ]);
+        let rows = document.contents();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], ("Um".to_owned(), 1));
+        assert_eq!(rows[1], ("Dois".to_owned(), 2));
     }
     #[test]
     fn a_long_paragraph_crosses_pages() {

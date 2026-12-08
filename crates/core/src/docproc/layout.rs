@@ -17,7 +17,7 @@ mod blocks;
 
 pub use blocks::{
     Colour, Fill, Frame, Hairline, HeadingMark, Layout, Link, Page, Palette, Picture, Placed, Rect, Scale,
-    layout,
+    furnish, layout,
 };
 
 use super::model::{Inline, Style};
