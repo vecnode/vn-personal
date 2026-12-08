@@ -180,8 +180,8 @@ Numbered as in [`mockups/processar-propostas.html`](mockups/processar-propostas.
 | 02 | Entre pontos | a field | the request | **done** |
 | 03 | Espaço entre parágrafos | a field | the pair 02 leaves half done | **done** |
 | 04 | Espaço antes dos títulos | a field | `h1_before`/`h3_before` never used | **done** |
-| 05 | Cabeçalho e rodapé correntes | layout | «a mobília da página é só o número» — most of README's 6.38 % | next |
-| 06 | Largura das colunas | layout | «equal table columns» | next |
+| 05 | Cabeçalho e rodapé correntes | layout | «a mobília da página é só o número» — most of README's 6.38 % | **done** |
+| 06 | Largura das colunas | layout | «equal table columns» | **done** |
 | 07 | Hifenização | engine | «a hifenização está ausente» — the one that brings data, not code | next |
 | 08 | Justificado (4.º botão) | a field | the Fólio must not lose what defines it | **done** |
 | 09 | Recuo da primeira linha | engine | the same seam as 01 — one at a time | not now |
@@ -189,7 +189,7 @@ Numbered as in [`mockups/processar-propostas.html`](mockups/processar-propostas.
 | 11 | Duas colunas | new engine | not a control; if it ever happens it is a template | not now |
 | 12 | Pré-visualização fiel | layout | the control that makes 01–11 honest | **done** |
 
-**What is left, in order:** 05 · 06 → 07.
+**What is left:** 07, hyphenation.
 
 ## The preview is the engine's now
 

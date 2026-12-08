@@ -356,7 +356,7 @@ The differences are understood and are not silent:
 What *is* faithful: the text layer (accented prose extracts with `pdftotext`), the
 bookmarks, the link annotations, the titles and authors, the contents rows (now checked
 against the footer they name), and the corpus's structure. `cargo xtask ci` is green,
-the graph is 321 crates, and the corpus harness is the fixture a future fix reproduces
+the graph is 476 crates, and the corpus harness is the fixture a future fix reproduces
 against.
 
 ## Appendix: the harness
