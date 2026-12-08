@@ -8,9 +8,9 @@ worth collapsing, and what is half done.
 
 | | |
 |---|---|
-| Suite release | **vn-core 0.3.10** (0.3.9 was the first with `vn-doc`) |
+| Suite release | **vn-core 0.3.10**, published |
 | Suite `main` and `dev` | `662dd5d` — identical |
-| This application | `dev` at `857567a`, resolving the suite at `v0.3.10` |
+| This application | `dev`, resolving the suite at `v0.3.10` |
 | In the suite now | `vn-doc` (pure, 68 tests), a table that measures, `widgets::switch` and `widgets::slider`, a gate that documents, a written release procedure |
 
 Release procedure, now in the suite's `AGENTS.md`: squash the pull request into `main`, tag
@@ -83,8 +83,8 @@ a single PDF; the corpus harness travels with the code that proves it.
 ## Order
 
 1. **0.4.0** — the writer, as above; then delete the `vnp_core::docproc` facade.
-2. **0.5.0** — `vn-media` (2), then the probe (3).
-3. **0.6.0** — the painter (4), the scan and the devices (5).
+2. **0.4.1** — `vn-media` (2), then the probe (3).
+3. **0.4.2** — the painter (4), the scan and the devices (5).
 4. **Alongside** — collapse the four duplications; each is its own pull request.
 
 ## Problems and half done things
