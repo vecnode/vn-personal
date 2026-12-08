@@ -13,8 +13,8 @@ workspace = true
 
 [dependencies]
 vn-core = { workspace = true }
-# The document engine: the Markdown model, the page layout and the templates. Re-exported
-# from `docproc` so a page keeps importing `vnp_core::docproc::Template`.
+# The document engine's option types are part of the settings schema, so the domain crate
+# names them directly. There is no `docproc` facade: the engine lives in the suite.
 vn-doc = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

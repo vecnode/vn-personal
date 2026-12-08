@@ -17,15 +17,14 @@ vn-core = { workspace = true }
 vn-platform = { workspace = true, default-features = false }
 vn-sys = { workspace = true }
 vn-pdf = { workspace = true }
+vn-doc = { workspace = true }
 hayro = { workspace = true }
 image = { workspace = true }
 pulldown-cmark = { workspace = true }
-miniz_oxide = { workspace = true }
 rustls = { workspace = true }
 rustls-rustcrypto = { workspace = true }
 webpki-roots = { workspace = true }
 url = { workspace = true }
-harfrust = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 directories = { workspace = true }

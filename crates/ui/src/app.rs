@@ -15,7 +15,7 @@ use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
 
-use vnp_core::docproc::{ConvertOptions, LinkColour, Paper, Template, TextAlign};
+use vn_doc::{ConvertOptions, LinkColour, Paper, Template, TextAlign};
 use vnp_core::settings::{AppConfig, Theme};
 
 use crate::action::{Action, Page};
@@ -133,7 +133,7 @@ pub struct Window {
     /// Which page of the preview is showing.
     pub docproc_preview_page: usize,
     /// The preview's pages, and a fingerprint of the options they were laid out from.
-    docproc_pages: Option<(u64, Vec<vnp_core::docproc::layout::Page>)>,
+    docproc_pages: Option<(u64, Vec<vn_doc::layout::Page>)>,
     /// The link the downloader will fetch.
     pub download_url: String,
 }
@@ -308,7 +308,7 @@ impl Window {
     /// Laid out once per change of the conversion rather than once per frame: the options
     /// hash is the key, so every control on the page invalidates it by existing, and no
     /// field can be forgotten here when another one is added.
-    pub fn preview_pages(&mut self, ctx: &egui::Context) -> &[vnp_core::docproc::layout::Page] {
+    pub fn preview_pages(&mut self, ctx: &egui::Context) -> &[vn_doc::layout::Page] {
         let options = self.docproc_options();
         let mut hasher = DefaultHasher::new();
         options.hash(&mut hasher);
@@ -606,7 +606,7 @@ mod tests {
         let world = World {
             docproc_prompt: Some(vnp_core::docproc::FolderPrompt {
                 sources: vec!["C:\\docs\\portfolio.md".to_owned()],
-                options: vnp_core::docproc::ConvertOptions::default(),
+                options: vn_doc::ConvertOptions::default(),
                 refused: "C:\\Users\\ana\\Desktop".to_owned(),
                 default: "C:\\Users\\ana\\Desktop".to_owned(),
                 reason: "Access is denied. (os error 5)".to_owned(),

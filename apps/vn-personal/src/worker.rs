@@ -11,7 +11,8 @@ use std::thread;
 use std::time::Duration;
 
 use vn_core::output::LogEntry;
-use vnp_core::docproc::{ConvertOptions, ConvertReport, FolderPrompt};
+use vn_doc::ConvertOptions;
+use vnp_core::docproc::{ConvertReport, FolderPrompt};
 use vnp_core::settings::{AppConfig, DocConfig};
 use vnp_core::state::{
     AiStatus, BibState, ChatRole, ChatTurn, DownloadsState, GitReport, JobId, JobOutcome, JobRow,

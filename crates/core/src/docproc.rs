@@ -1,15 +1,11 @@
 //! What a conversion hands back.
 //!
-//! The engine itself is [`vn_doc`] now: the Markdown model, the page layout, the templates
-//! and the options all live in the suite, and this module re-exports them under the paths
-//! every page already uses. What stays here are the two values that are about a *job*
-//! rather than a document — the report a finished conversion leaves, and the prompt for a
-//! folder Windows refused.
+//! The engine itself is [`vn_doc`]: the Markdown model, the page layout, the templates, the
+//! bundled faces and the writer all live in the suite, and every caller names them there.
+//! What stays here are the two values that are about a *job* rather than a document — the
+//! report a finished conversion leaves, and the prompt for a folder Windows refused.
 
-pub use vn_doc::{
-    ConvertOptions, Flow, Frame, LinkColour, Palette, Paper, Spec, Template, TextAlign, Typeface, hex_rgb,
-    layout, model, specimen,
-};
+use vn_doc::ConvertOptions;
 
 /// One Markdown file that became a PDF.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -12,10 +12,10 @@
 
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
-use vnp_core::docproc::ConvertOptions;
-use vnp_core::docproc::layout::{Face, Frame, Furniture, Metrics, Page, furnish, layout as lay_out};
-use vnp_core::docproc::model::Block;
-use vnp_core::docproc::specimen;
+use vn_doc::ConvertOptions;
+use vn_doc::layout::{Face, Frame, Furniture, Metrics, Page, furnish, layout as lay_out};
+use vn_doc::model::Block;
+use vn_doc::specimen;
 
 use crate::fonts;
 
@@ -158,7 +158,7 @@ fn family(face: Face) -> FontFamily {
 }
 
 /// A layout colour as a pixel colour.
-fn colour(value: vnp_core::docproc::layout::Colour) -> Color32 {
+fn colour(value: vn_doc::layout::Colour) -> Color32 {
     Color32::from_rgb(
         (value.red * 255.0).round().clamp(0.0, 255.0) as u8,
         (value.green * 255.0).round().clamp(0.0, 255.0) as u8,
@@ -198,7 +198,7 @@ impl Metrics for Faces<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vnp_core::docproc::{Template, TextAlign};
+    use vn_doc::{Template, TextAlign};
 
     /// A context with the suite's fonts installed and one pass behind it.
     ///

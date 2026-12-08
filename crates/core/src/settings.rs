@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::docproc::{ConvertOptions, LinkColour, Paper, Template, TextAlign};
+use vn_doc::{ConvertOptions, LinkColour, Paper, Template, TextAlign};
 
 /// The whole configuration file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]

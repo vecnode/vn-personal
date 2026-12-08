@@ -4,7 +4,7 @@ use std::path::Path;
 
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui};
 
-use vnp_core::docproc::{Paper, Template, TextAlign};
+use vn_doc::{Paper, Template, TextAlign};
 use vnp_core::state::Load;
 
 use crate::action::Action;
