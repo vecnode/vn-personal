@@ -8,9 +8,9 @@ standing, and what is half done.
 
 | | |
 |---|---|
-| Suite release | **vn-core 0.4.2** (0.4.0, 0.4.1 and 0.4.2 tagged on `dev`; push the tags to publish) |
-| This application | `dev`, resolving the suite at `v0.4.2` |
-| Closed here | the writer and the book (0.4.0), the media reader and the probe (0.4.1), the painter, the port scan and the device inventory (0.4.2) |
+| Suite release | **vn-core 0.4.3** (0.4.0–0.4.3 tagged on `dev`; push the tags to publish) |
+| This application | `dev`, resolving the suite at `v0.4.3` |
+| Closed here | the writer and the book (0.4.0), the media reader and the probe (0.4.1), the painter, the port scan and the device inventory (0.4.2), the Ollama client (0.4.3) |
 
 Release procedure, in the suite's `AGENTS.md`: squash the pull request into `main`, tag
 `main`'s own commit, push the tag, reset `dev` to `main`. A tag cut on `dev` can never be
@@ -34,18 +34,21 @@ and the socket policy stays where it can be proved. `vn-net`'s `ureq` was moved 
 `rustls-no-provider` with the RustCrypto provider in the same release, so adding `vn-net`
 for the port scan did not add a second TLS stack or `ring`.
 
-## The duplications still standing
+## The duplications, contrasted
 
-1. **`host/ollama.rs`** against `vn_net::ollama`. The suite has `models`, `version`, `chat`
-   and `generate`; it does not have streaming NDJSON, `/api/pull` progress or the tools
-   capability, which is what the AI page uses. The comparison is done: the missing three
-   are the work, then the app's client is deleted.
-2. **`host/connectivity.rs`** against `vn_net::connectivity`. The app adds three TCP probes
-   and the adapter list; decide whether that belongs in `vn-net` or only here.
-3. **`host/github.rs`** against `vn_net::github`. The app backs repositories up; the suite
-   models `Repo`, `Release` and `Asset`. Same question.
-4. **`vnp_core::state`** against `vn_core::{Load, Notice, JobRow}`. `state.rs` still mixes
-   the application's state with vocabulary the suite declares.
+The rule was "contrasted behaviour first, deletion second". Three of the four turned out to
+be a contrast rather than a duplicate, and the documentation is the deliverable for those.
+
+| # | The application's copy | The suite's | Decision |
+|---|---|---|---|
+| 1 | `host/ollama.rs`: a hand-written HTTP/1.1 client, chunked decoding, `/api/pull` NDJSON, `/api/show` for tools | `vn_net::ollama`: `/api/tags`, `/api/version`, `/api/chat`, `/api/generate` — no pull, no tools, one 25-second budget for every call | **Collapsed in 0.4.3.** The suite gained `supports_tools`, `pull` with a bounded line reader and a patient transport; the app keeps its policy wrapper (plain `http`, loopback unless configured, starting the app) and its five policy tests. |
+| 2 | `host/connectivity.rs`: a timed report — every adapter's addresses, MTU, counters, the resolver answer and three timed TCP probes | `vn_net::connectivity`: `dns_resolves`, `tcp_reachable`, and a `Reachability` of two booleans | **Kept.** The page asks "what does the network look like", not "is this host up": the adapter inventory comes from `vn-sys`, and the two facts would lose their timings and address lists. The duplicated code is one `to_socket_addrs` and one `connect_timeout`, not a client. |
+| 3 | `host/github.rs`: list a public account or organisation, paginate it, clone or pull each repository | `vn_net::github`: releases, assets, and `Repo` as `owner/name`; built on `ureq` | **Kept.** The app's request goes through the public-address/redirect policy in `host/media.rs`; `vn_net::github` would replace that with `ureq`'s own redirect handling for the one API endpoint that can redirect. The shared part is the `Repo` shape and JSON parsing, which is small. |
+| 4 | `vnp_core::state`: `Load<T>`, `SysFacts`, chat, library, downloads | `vn_core::load::Load<T>` is a *settings file* (Missing/Loaded/Invalid); the job and notice vocabulary is already re-exported by `state.rs` | **Not a duplication.** One is a request state (Unknown/Loading/Ready/Failed) and the other is a file's provenance; merging them would be a wrong abstraction. The genuinely shared types were already re-exported, not copied. |
+
+The lesson, now written down: a suite crate and an application can both own "an HTTP client"
+and mean different things by it. The one that was a duplicate was the one with the same
+guarantees; the two that were not are the ones whose transport is part of the feature.
 
 ## What the application looks like now
 

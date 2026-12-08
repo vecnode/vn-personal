@@ -92,7 +92,7 @@ for `unsafe` and for I/O outside the two layers that may have it, and the depend
   (or Chrome) when you open a file or a link, `pnputil` or `lsusb` for the peripheral list,
   and the Ollama app when you ask for it. The dependency check asks `git`, `ollama` and
   `winget` for their version. There are no scripts and no shell. The PDF engine
-  (the workspace's own layout in `vnp-core` and writer in `vnp-host`), the PDF rasteriser
+  (the suite's layout and writer in `vn-doc`), the PDF rasteriser
   (`hayro`) and the downloader's TLS (`rustls` with the RustCrypto provider) are pure Rust.
 - **No container.** There is no Docker, no `yt-dlp`, no ffmpeg and no audio library. The
   reader, the Markdown converter, the port scan and the downloader run inside the window.
