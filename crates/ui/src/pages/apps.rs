@@ -578,8 +578,8 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                 widgets::empty(
                     ui,
                     "Ainda não há transferências",
-                    "Cola um link acima. O ficheiro original fica em Transferências\\vn-personal, \
-                     sem conversão e sem serviços pelo meio.",
+                    "Cola um link acima. O ficheiro original fica em downloads/, ao lado do \
+                     executável, sem conversão e sem serviços pelo meio.",
                 );
                 return actions;
             }

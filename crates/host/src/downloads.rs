@@ -1,4 +1,4 @@
-//! The files the media downloader leaves in `Downloads/vn-personal`.
+//! The files the media downloader leaves in `downloads/` beside the executable.
 
 use std::path::Path;
 

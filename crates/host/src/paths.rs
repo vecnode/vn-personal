@@ -5,13 +5,12 @@
 //! fallback to a folder this session can write. What stays here is the application's own
 //! policy: the configuration file keeps the location existing installs know, the
 //! repository is found by the two folders a distribution ships, and the files a person
-//! asked for go to *their* folders — the converted PDFs to `Documents/vn-personal` and the
-//! downloads to `Downloads/vn-personal`.
+//! asked for stay **beside the executable** — `output/` for the converted PDFs and
+//! `downloads/` for the media — because that is the folder a portable copy always owns.
 //!
-//! The one thing that policy must never do is write beside the executable. That folder is
-//! the person's own when they unzipped a release and a read-only one when the application
-//! came from an installer, and a program that guesses wrong is a program that silently
-//! fails to save.
+//! That choice has one failure the application already answers: an installed copy under
+//! `Program Files` cannot write there, so the converter asks for a folder when the write
+//! test fails instead of reporting an error nobody can act on.
 //!
 //! [`Paths`] dereferences to the platform's value, so `paths.data_dir`, `paths.home` and
 //! `paths.log_dir` are the suite's, not a second copy that could disagree about where the
@@ -37,9 +36,9 @@ pub struct Paths {
     pub repo_root: Option<PathBuf>,
     /// The Desktop folder.
     pub desktop: PathBuf,
-    /// Where the converted PDFs go: `Documents/vn-personal`.
+    /// Where the converted PDFs go: `output/` beside the executable.
     pub output_dir: PathBuf,
-    /// Where the downloader writes: `Downloads/vn-personal`.
+    /// Where the downloader writes: `downloads/` beside the executable.
     pub downloads_dir: PathBuf,
 }
 
@@ -72,24 +71,20 @@ impl Paths {
         // The Desktop is the operating system's Known Folder, not `$HOME/Desktop`: a
         // OneDrive-redirected profile keeps the real folder somewhere else, and writing
         // into a path that only looks like the Desktop is a failure the person cannot see
-        // the reason for. The same holds for the two folders the application writes to.
-        let user = directories::UserDirs::new();
-        let desktop = user
-            .as_ref()
+        // the reason for.
+        let desktop = directories::UserDirs::new()
             .and_then(|dirs| dirs.desktop_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| platform.home.join("Desktop"));
-        let output_dir = known_folder(
-            user.as_ref()
-                .and_then(|dirs| dirs.document_dir().map(Path::to_path_buf)),
-            &platform.home,
-            "Documents",
-        );
-        let downloads_dir = known_folder(
-            user.as_ref()
-                .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf)),
-            &platform.home,
-            "Downloads",
-        );
+        // Everything a person asked for stays beside the executable: a `cargo run` writes
+        // under `target/`, a distribution zip inside the folder the person unpacked, and
+        // both are folders this process owns. A copy under `Program Files` cannot, which is
+        // what the converter's write test and folder prompt are for.
+        let beside = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| platform.home.clone());
+        let output_dir = beside.join("output");
+        let downloads_dir = beside.join("downloads");
         Self {
             sessions_dir: platform.data_dir.join("sessions"),
             desktop,
@@ -119,15 +114,6 @@ impl Paths {
             ..self.clone()
         }
     }
-}
-
-/// The person's known folder with the application's name inside it.
-///
-/// `known` is the operating system's own answer; `fallback` is the folder name under the
-/// home folder when it does not answer. Either way the application gets a folder of its
-/// own, so a Downloads folder full of other things stays readable.
-fn known_folder(known: Option<PathBuf>, home: &Path, fallback: &str) -> PathBuf {
-    known.unwrap_or_else(|| home.join(fallback)).join("vn-personal")
 }
 
 /// Find the repository or distribution folder.
@@ -178,23 +164,28 @@ mod tests {
         let paths = Paths::resolve(None, None);
         assert!(paths.config_file.ends_with(Path::new("vn").join("config.toml")));
         assert_eq!(paths.sessions_dir, paths.data_dir.join("sessions"));
-        // The two folders a person asks for are theirs, inside the known folder the
-        // operating system names, and never the folder the executable happens to sit in.
+        // The two folders a person asks for stay beside the executable, in folders of their
+        // own, so a portable copy keeps everything it made in one place.
         assert!(
-            paths.output_dir.ends_with(Path::new("vn-personal")),
-            "the PDFs go to Documents/vn-personal"
+            paths.output_dir.ends_with("output"),
+            "the PDFs go to output/ beside the executable"
         );
         assert!(
-            paths.downloads_dir.ends_with(Path::new("vn-personal")),
-            "the downloads go to Downloads/vn-personal"
+            paths.downloads_dir.ends_with("downloads"),
+            "the downloads go to downloads/ beside the executable"
         );
-        assert_ne!(paths.output_dir, paths.downloads_dir);
+        assert_eq!(
+            paths.output_dir.parent(),
+            paths.downloads_dir.parent(),
+            "one folder beside the executable holds both"
+        );
         let beside_the_exe = std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf));
-        assert!(
-            beside_the_exe.as_deref() != paths.output_dir.parent(),
-            "nothing is written beside the executable"
+        assert_eq!(
+            paths.output_dir.parent(),
+            beside_the_exe.as_deref(),
+            "nothing is written anywhere else"
         );
     }
 
