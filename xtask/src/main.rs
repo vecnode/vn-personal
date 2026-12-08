@@ -12,6 +12,8 @@ use std::process::{Command, ExitCode};
 
 use sha2::{Digest, Sha256};
 
+mod pdf;
+
 /// Crates that would put a C library or a non-Rust TLS stack in the binary. `rustls` itself
 /// is allowed: the downloader uses it with the pure-Rust `rustls-rustcrypto` provider, so
 /// no C compiler enters the build. `ring` and `aws-lc-rs` are still refused, because they
@@ -39,15 +41,23 @@ const C_PREFIXES: [&str; 8] = [
 ];
 
 fn main() -> ExitCode {
-    let task = std::env::args().nth(1).unwrap_or_else(|| "ci".to_owned());
+    let mut arguments = std::env::args().skip(1);
+    let task = arguments.next().unwrap_or_else(|| "ci".to_owned());
+    let rest: Vec<String> = arguments.collect();
     let outcome = match task.as_str() {
         "ci" => ci(),
         "fmt-fix" => run("cargo", &["fmt", "--all"]),
         "lint" => run("cargo", &clippy_arguments()),
         "test" => run("cargo", &test_arguments()),
         "audit" => audits(),
+        // The engine's own tools. They live here because they are harness work, not the
+        // application; the rasteriser behind `pdf-render` and `pdf-diff` is a feature so the
+        // gate never compiles it.
+        "pdf-spike" => pdf::spike::run(&rest).map_err(|error| format!("{error:#}")),
+        "pdf-render" => pdf::harness::render(&rest).map_err(|error| format!("{error:#}")),
+        "pdf-diff" => pdf::harness::diff(&rest).map_err(|error| format!("{error:#}")),
         other => Err(format!(
-            "unknown task `{other}`; try ci, fmt-fix, lint, test or audit"
+            "unknown task `{other}`; try ci, fmt-fix, lint, test, audit, pdf-spike, pdf-render or pdf-diff"
         )),
     };
     match outcome {

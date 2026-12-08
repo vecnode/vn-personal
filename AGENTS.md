@@ -32,7 +32,7 @@ crates/
   ui/                      vnp-ui     egui: World in, Action out; no I/O
 apps/
   vn-personal/             the window: eframe shell, worker, instance lock
-xtask/                     cargo xtask ci | fmt-fix | lint | test | audit
+xtask/                     cargo xtask ci | fmt-fix | lint | test | audit | pdf-spike
 assets/
   logo/                    the crystal in verdigris, BRAND.md, MANIFEST.toml
   fonts/                   Inter and JetBrains Mono (OFL)
@@ -66,6 +66,9 @@ cargo xtask fmt-fix                    # apply formatting
 cargo xtask lint                       # clippy over the workspace, warnings denied
 cargo xtask test                       # unit and integration tests
 cargo xtask audit                      # unsafe, layer, dependency and logo audits
+
+cargo xtask pdf-spike                  # the PDF engine's two-page spike, in target/spike/
+cargo xtask-pdf pdf-diff a.pdf b.pdf   # rasterise both and compare, per page (docs/PDF-ENGINE.md)
 ```
 
 The window is the only member that runs, so `cargo run` opens it. `cargo xtask ci` runs
