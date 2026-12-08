@@ -7,7 +7,8 @@
 //! Breaking is greedy: a word joins the line when it fits and starts the next one when it
 //! does not. A justified line spreads what it has left across its gaps; the last line of a
 //! paragraph is never justified, because a last line stretched to the measure is not a
-//! justified line, it is a mistake.
+//! justified line, it is a mistake. A centred or a flush-right paragraph moves whole lines
+//! instead, and moves its last line like any other.
 //!
 //! A word wider than the measure is not broken. Hyphenation is a separate policy and arrives
 //! with the block layout; until then such a word overflows, which is visible and fixable,
@@ -20,6 +21,7 @@ pub use blocks::{
     furnish, layout,
 };
 
+use super::TextAlign;
 use super::model::{Inline, Style};
 
 /// One of the three faces the window ships.
@@ -71,8 +73,8 @@ pub struct Paragraph {
     pub leading: f32,
     /// The room a line has, in points.
     pub measure: f32,
-    /// Whether the prose is set justified.
-    pub justify: bool,
+    /// How the prose is set.
+    pub align: TextAlign,
 }
 
 impl Default for Paragraph {
@@ -81,7 +83,7 @@ impl Default for Paragraph {
             size: 10.5,
             leading: 15.0,
             measure: 451.0,
-            justify: true,
+            align: TextAlign::Justified,
         }
     }
 }
@@ -177,10 +179,37 @@ pub fn break_paragraph(spans: &[Inline], paragraph: &Paragraph, metrics: &dyn Me
             words: current,
         });
     }
-    if paragraph.justify {
-        justify(&mut lines, paragraph.measure);
+    if paragraph.align != TextAlign::Left {
+        align(&mut lines, paragraph.measure, paragraph.align);
     }
     lines
+}
+
+/// Set the lines the way the paragraph asked.
+///
+/// Justified spreads a full line's leftover across its gaps; centred and flush right move the
+/// whole line by a fraction of it. The two are not the same operation: justifying changes the
+/// spaces, and aligning changes the lines.
+fn align(lines: &mut [Line], measure: f32, align: TextAlign) {
+    let fraction = match align {
+        TextAlign::Left => return,
+        TextAlign::Justified => {
+            justify(lines, measure);
+            return;
+        }
+        TextAlign::Center => 0.5,
+        TextAlign::Right => 1.0,
+    };
+    for line in lines {
+        let leftover = measure - line.width;
+        if !leftover.is_finite() || leftover <= 0.0 {
+            continue;
+        }
+        let by = leftover * fraction;
+        for word in &mut line.words {
+            word.x += by;
+        }
+    }
 }
 
 /// Spread each full line's leftover room across its gaps; leave the last line alone.
@@ -340,12 +369,12 @@ mod tests {
         }
     }
 
-    fn paragraph(measure: f32, justify: bool) -> Paragraph {
+    fn paragraph(measure: f32, align: TextAlign) -> Paragraph {
         Paragraph {
             size: 10.0,
             leading: 15.0,
             measure,
-            justify,
+            align,
         }
     }
 
@@ -353,7 +382,7 @@ mod tests {
     fn words_fill_a_line_and_start_the_next_one() {
         // "aaaa" = 20, space = 5, "bbbb" = 20 -> 45; a third word would need 70.
         let spans = [text("aaaa bbbb cccc")];
-        let lines = break_paragraph(&spans, &paragraph(60.0, false), &Mock);
+        let lines = break_paragraph(&spans, &paragraph(60.0, TextAlign::Left), &Mock);
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert_eq!(lines[0].text(), "aaaa bbbb");
         assert_eq!(lines[0].width, 45.0);
@@ -364,11 +393,40 @@ mod tests {
     #[test]
     fn a_justified_line_reaches_the_measure_and_the_last_line_does_not() {
         let spans = [text("aaaa bbbb cccc")];
-        let lines = break_paragraph(&spans, &paragraph(60.0, true), &Mock);
+        let lines = break_paragraph(&spans, &paragraph(60.0, TextAlign::Justified), &Mock);
         assert_eq!(lines[0].width, 60.0);
         // The gap grew from 5 to 20, so the second word starts at 40.
         assert_eq!(lines[0].words[1].x, 40.0);
         assert_eq!(lines[1].width, 20.0, "the last line was stretched");
+    }
+
+    #[test]
+    fn a_centred_paragraph_moves_its_last_line_too() {
+        let spans = [text("aaaa bbbb cccc")];
+        let lines = break_paragraph(&spans, &paragraph(60.0, TextAlign::Center), &Mock);
+        // The first line is 45 of 60: it starts 7.5 in and keeps its own width.
+        assert_eq!(lines[0].words[0].x, 7.5);
+        assert_eq!(lines[0].width, 45.0, "aligning is not justifying");
+        // The last line is 20 of 60 and is centred like any other — that is the
+        // difference from a justified paragraph, whose last line stays flush left.
+        assert_eq!(lines[1].words[0].x, 20.0);
+    }
+
+    #[test]
+    fn a_right_aligned_paragraph_ends_its_last_line_on_the_measure() {
+        let spans = [text("aaaa bbbb cccc")];
+        let lines = break_paragraph(&spans, &paragraph(60.0, TextAlign::Right), &Mock);
+        assert_eq!(lines[0].words[0].x, 15.0);
+        assert_eq!(lines[1].words[0].x, 40.0);
+        assert_eq!(lines[1].words[0].x + lines[1].width, 60.0);
+    }
+
+    #[test]
+    fn a_left_aligned_paragraph_is_what_the_engine_always_drew() {
+        let spans = [text("aaaa bbbb")];
+        let lines = break_paragraph(&spans, &paragraph(60.0, TextAlign::Left), &Mock);
+        assert_eq!(lines[0].words[0].x, 0.0);
+        assert_eq!(lines[0].width, 45.0);
     }
 
     #[test]
@@ -383,7 +441,7 @@ mod tests {
                 },
             },
         ];
-        let lines = break_paragraph(&spans, &paragraph(200.0, false), &Mock);
+        let lines = break_paragraph(&spans, &paragraph(200.0, TextAlign::Left), &Mock);
         assert_eq!(lines[0].words[1].face, Face::Semibold);
         assert_eq!(lines[0].words[1].width, 22.0);
     }
@@ -397,7 +455,7 @@ mod tests {
                 ..Style::default()
             },
         }];
-        let lines = break_paragraph(&spans, &paragraph(200.0, false), &Mock);
+        let lines = break_paragraph(&spans, &paragraph(200.0, TextAlign::Left), &Mock);
         assert_eq!(lines[0].words[0].face, Face::Mono);
         assert_eq!(lines[0].words[0].width, 12.0);
     }
@@ -405,7 +463,7 @@ mod tests {
     #[test]
     fn a_hard_break_ends_the_line_where_it_stands() {
         let spans = [text("um"), Inline::Break, text("dois")];
-        let lines = break_paragraph(&spans, &paragraph(200.0, false), &Mock);
+        let lines = break_paragraph(&spans, &paragraph(200.0, TextAlign::Left), &Mock);
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert_eq!(lines[0].text(), "um");
         assert_eq!(lines[1].text(), "dois");
@@ -417,20 +475,31 @@ mod tests {
             url: "https://example.com".to_owned(),
             spans: vec![text("o sítio")],
         }];
-        let lines = break_paragraph(&spans, &paragraph(200.0, false), &Mock);
+        let lines = break_paragraph(&spans, &paragraph(200.0, TextAlign::Left), &Mock);
         assert_eq!(lines[0].text(), "o sítio");
     }
 
     #[test]
     fn an_empty_paragraph_has_no_line() {
-        assert!(break_paragraph(&[], &paragraph(200.0, true), &Mock).is_empty());
+        assert!(break_paragraph(&[], &paragraph(200.0, TextAlign::Justified), &Mock).is_empty());
     }
 
     #[test]
     fn a_word_wider_than_the_measure_overflows_instead_of_vanishing() {
         let spans = [text("palavraimpossivel")];
-        let lines = break_paragraph(&spans, &paragraph(20.0, true), &Mock);
+        let lines = break_paragraph(&spans, &paragraph(20.0, TextAlign::Justified), &Mock);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].width > 20.0, "{}", lines[0].width);
+    }
+
+    #[test]
+    fn a_word_wider_than_the_measure_is_left_alone_by_every_alignment() {
+        // A line that already overflows has negative room: shifting it would drag it into
+        // the margin, which is a worse answer than letting it overflow where it is.
+        let spans = [text("palavraimpossivel")];
+        for align in [TextAlign::Center, TextAlign::Right] {
+            let lines = break_paragraph(&spans, &paragraph(20.0, align), &Mock);
+            assert_eq!(lines[0].words[0].x, 0.0, "{align:?}");
+        }
     }
 }

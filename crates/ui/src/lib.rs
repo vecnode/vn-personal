@@ -17,6 +17,7 @@ pub mod action;
 pub mod app;
 pub mod look;
 pub mod pages;
+pub mod preview;
 pub mod switch;
 pub mod world;
 

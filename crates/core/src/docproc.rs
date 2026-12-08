@@ -9,13 +9,14 @@ mod template;
 
 pub mod layout;
 pub mod model;
+pub mod specimen;
 
 pub use template::{Flow, Frame, Palette, Spec, Template, Typeface, hex_rgb};
 
 use serde::{Deserialize, Serialize};
 
 /// The page size a document is rendered on.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Paper {
     /// A4, 210 x 297 mm.
@@ -46,7 +47,7 @@ impl Paper {
 }
 
 /// The colour links are printed in.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LinkColour {
     /// The accent blue.
@@ -54,6 +55,43 @@ pub enum LinkColour {
     Blue,
     /// Black, for a document that is going to a printer.
     Black,
+}
+
+/// How the body of a document is set on the page.
+///
+/// The template supplies one of these and the person overrides it. It is deliberately not
+/// [`model::Align`]: that one is a table column's alignment and has three states, while a
+/// document has four — the justified setting is what tells a reading document from a report,
+/// and dropping it would change every page the Fólio template ever printed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlign {
+    /// Ragged right, flush left. The default, and what the working template already does.
+    #[default]
+    Left,
+    /// Flush both edges; the last line of a paragraph stays left.
+    Justified,
+    /// Every line centred in the measure.
+    Center,
+    /// Ragged left, flush right.
+    Right,
+}
+
+impl TextAlign {
+    /// Every alignment, in the order the page shows them: justified sits beside left, because
+    /// it is a left-family setting and not a fifth direction.
+    pub const ALL: [Self; 4] = [Self::Left, Self::Justified, Self::Center, Self::Right];
+
+    /// The word the page shows.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Left => "Esquerda",
+            Self::Justified => "Justificado",
+            Self::Center => "Centro",
+            Self::Right => "Direita",
+        }
+    }
 }
 
 impl LinkColour {
@@ -72,7 +110,7 @@ impl LinkColour {
 /// The template supplies the defaults for the paper, the body size, the margin and the
 /// flow; the fields beside it are the person's overrides, and a conversion never guesses
 /// one of them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ConvertOptions {
     /// The page template.
     pub template: Template,
@@ -87,6 +125,16 @@ pub struct ConvertOptions {
     pub leading_percent: u16,
     /// The margin, in millimetres, on all four sides.
     pub margin_mm: u16,
+    /// How the body is set on the page.
+    pub align: TextAlign,
+    /// The space between two list items, in points.
+    ///
+    /// Not the leading: the leading is the distance between two lines *inside* one item.
+    pub item_gap_pt: u16,
+    /// The space after a paragraph, in points.
+    pub paragraph_gap_pt: u16,
+    /// The space before a heading, in points.
+    pub heading_before_pt: u16,
     /// The link colour.
     pub link_colour: LinkColour,
     /// Draw a page number in the footer of every body page.
@@ -119,12 +167,83 @@ impl ConvertOptions {
             font_size: spec.typeface.body_pt,
             leading_percent: (spec.typeface.leading * 100.0).round() as u16,
             margin_mm: spec.frame.margin_mm,
+            align: if spec.flow.justified {
+                TextAlign::Justified
+            } else {
+                TextAlign::Left
+            },
+            item_gap_pt: spec.typeface.item_pt.round() as u16,
+            paragraph_gap_pt: spec.typeface.para_pt.round() as u16,
+            heading_before_pt: spec.typeface.h2_before.round() as u16,
             link_colour: LinkColour::Black,
             page_numbers: true,
             clickable_links: true,
             title: String::new(),
             author: String::new(),
             open_after: false,
+        }
+    }
+
+    /// The page, in points, as the layout measures it.
+    #[must_use]
+    pub fn layout_frame(&self) -> layout::Frame {
+        let (width, height) = self.paper.millimetres();
+        let per_millimetre = 72.0 / 25.4;
+        layout::Frame {
+            width: width * per_millimetre,
+            height: height * per_millimetre,
+            margin: f32::from(self.margin_mm) * per_millimetre,
+        }
+    }
+
+    /// The type scale, the spacing and the alignment the layout draws with.
+    ///
+    /// This is the whole of the conversion's geometry: everything above it is a choice and
+    /// everything here is the same choice in the units a page is drawn in. The window uses
+    /// it too, so a preview and a PDF cannot disagree about what a slider means.
+    #[must_use]
+    pub fn layout_scale(&self) -> layout::Scale {
+        let spec = self.template.spec();
+        let body = f32::from(self.font_size);
+        layout::Scale {
+            body,
+            leading: body * f32::from(self.leading_percent) / 100.0,
+            h1: body * spec.typeface.h1,
+            h2: body * spec.typeface.h2,
+            h3: body * spec.typeface.h3,
+            mono: body * spec.typeface.mono,
+            title: body * spec.typeface.title,
+            subtitle: body * spec.typeface.subtitle,
+            byline: body * spec.typeface.byline,
+            eyebrow: body * spec.typeface.eyebrow,
+            paragraph: f32::from(self.paragraph_gap_pt),
+            item_gap: f32::from(self.item_gap_pt),
+            heading_before: f32::from(self.heading_before_pt),
+            heading_after: 5.0,
+            align: self.align,
+            // The person's override, not the template's: a switch that reaches the options
+            // and stops there is a switch that does nothing.
+            section_break: self.flow.section_break,
+        }
+    }
+
+    /// The colours the document prints in.
+    #[must_use]
+    pub fn layout_palette(&self) -> layout::Palette {
+        let spec = self.template.spec();
+        let colour = |hex: &str| {
+            hex_rgb(hex).map_or(layout::Palette::default().ink, |(red, green, blue)| {
+                layout::Colour::new(red, green, blue)
+            })
+        };
+        layout::Palette {
+            ink: colour(spec.palette.ink),
+            muted: colour(spec.palette.muted),
+            accent: colour(spec.palette.accent),
+            link: colour(self.link_colour.hex()),
+            rule: colour(spec.palette.rule),
+            code: colour(spec.palette.code),
+            header: colour(spec.palette.tint),
         }
     }
 }
@@ -244,5 +363,39 @@ mod tests {
         assert_eq!(hex_rgb("#GGGGGG"), None);
         // A six-byte string that is not six characters must not panic.
         assert_eq!(hex_rgb("#ééé"), None);
+    }
+
+    #[test]
+    fn the_template_decides_the_default_alignment() {
+        // The reading template justifies and the working one is ragged right; that
+        // difference is the whole style of each, so a fresh conversion takes it from the
+        // template rather than from the enum's default.
+        assert_eq!(
+            ConvertOptions::for_template(Template::Folio).align,
+            TextAlign::Justified
+        );
+        assert_eq!(
+            ConvertOptions::for_template(Template::Report).align,
+            TextAlign::Left
+        );
+    }
+
+    #[test]
+    fn every_alignment_reads_as_a_word() {
+        for align in TextAlign::ALL {
+            assert!(!align.label().is_empty(), "{align:?}");
+        }
+    }
+
+    #[test]
+    fn the_three_gaps_start_at_the_template_s_numbers() {
+        let folio = ConvertOptions::for_template(Template::Folio);
+        assert_eq!(folio.item_gap_pt, 3);
+        assert_eq!(folio.paragraph_gap_pt, 6);
+        assert_eq!(folio.heading_before_pt, 18);
+        let report = ConvertOptions::for_template(Template::Report);
+        assert_eq!(report.item_gap_pt, 3);
+        assert_eq!(report.paragraph_gap_pt, 5);
+        assert_eq!(report.heading_before_pt, 15);
     }
 }

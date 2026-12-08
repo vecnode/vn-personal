@@ -9,6 +9,7 @@
 //! page is laid out. The writer flips them once, when it writes a content stream.
 
 use super::{Face, Line, Metrics, Paragraph};
+use crate::docproc::TextAlign;
 use crate::docproc::model::{Align, Block, Inline, Item, Style};
 
 /// One colour, as three components between zero and one.
@@ -80,12 +81,14 @@ pub struct Scale {
     pub eyebrow: f32,
     /// The space after a paragraph.
     pub paragraph: f32,
+    /// The space between two list items.
+    pub item_gap: f32,
     /// The space before a heading.
     pub heading_before: f32,
     /// The space after a heading.
     pub heading_after: f32,
-    /// Whether prose is set justified.
-    pub justify: bool,
+    /// How the prose is set.
+    pub align: TextAlign,
     /// Whether a section heading starts a page.
     pub section_break: bool,
 }
@@ -104,9 +107,10 @@ impl Default for Scale {
             byline: 10.5 * 0.82,
             eyebrow: 10.5 * 0.72,
             paragraph: 8.0,
+            item_gap: 3.0,
             heading_before: 12.0,
             heading_after: 5.0,
-            justify: true,
+            align: TextAlign::Justified,
             section_break: false,
         }
     }
@@ -481,7 +485,7 @@ impl Engine<'_> {
                 size: self.scale.body,
                 leading: self.scale.leading,
                 measure,
-                justify: self.scale.justify,
+                align: self.scale.align,
             },
             self.metrics,
         );
@@ -628,7 +632,7 @@ impl Engine<'_> {
                 size,
                 leading: size * 1.22,
                 measure: (measure - (x - self.frame.margin - indent)).max(1.0),
-                justify: false,
+                align: TextAlign::Left,
             },
             self.metrics,
         );
@@ -681,7 +685,7 @@ impl Engine<'_> {
             if (self.y - before).abs() < 0.01 {
                 self.y += self.scale.leading;
             } else {
-                self.y += 3.0;
+                self.y += self.scale.item_gap;
             }
         }
         self.y += self.scale.paragraph * 0.5;
@@ -766,7 +770,7 @@ impl Engine<'_> {
             size: self.scale.body,
             leading: self.scale.body * 1.35,
             measure: (width - padding * 2.0).max(1.0),
-            justify: false,
+            align: TextAlign::Left,
         };
         // The header is laid once and repeated on every page the table crosses.
         let head_lines: Vec<Vec<Line>> = (0..columns)
@@ -889,7 +893,7 @@ impl Engine<'_> {
                 size: title_size,
                 leading: title_size * 1.15,
                 measure,
-                justify: false,
+                align: TextAlign::Left,
             },
             self.metrics,
         );
@@ -917,7 +921,7 @@ impl Engine<'_> {
                     size: self.scale.h2,
                     leading: self.scale.h2 * 1.2,
                     measure,
-                    justify: false,
+                    align: TextAlign::Left,
                 },
                 self.metrics,
             );
@@ -947,7 +951,7 @@ impl Engine<'_> {
                     size: self.scale.body,
                     leading: self.scale.leading,
                     measure,
-                    justify: false,
+                    align: TextAlign::Left,
                 },
                 self.metrics,
             );
@@ -1065,7 +1069,7 @@ impl Engine<'_> {
                 size,
                 leading,
                 measure,
-                justify: false,
+                align: TextAlign::Left,
             },
             self.metrics,
         );
@@ -1202,7 +1206,7 @@ impl Engine<'_> {
                     size: self.scale.body * 0.8,
                     leading: self.scale.body * 1.2,
                     measure: width,
-                    justify: false,
+                    align: TextAlign::Left,
                 },
                 self.metrics,
             );
@@ -1305,9 +1309,10 @@ mod tests {
             byline: 8.5,
             eyebrow: 7.5,
             paragraph: 6.0,
+            item_gap: 3.0,
             heading_before: 6.0,
             heading_after: 4.0,
-            justify: false,
+            align: TextAlign::Left,
             section_break: false,
         }
     }

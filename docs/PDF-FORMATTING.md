@@ -1,35 +1,38 @@
 # PDF formatting
 
-**Status: mockup, nothing implemented.** The design is
+**Status: implemented in 0.1.7.** The alignment, the three gaps and the preview drawn from the
+engine's own layout all ship. The design is
 [`mockups/processar-format.html`](mockups/processar-format.html) with two stills
 ([`processar-format.png`](mockups/processar-format.png),
-[`processar-format-centro.png`](mockups/processar-format-centro.png)) and the menu of further
-controls is [`mockups/processar-propostas.html`](mockups/processar-propostas.html). This file is
-the specification to implement from.
+[`processar-format-centro.png`](mockups/processar-format-centro.png)); the controls still to
+come are [`mockups/processar-propostas.html`](mockups/processar-propostas.html). This file
+records what was built and specifies the rest.
 
-## What the page gains
+## What the page gained
 
-Two controls, in the **Modelo** card, under *Margem · Corpo · Entrelinha* — the same row shape,
-the same `chip` language the *Papel* and *Ligações* rows already use.
+Five controls, in the **Modelo** card, under *Margem · Corpo · Entrelinha* — the same row shape,
+the same `chip` language the *Papel* and *Ligações* rows already use, and a fixed label column
+so seven rows start their tracks at one x.
 
 | Control | Shape | Default | Range |
 |---|---|---|---|
-| **Alinhamento** | three icon chips, a radio group | Esquerda | Esquerda · Centro · Direita |
-| **Entre pontos** | one slider, `slider()` from `switch.rs` | 3 pt | 0–12 pt |
+| **Alinhamento** | four chips, a radio group | Esquerda (Fólio: justificado) | Esquerda · Justificado · Centro · Direita |
+| **Entre pontos** | a slider | 3 pt | 0–12 pt |
+| **Entre parágrafos** | a slider | 6 / 5 pt | 0–16 pt |
+| **Antes de títulos** | a slider | 18 / 15 pt | 0–36 pt |
 
 The alignment applies to **prose and list items**. Headings, the title block and the cover stay
 left: a centred heading is a different design decision, and the templates do not ask for one.
 
-> The request said the default today is centre. It is not: `Flow.justified` is a boolean, so the
-> body is **justified** on Fólio and **left** on Relatório. There is no centre anywhere in the
-> layout. The three buttons add centre and right, and **left** is the default because it is what
-> the engine already produces for the template that ships as default. `Justificado` is the fourth
-> option the Fólio template needs — see proposal 08.
+> The request said the default today is centre. It was not: `Flow.justified` was a boolean, so
+> the body was **justified** on Fólio and **left** on Relatório, and there was no centre
+> anywhere in the layout. The four chips added centre and right, and made the justified setting
+> a choice rather than a template constant — which is what proposal 08 was for.
 
 ## Why «entre pontos» is its own control
 
 `Scale` has a `leading` (baseline to baseline) and a `paragraph` (space after a paragraph), and
-the list has neither: the gap between items is the literal `3.0` in
+the list had neither: the gap between items was the literal `3.0` in
 `crates/core/src/docproc/layout/blocks.rs`:
 
 ```rust
@@ -37,7 +40,7 @@ self.blocks(&item.blocks, indent + marker_indent);
 if (self.y - before).abs() < 0.01 {
     self.y += self.scale.leading;   // an item with no text still takes a line
 } else {
-    self.y += 3.0;                  // <- the number this control exposes
+    self.y += self.scale.item_gap;  // was `3.0`; now the option, which is this control
 }
 ```
 
@@ -48,13 +51,15 @@ put:
 - **entre pontos** — the distance between one item and the next;
 - **entre parágrafos** — the distance after a paragraph, and after the whole list.
 
-The control edits `3.0` and nothing else. The `self.scale.paragraph * 0.5` after the list is a
-fourth number (proposal 03) and stays where it is.
+The control edits `item_gap` and nothing else. The `self.scale.paragraph * 0.5` after the list
+is a fourth number and stays where it is.
 
 ## The engine changes
 
-Pure, in `vnp-core`; the seam that turns options into a `Scale` is `scale_of` in
-`crates/host/src/docproc.rs`.
+Pure, in `vnp-core`. The seam that turns options into a `Frame`, a `Scale` and a `Palette` is
+three methods on `ConvertOptions` — `layout_frame`, `layout_scale` and `layout_palette` — which
+the host and the window both call, so a preview and a PDF cannot disagree about what a slider
+means.
 
 ### A new type, not the table `Align`
 
@@ -169,27 +174,42 @@ instead of one.
 
 Numbered as in [`mockups/processar-propostas.html`](mockups/processar-propostas.html).
 
-| # | Control | Effort | What it settles |
-|---|---|---|---|
-| 01 | Alinhamento | layout | the request |
-| 02 | Entre pontos | a field | the request |
-| 03 | Espaço entre parágrafos | a field | the pair 02 leaves half done |
-| 04 | Espaço antes dos títulos | a field | `h1_before`/`h3_before` never used |
-| 05 | Cabeçalho e rodapé correntes | layout | «a mobília da página é só o número» — most of README's 6.38 % |
-| 06 | Largura das colunas | layout | «equal table columns» |
-| 07 | Hifenização | engine | «a hifenização está ausente» — the one that brings data, not code |
-| 08 | Justificado (4.º botão) | a field | the Fólio must not lose what defines it |
-| 09 | Recuo da primeira linha | engine | the same seam as 01 — one at a time |
-| 10 | Marcador e recuo da lista | a field | the same number as 02 to the eye |
-| 11 | Duas colunas | new engine | not a control; if it ever happens it is a template |
-| 12 | Pré-visualização fiel | layout | the control that makes 01–11 honest |
+| # | Control | Effort | What it settles | |
+|---|---|---|---|---|
+| 01 | Alinhamento | layout | the request | **done** |
+| 02 | Entre pontos | a field | the request | **done** |
+| 03 | Espaço entre parágrafos | a field | the pair 02 leaves half done | **done** |
+| 04 | Espaço antes dos títulos | a field | `h1_before`/`h3_before` never used | **done** |
+| 05 | Cabeçalho e rodapé correntes | layout | «a mobília da página é só o número» — most of README's 6.38 % | next |
+| 06 | Largura das colunas | layout | «equal table columns» | next |
+| 07 | Hifenização | engine | «a hifenização está ausente» — the one that brings data, not code | next |
+| 08 | Justificado (4.º botão) | a field | the Fólio must not lose what defines it | **done** |
+| 09 | Recuo da primeira linha | engine | the same seam as 01 — one at a time | not now |
+| 10 | Marcador e recuo da lista | a field | the same number as 02 to the eye | not now |
+| 11 | Duas colunas | new engine | not a control; if it ever happens it is a template | not now |
+| 12 | Pré-visualização fiel | layout | the control that makes 01–11 honest | **done** |
 
-**Recommended order:** 01 · 02 · 08 · 03 · 04 → 12 → 05 · 06 → 07.
+**What is left, in order:** 05 · 06 → 07.
 
-Proposal 12 is the one to argue for first. The third column is drawn by hand today
-(`draw_page` in `pages/processar.rs`): it is a picture of a page, not of *the* page. A button
-whose effect cannot be seen in the preview is a button taken on faith — and the engine already
-produces a `Layout` that a preview could draw run for run.
+## The preview is the engine's now
+
+Proposal 12 shipped with the rest, because without it the other four would have been controls
+whose effect the window could only imitate.
+
+`pages/processar.rs` no longer draws a page: `preview.rs` lays the specimen out with
+`layout()` — the same function that produces the PDF — and draws the runs, rules and fills it
+gets back. `specimen.rs` in `vnp-core` supplies the sample document, and the `Metrics` the
+layout measures with is the window's own fonts, so the preview breaks its lines with the same
+words, the same faces and the same measure as the file it is previewing.
+
+Two consequences worth knowing:
+
+- The preview is laid out **once per change of the conversion**, keyed by a hash of
+  `ConvertOptions`. Every control invalidates it by existing, and a field added later cannot be
+  forgotten here.
+- The thumbnails are now **true size**: a 170-point-wide card shows an A4 page at 0.29, so body
+  text is about 3 points of grey — which is what a page that size looks like. The modal is the
+  readable surface, and it is the same layout at 430 points.
 
 ## What this does not do
 
@@ -205,14 +225,21 @@ produces a `Layout` that a preview could draw run for run.
 
 ## Tests
 
-Pure, in `vnp-core`, beside the existing eight in `layout.rs`:
+The geometry is tested where it is computed — `crates/core/src/docproc/layout.rs`, beside the
+eight tests the breaker already had:
 
-1. a left paragraph is byte-identical to today's (the regression that matters most);
+1. a left paragraph is what the engine always drew (the regression that matters most);
 2. a centred paragraph's first line is shifted by half the leftover, and its last line is too;
 3. a right paragraph's last line ends on the measure, and its first line does not;
 4. a justified paragraph keeps its last line flush left while a centred one does not;
-5. a one-word line is never shifted into the margin;
-6. `item_gap: 0.0` closes the gap and `6.0` doubles it, with the marker still on the item's
-   first line;
-7. a round trip through `DocConfig` keeps `align` and `item_gap`, and an empty `[doc]` opens on
-   the template's defaults.
+5. a word wider than the measure is left alone by every alignment rather than dragged into the
+   margin.
+
+The preview has its own five in `crates/ui/src/preview.rs`: the report is a cover, a contents and
+a body; the reading template is one page with a title block; turning the cover and the contents
+off gives two pages while a section break is on and one when it is off; centring moves the body's
+runs inwards; and the item gap pushes the page down without touching the heading.
+
+The file format is tested in `crates/core/src/settings.rs`: `align` and the three gaps round-trip
+through `config.toml`, and an empty `[doc]` follows the template rather than the enum's default —
+a file written before these keys existed must not silently un-justify every reading document.

@@ -19,9 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::{Context, bail};
 use pulldown_cmark::{Options, Parser};
 use vn_core::output::LogEntry;
-use vnp_core::docproc::Spec;
-use vnp_core::docproc::hex_rgb;
-use vnp_core::docproc::layout::{Colour, Frame, Layout, Metrics, Palette, Scale, furnish, layout as lay_out};
+use vnp_core::docproc::layout::{Frame, Layout, Metrics, furnish, layout as lay_out};
 use vnp_core::docproc::model::{self, Block};
 use vnp_core::docproc::{ConvertOptions, ConvertReport, ConvertedFile, Paper};
 
@@ -308,10 +306,9 @@ struct Composed {
 
 /// Lay the prepared documents out as one book.
 fn compose(parts: Vec<Prepared>, options: &ConvertOptions) -> anyhow::Result<Composed> {
-    let spec = options.template.spec();
-    let frame = frame_of(options);
-    let scale = scale_of(options, &spec);
-    let palette = palette_of(&spec, options);
+    let frame = options.layout_frame();
+    let scale = options.layout_scale();
+    let palette = options.layout_palette();
     let fonts = Faces::bundled()?;
     let metrics: &dyn Metrics = &fonts;
 
@@ -490,57 +487,6 @@ fn number_headings(blocks: &mut [Block], headings: &[Heading], mut next: usize) 
         }
     }
     next
-}
-
-/// The page, in points.
-fn frame_of(options: &ConvertOptions) -> Frame {
-    let (width, height) = options.paper.millimetres();
-    let per_millimetre = 72.0 / 25.4;
-    Frame {
-        width: width * per_millimetre,
-        height: height * per_millimetre,
-        margin: f32::from(options.margin_mm) * per_millimetre,
-    }
-}
-
-/// The type scale, from the template and the person's overrides.
-fn scale_of(options: &ConvertOptions, spec: &Spec) -> Scale {
-    let body = f32::from(options.font_size);
-    Scale {
-        body,
-        leading: body * f32::from(options.leading_percent) / 100.0,
-        h1: body * spec.typeface.h1,
-        h2: body * spec.typeface.h2,
-        h3: body * spec.typeface.h3,
-        mono: body * spec.typeface.mono,
-        title: body * spec.typeface.title,
-        subtitle: body * spec.typeface.subtitle,
-        byline: body * spec.typeface.byline,
-        eyebrow: body * spec.typeface.eyebrow,
-        paragraph: spec.typeface.para_pt,
-        heading_before: spec.typeface.h2_before,
-        heading_after: 5.0,
-        justify: spec.flow.justified,
-        section_break: spec.flow.section_break,
-    }
-}
-
-/// The palette, from the template's colours and the person's link colour.
-fn palette_of(spec: &Spec, options: &ConvertOptions) -> Palette {
-    let colour = |hex: &str| {
-        hex_rgb(hex).map_or(Palette::default().ink, |(red, green, blue)| {
-            Colour::new(red, green, blue)
-        })
-    };
-    Palette {
-        ink: colour(spec.palette.ink),
-        muted: colour(spec.palette.muted),
-        accent: colour(spec.palette.accent),
-        link: colour(options.link_colour.hex()),
-        rule: colour(spec.palette.rule),
-        code: colour(spec.palette.code),
-        header: colour(spec.palette.tint),
-    }
 }
 
 /// Decode an image into the RGB the writer embeds.

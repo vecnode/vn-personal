@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A page template: typography and pagination rules.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Template {
     /// The reading document: one column, no cover, a title block and a continuous flow.
@@ -68,6 +68,7 @@ impl Template {
                     byline: 0.82,
                     subtitle: 1.18,
                     para_pt: 6.0,
+                    item_pt: 3.0,
                     h1_before: 26.0,
                     h2_before: 18.0,
                     h3_before: 12.0,
@@ -105,6 +106,7 @@ impl Template {
                     byline: 0.8,
                     subtitle: 1.1,
                     para_pt: 5.0,
+                    item_pt: 3.0,
                     h1_before: 0.0,
                     h2_before: 15.0,
                     h3_before: 10.0,
@@ -166,6 +168,12 @@ pub struct Typeface {
     pub subtitle: f32,
     /// The space after a paragraph, in points.
     pub para_pt: f32,
+    /// The space between two list items, in points.
+    ///
+    /// Not the leading, which is the distance between two lines inside one item, and not
+    /// `para_pt`, which is the space after a block: it is the gap between one bullet and the
+    /// next, and a list reads badly when it is the paragraph's.
+    pub item_pt: f32,
     /// The space before a first-level heading, in points.
     pub h1_before: f32,
     /// The space before a second-level heading, in points.
@@ -195,7 +203,7 @@ pub struct Palette {
 ///
 /// The template supplies the defaults; the page lets the person turn a part off, so a
 /// two-page note does not need a cover.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Flow {
     /// Open on a cover page built from the front matter.
     pub cover: bool,

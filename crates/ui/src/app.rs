@@ -6,6 +6,8 @@
 //! and draws the pages.
 
 use std::cell::RefCell;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 use egui::{RichText, Sense, Vec2};
 use vn_shell::chrome::{Chrome, ShellEvent, View};
@@ -13,7 +15,7 @@ use vn_shell::logs::Logs;
 use vn_shell::meta::AppMeta;
 use vn_shell::prefs::WindowPrefs;
 
-use vnp_core::docproc::{ConvertOptions, LinkColour, Paper, Template};
+use vnp_core::docproc::{ConvertOptions, LinkColour, Paper, Template, TextAlign};
 use vnp_core::settings::{AppConfig, Theme};
 
 use crate::action::{Action, Page};
@@ -94,6 +96,14 @@ pub struct Window {
     pub docproc_leading: u16,
     /// The margin, in millimetres.
     pub docproc_margin: u16,
+    /// How the body is set on the page.
+    pub docproc_align: TextAlign,
+    /// The space between two list items, in points.
+    pub docproc_item_gap: u16,
+    /// The space after a paragraph, in points.
+    pub docproc_paragraph_gap: u16,
+    /// The space before a heading, in points.
+    pub docproc_heading_before: u16,
     /// Whether links print black.
     pub docproc_black_links: bool,
     /// Whether the PDF draws a page number in the footer.
@@ -118,6 +128,8 @@ pub struct Window {
     pub docproc_editor: bool,
     /// Which page of the preview is showing.
     pub docproc_preview_page: usize,
+    /// The preview's pages, and a fingerprint of the options they were laid out from.
+    docproc_pages: Option<(u64, Vec<vnp_core::docproc::layout::Page>)>,
     /// The link the downloader will fetch.
     pub download_url: String,
 }
@@ -167,6 +179,10 @@ impl Window {
             docproc_font: doc.font_size,
             docproc_leading: doc.leading_percent,
             docproc_margin: doc.margin_mm,
+            docproc_align: doc.align,
+            docproc_item_gap: doc.item_gap_pt,
+            docproc_paragraph_gap: doc.paragraph_gap_pt,
+            docproc_heading_before: doc.heading_before_pt,
             docproc_black_links: doc.link_colour == LinkColour::Black,
             docproc_page_numbers: doc.page_numbers,
             docproc_clickable_links: doc.clickable_links,
@@ -179,6 +195,7 @@ impl Window {
             docproc_preview: false,
             docproc_editor: true,
             docproc_preview_page: 0,
+            docproc_pages: None,
             download_url: String::new(),
         }
     }
@@ -214,6 +231,10 @@ impl Window {
         self.docproc_font = doc.font_size;
         self.docproc_leading = doc.leading_percent;
         self.docproc_margin = doc.margin_mm;
+        self.docproc_align = doc.align;
+        self.docproc_item_gap = doc.item_gap_pt;
+        self.docproc_paragraph_gap = doc.paragraph_gap_pt;
+        self.docproc_heading_before = doc.heading_before_pt;
         self.docproc_black_links = doc.link_colour == LinkColour::Black;
         self.docproc_page_numbers = doc.page_numbers;
         self.docproc_clickable_links = doc.clickable_links;
@@ -255,6 +276,10 @@ impl Window {
         options.font_size = self.docproc_font;
         options.leading_percent = self.docproc_leading;
         options.margin_mm = self.docproc_margin;
+        options.align = self.docproc_align;
+        options.item_gap_pt = self.docproc_item_gap;
+        options.paragraph_gap_pt = self.docproc_paragraph_gap;
+        options.heading_before_pt = self.docproc_heading_before;
         options.link_colour = if self.docproc_black_links {
             LinkColour::Black
         } else {
@@ -266,6 +291,24 @@ impl Window {
         options.author = self.docproc_author.clone();
         options.open_after = self.docproc_open_after;
         options
+    }
+
+    /// The pages the preview draws.
+    ///
+    /// Laid out once per change of the conversion rather than once per frame: the options
+    /// hash is the key, so every control on the page invalidates it by existing, and no
+    /// field can be forgotten here when another one is added.
+    pub fn preview_pages(&mut self, ctx: &egui::Context) -> &[vnp_core::docproc::layout::Page] {
+        let options = self.docproc_options();
+        let mut hasher = DefaultHasher::new();
+        options.hash(&mut hasher);
+        let key = hasher.finish();
+        if self.docproc_pages.as_ref().map(|(cached, _)| *cached) != Some(key) {
+            self.docproc_pages = Some((key, crate::preview::pages(ctx, &options)));
+        }
+        self.docproc_pages
+            .as_ref()
+            .map_or(&[], |(_, pages)| pages.as_slice())
     }
 
     /// Draw one frame and return what the person asked for.

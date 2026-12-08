@@ -4,11 +4,12 @@ use std::path::Path;
 
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui};
 
-use vnp_core::docproc::{Paper, Template};
+use vnp_core::docproc::{Paper, Template, TextAlign};
 use vnp_core::state::Load;
 
 use crate::action::Action;
 use crate::app::Window;
+use crate::preview;
 use crate::switch::{slider, switch};
 use crate::theme;
 use crate::widgets::{self, Column, Tone};
@@ -18,6 +19,13 @@ use crate::world::World;
 const SIDE_WIDTH: f32 = 318.0;
 const PREVIEW_WIDTH: f32 = 350.0;
 const STACK_BELOW: f32 = 1080.0;
+
+/// The column the editor's labels sit in.
+///
+/// A fixed column, not a label in front of the control: seven rows whose names differ in
+/// length otherwise start their tracks at seven different x positions, which reads as a
+/// broken form rather than as seven settings of one kind.
+const LABEL_COLUMN: f32 = 108.0;
 
 /// Draw the page.
 pub(super) fn show(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
@@ -280,11 +288,12 @@ fn source_card(window: &mut Window, ui: &mut Ui) {
 /// The PDF-level choices: paper, links, footer, output.
 fn pdf_card(window: &mut Window, ui: &mut Ui) {
     widgets::card(ui, |ui| {
+        let count = window.preview_pages(ui.ctx()).len();
         ui.horizontal(|ui| {
             widgets::micro_label(ui, "PDF", theme::palette(ui.ctx()).text_4);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
-                    RichText::new(format!("{} página(s)", page_kinds(window).len()))
+                    RichText::new(format!("{count} página(s)"))
                         .size(theme::CAPTION)
                         .color(theme::palette(ui.ctx()).accent),
                 );
@@ -371,34 +380,50 @@ fn model_card(window: &mut Window, ui: &mut Ui) {
                     window.docproc_font = spec.typeface.body_pt;
                     window.docproc_margin = spec.frame.margin_mm;
                     window.docproc_leading = (spec.typeface.leading * 100.0).round() as u16;
+                    window.docproc_align = if flow.justified {
+                        TextAlign::Justified
+                    } else {
+                        TextAlign::Left
+                    };
+                    window.docproc_item_gap = spec.typeface.item_pt.round() as u16;
+                    window.docproc_paragraph_gap = spec.typeface.para_pt.round() as u16;
+                    window.docproc_heading_before = spec.typeface.h2_before.round() as u16;
                 }
             }
         });
         if window.docproc_editor {
             ui.add_space(10.0);
             ui.separator();
-            let palette = theme::palette(ui.ctx());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Margem").size(theme::CAPTION).color(palette.text_2));
+            editor_row(ui, "Margem", |ui| {
                 slider(ui, &mut window.docproc_margin, 15, 35, " mm");
             });
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Corpo").size(theme::CAPTION).color(palette.text_2));
+            editor_row(ui, "Corpo", |ui| {
                 let mut font = u16::from(window.docproc_font);
                 if slider(ui, &mut font, 9, 14, " pt") {
                     window.docproc_font = u8::try_from(font).unwrap_or(window.docproc_font);
                 }
             });
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Entrelinha")
-                        .size(theme::CAPTION)
-                        .color(palette.text_2),
-                );
+            editor_row(ui, "Entrelinha", |ui| {
                 let mut leading = window.docproc_leading;
                 if slider(ui, &mut leading, 130, 180, "%") {
                     window.docproc_leading = leading;
                 }
+            });
+            editor_row(ui, "Alinhamento", |ui| {
+                for align in TextAlign::ALL {
+                    if widgets::chip(ui, window.docproc_align == align, align.label()).clicked() {
+                        window.docproc_align = align;
+                    }
+                }
+            });
+            editor_row(ui, "Entre pontos", |ui| {
+                slider(ui, &mut window.docproc_item_gap, 0, 12, " pt");
+            });
+            editor_row(ui, "Entre parágrafos", |ui| {
+                slider(ui, &mut window.docproc_paragraph_gap, 0, 16, " pt");
+            });
+            editor_row(ui, "Antes de títulos", |ui| {
+                slider(ui, &mut window.docproc_heading_before, 0, 36, " pt");
             });
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
@@ -513,44 +538,32 @@ fn draw_thumb(ui: &mut Ui, template: Template) {
     }
 }
 
-/// Which pages the document currently has: 0 cover, 1 contents, 2 body.
-fn page_kinds(window: &Window) -> Vec<usize> {
-    let mut pages = Vec::new();
-    if window.docproc_cover {
-        pages.push(0);
-    }
-    if window.docproc_contents {
-        pages.push(1);
-    }
-    pages.push(2);
-    pages
-}
-
 /// Two page thumbnails and the way into the PDF preview.
 fn preview_card(window: &mut Window, ui: &mut Ui) {
+    let frame = window.docproc_options().layout_frame();
+    let mut open = None;
     widgets::card(ui, |ui| {
+        let pages = window.preview_pages(ui.ctx());
         ui.horizontal(|ui| {
             widgets::micro_label(ui, "Pré-visualização", theme::palette(ui.ctx()).text_4);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
-                    RichText::new(format!("{} página(s)", page_kinds(window).len()))
+                    RichText::new(format!("{} página(s)", pages.len()))
                         .size(theme::CAPTION)
                         .color(theme::palette(ui.ctx()).accent),
                 );
             });
         });
         ui.add_space(6.0);
-        let pages = page_kinds(window);
         let width = ((ui.available_width() - 10.0) / 2.0).max(100.0);
-        let height = width * 297.0 / 210.0;
-        let mut open = None;
+        let height = width * frame.height / frame.width;
         ui.horizontal(|ui| {
-            if pages.iter().take(2).count() == 1 {
+            if pages.len() == 1 {
                 ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
             }
-            for (index, kind) in pages.iter().take(2).enumerate() {
+            for (index, page) in pages.iter().take(2).enumerate() {
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
-                draw_page(ui.painter(), rect, *kind, window);
+                preview::draw(ui.painter(), rect, page, &frame);
                 if response.clicked() {
                     open = Some(index);
                 }
@@ -560,208 +573,24 @@ fn preview_card(window: &mut Window, ui: &mut Ui) {
         if widgets::button(ui, "Abrir pré-visualização").clicked() {
             open = Some(0);
         }
-        if let Some(page) = open {
-            window.docproc_preview = true;
-            window.docproc_preview_page = page;
-        }
     });
-}
-
-/// Draw one page of the document, black and white.
-fn draw_page(painter: &egui::Painter, rect: Rect, kind: usize, window: &Window) {
-    let page = Color32::WHITE;
-    let ink = Color32::from_rgb(17, 17, 17);
-    let muted = Color32::from_rgb(68, 68, 68);
-    let rule = Color32::from_rgb(207, 214, 224);
-    painter.rect_filled(rect, 2.0, page);
-    painter.rect_stroke(rect, 2.0, Stroke::new(1.0, rule), egui::StrokeKind::Inside);
-    let margin = (rect.width() * f32::from(window.docproc_margin) / 210.0).clamp(8.0, rect.width() * 0.2);
-    let inner = rect.shrink(margin);
-    let title = if window.docproc_title.trim().is_empty() {
-        "Sem título".to_owned()
-    } else {
-        window.docproc_title.trim().to_owned()
-    };
-    let author = if window.docproc_author.trim().is_empty() {
-        "Sem autor".to_owned()
-    } else {
-        window.docproc_author.trim().to_owned()
-    };
-    let body = (rect.width() / 30.0).clamp(6.0, 13.0);
-    match kind {
-        0 => {
-            let frame = Rect::from_min_size(inner.min, egui::vec2(inner.width(), inner.height() * 0.42));
-            for (a, b) in [
-                (frame.left_top(), frame.right_top()),
-                (frame.right_top(), frame.right_bottom()),
-                (frame.right_bottom(), frame.left_bottom()),
-                (frame.left_bottom(), frame.left_top()),
-            ] {
-                painter.line_segment([a, b], Stroke::new(1.2, ink));
-            }
-            let galley = painter.layout(
-                title,
-                FontId::proportional((body * 2.1).max(10.0)),
-                ink,
-                frame.width() - 14.0,
-            );
-            painter.galley(frame.left_top() + egui::vec2(7.0, 10.0), galley, ink);
-            let mut y = frame.bottom() + body * 2.0;
-            painter.text(
-                egui::pos2(inner.left(), y),
-                Align2::LEFT_TOP,
-                author,
-                FontId::proportional(body),
-                muted,
-            );
-            y += body * 1.4;
-            painter.text(
-                egui::pos2(inner.left(), y),
-                Align2::LEFT_TOP,
-                "2026-12-06",
-                FontId::proportional(body),
-                muted,
-            );
-            y += body * 2.0;
-            painter.line_segment(
-                [
-                    egui::pos2(inner.left(), y),
-                    egui::pos2(inner.left() + inner.width() * 0.42, y),
-                ],
-                Stroke::new(1.0, ink),
-            );
-        }
-        1 => {
-            painter.text(
-                inner.left_top(),
-                Align2::LEFT_TOP,
-                "Índice",
-                FontId::proportional((body * 2.0).max(10.0)),
-                ink,
-            );
-            let mut y = inner.top() + body * 3.2;
-            for (row, label) in ["Introdução", "Método", "Resultados"].iter().enumerate() {
-                painter.text(
-                    egui::pos2(inner.left(), y),
-                    Align2::LEFT_TOP,
-                    *label,
-                    FontId::proportional(body),
-                    ink,
-                );
-                if window.docproc_numbered {
-                    painter.text(
-                        egui::pos2(inner.right(), y),
-                        Align2::RIGHT_TOP,
-                        format!("{}", row + 1),
-                        FontId::proportional(body),
-                        ink,
-                    );
-                }
-                painter.line_segment(
-                    [
-                        egui::pos2(inner.left(), y + body * 1.5),
-                        egui::pos2(inner.right(), y + body * 1.5),
-                    ],
-                    Stroke::new(0.6, rule),
-                );
-                y += body * 2.6;
-            }
-        }
-        _ => {
-            let mut cursor = inner.top();
-            if !window.docproc_cover {
-                let galley = painter.layout(
-                    title.clone(),
-                    FontId::proportional((body * 2.0).max(9.0)),
-                    ink,
-                    inner.width(),
-                );
-                painter.galley(egui::pos2(inner.left(), cursor), galley, ink);
-                cursor += body * 2.6;
-                painter.text(
-                    egui::pos2(inner.left(), cursor),
-                    Align2::LEFT_TOP,
-                    author.clone(),
-                    FontId::proportional(body),
-                    muted,
-                );
-                cursor += body * 1.8;
-                painter.line_segment(
-                    [
-                        egui::pos2(inner.left(), cursor),
-                        egui::pos2(inner.left() + inner.width() * 0.42, cursor),
-                    ],
-                    Stroke::new(1.0, ink),
-                );
-                cursor += body * 1.4;
-            }
-            painter.text(
-                egui::pos2(inner.left(), cursor),
-                Align2::LEFT_TOP,
-                &title,
-                FontId::proportional(body * 0.8),
-                muted,
-            );
-            painter.text(
-                egui::pos2(inner.right(), cursor),
-                Align2::RIGHT_TOP,
-                "Introdução",
-                FontId::proportional(body * 0.8),
-                muted,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(inner.left(), cursor + body * 1.7),
-                    egui::pos2(inner.right(), cursor + body * 1.7),
-                ],
-                Stroke::new(0.7, rule),
-            );
-            let heading = if window.docproc_numbered {
-                format!("1 {}", "Introdução")
-            } else {
-                "Introdução".to_owned()
-            };
-            painter.text(
-                egui::pos2(inner.left(), cursor + body * 2.8),
-                Align2::LEFT_TOP,
-                heading,
-                FontId::proportional((body * 1.9).max(10.0)),
-                ink,
-            );
-            let paragraph = "Este relatório reúne o trabalho do ano: o que foi lido, o que foi escrito e o que ficou por fazer.";
-            let galley = painter.layout(
-                paragraph.to_owned(),
-                FontId::proportional(body),
-                Color32::from_rgb(34, 34, 34),
-                inner.width(),
-            );
-            painter.galley(
-                egui::pos2(inner.left(), cursor + body * 5.0),
-                galley,
-                Color32::from_rgb(34, 34, 34),
-            );
-            if window.docproc_page_numbers {
-                painter.text(
-                    egui::pos2(inner.right(), inner.bottom()),
-                    Align2::RIGHT_BOTTOM,
-                    format!("1 / {}", page_kinds(window).len()),
-                    FontId::proportional(body * 0.8),
-                    muted,
-                );
-            }
-        }
+    if let Some(page) = open {
+        window.docproc_preview = true;
+        window.docproc_preview_page = page;
     }
 }
 
 /// The PDF preview modal: one page at a time, with navigation.
 fn preview_modal(window: &mut Window, ctx: &egui::Context) {
-    let pages = page_kinds(window);
-    let page = window.docproc_preview_page.min(pages.len().saturating_sub(1));
+    let frame = window.docproc_options().layout_frame();
+    let paper = window.docproc_paper.label();
     let labels = vn_ui::labels::Labels {
         close: "fechar",
         ..vn_ui::labels::Labels::ENGLISH
     };
     let mut navigate: Option<isize> = None;
+    let mut total = 0_usize;
+    let mut page = 0_usize;
     let shown = vn_ui::modal::show_with(
         ctx,
         "docproc-preview",
@@ -769,32 +598,55 @@ fn preview_modal(window: &mut Window, ctx: &egui::Context) {
         vn_ui::modal::Size::width(900.0),
         &labels,
         |ui| {
+            let requested = window.docproc_preview_page;
+            let pages = window.preview_pages(ctx);
+            total = pages.len();
+            page = requested.min(total.saturating_sub(1));
             ui.horizontal(|ui| {
                 if widgets::button_enabled(ui, "‹", page > 0).clicked() {
                     navigate = Some(-1);
                 }
-                widgets::caption(ui, &format!("{} / {}", page + 1, pages.len()));
-                if widgets::button_enabled(ui, "›", page + 1 < pages.len()).clicked() {
+                widgets::caption(ui, &format!("{} / {}", page + 1, total));
+                if widgets::button_enabled(ui, "›", page + 1 < total).clicked() {
                     navigate = Some(1);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    widgets::caption(ui, "A4 · pré-visualização");
+                    widgets::caption(ui, &format!("{paper} · {total} página(s) · layout do motor"));
                 });
             });
             ui.add_space(8.0);
             let width = ui.available_width().min(430.0);
-            let height = width * 297.0 / 210.0;
+            let height = width * frame.height / frame.width;
             let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
-            draw_page(ui.painter(), rect, pages[page], window);
+            if let Some(page) = pages.get(page) {
+                preview::draw(ui.painter(), rect, page, &frame);
+            }
         },
     );
     if shown.closed {
         window.docproc_preview = false;
     }
-    if let Some(direction) = navigate {
-        let next = (page as isize + direction).clamp(0, pages.len() as isize - 1) as usize;
+    if let Some(direction) = navigate
+        && total > 0
+    {
+        let next = (page as isize + direction).clamp(0, total as isize - 1) as usize;
         window.docproc_preview_page = next;
     }
+}
+
+/// One of the editor's labelled rows, with the label in its own column.
+fn editor_row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+    let palette = theme::palette(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(LABEL_COLUMN, 26.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(RichText::new(label).size(theme::CAPTION).color(palette.text_2));
+            },
+        );
+        add(ui);
+    });
 }
 
 /// A row action: a small square drawn from the theme, not the platform button.
