@@ -176,7 +176,7 @@
   .sheet .cover-rule{width:36%;height:1px;background:#111;margin-top:9%}
   .sheet .hdr{display:flex;justify-content:space-between;gap:6px;color:#444;font-size:.7em;border-bottom:1px solid #cfd6e0;padding-bottom:4px;margin-bottom:8%}
   .sheet .hdr span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .sheet h2{margin:0 0 6px;font-size:1.9em;line-height:1.1;letter-spacing:-.02em;font-weight:600;color:#111}
+  .sheet h2{margin:calc(var(--hgb,18) * .1em) 0 6px;font-size:1.9em;line-height:1.1;letter-spacing:-.02em;font-weight:600;color:#111}
   .sheet h2 .num{margin-right:.32em}
   .sheet p{margin:0 0 .5em;color:#222}
   .sheet a{color:#111;text-decoration:underline}
@@ -219,7 +219,7 @@
   .pdf-page .cover-meta span{display:block;margin-bottom:8px}
   .pdf-page .cover-rule{width:150px;height:1px;background:#111;margin-top:34px}
   .pdf-page .hdr{display:flex;justify-content:space-between;border-bottom:1px solid #cfd6e0;padding-bottom:7px;margin-bottom:34px;color:#444;font-size:11px}
-  .pdf-page h2{margin:0 0 12px;font-size:30px;line-height:1.1;letter-spacing:-.02em}
+  .pdf-page h2{margin:calc(var(--hgb,18) * .1em) 0 12px;font-size:30px;line-height:1.1;letter-spacing:-.02em}
   .pdf-page h2 .num{margin-right:.3em}
   .pdf-page p{margin:0 0 10px;font-size:14px;color:#222;line-height:var(--pl)}
   .pdf-page .pnum{position:absolute;right:32px;bottom:28px;color:#333;font-size:11px}
@@ -324,7 +324,7 @@
             <button class="tg" data-flag="openAfter"><span class="tick">✓</span>abrir no fim</button>
           </div>
           <div class="ctl" style="margin-top:12px"><span class="lbl">Saída</span>
-            <div class="pathbox"><code id="outPath">output/</code><button class="btn" id="choose">Escolher…</button></div>
+            <div class="pathbox"><code id="outPath">Documentos\vn-personal</code><button class="btn" id="choose">Escolher…</button></div>
           </div>
         </section>
       </div>
@@ -385,13 +385,16 @@
               <span class="lbl" aria-hidden="true">Alinhamento</span>
               <div class="chips">
                 <button class="chip icon-chip on" data-align="left" role="radio" aria-checked="true" title="Esquerda" aria-label="Esquerda">
-                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" fill="currentColor"><rect y="0" width="14" height="1.6"/><rect y="3.4" width="9" height="1.6"/><rect y="6.8" width="14" height="1.6"/><rect y="10.2" width="7" height="1.6"/></svg>
+                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" fill="currentColor"><rect x="0" y="1" width="14" height="1.8"/><rect x="0" y="5.1" width="9" height="1.8"/><rect x="0" y="9.2" width="12" height="1.8"/></svg>
+                </button>
+                <button class="chip icon-chip" data-align="justify" role="radio" aria-checked="false" title="Justificado" aria-label="Justificado">
+                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" fill="currentColor"><rect x="0" y="1" width="14" height="1.8"/><rect x="0" y="5.1" width="14" height="1.8"/><rect x="0" y="9.2" width="14" height="1.8"/></svg>
                 </button>
                 <button class="chip icon-chip" data-align="center" role="radio" aria-checked="false" title="Centro" aria-label="Centro">
-                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" fill="currentColor"><rect x="2.5" y="0" width="9" height="1.6"/><rect y="3.4" width="14" height="1.6"/><rect x="3.5" y="6.8" width="7" height="1.6"/><rect y="10.2" width="14" height="1.6"/></svg>
+                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" fill="currentColor"><rect x="2" y="1" width="10" height="1.8"/><rect x="0" y="5.1" width="14" height="1.8"/><rect x="3" y="9.2" width="8" height="1.8"/></svg>
                 </button>
                 <button class="chip icon-chip" data-align="right" role="radio" aria-checked="false" title="Direita" aria-label="Direita">
-                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" fill="currentColor"><rect x="5" y="0" width="9" height="1.6"/><rect y="3.4" width="14" height="1.6"/><rect x="7" y="6.8" width="7" height="1.6"/><rect y="10.2" width="14" height="1.6"/></svg>
+                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true" fill="currentColor"><rect x="5" y="1" width="9" height="1.8"/><rect x="0" y="5.1" width="14" height="1.8"/><rect x="2" y="9.2" width="12" height="1.8"/></svg>
                 </button>
               </div>
               <span></span>
@@ -401,7 +404,17 @@
               <input id="itemGap" type="range" min="0" max="12" step="1" value="3">
               <output id="itemGapOut">3 pt</output>
             </div>
-            <p class="note-inline"><b id="alignName">Esquerda</b> alinha o corpo e os itens de lista; os títulos ficam como estão. «Entre pontos» é o intervalo <em>entre</em> itens — a entrelinha é o intervalo <em>dentro</em> de um item.</p>
+            <div class="fieldrow">
+              <label for="paragraphGap">Entre parágrafos</label>
+              <input id="paragraphGap" type="range" min="0" max="16" step="1" value="6">
+              <output id="paragraphGapOut">6 pt</output>
+            </div>
+            <div class="fieldrow">
+              <label for="headingBefore">Antes de títulos</label>
+              <input id="headingBefore" type="range" min="0" max="36" step="1" value="18">
+              <output id="headingBeforeOut">18 pt</output>
+            </div>
+            <p class="note-inline"><b id="alignName">Esquerda</b> alinha o corpo e os itens de lista; os títulos ficam como estão. «Entre pontos» é o intervalo <em>entre</em> itens, «entre parágrafos» é o que vem depois de um bloco, e a entrelinha é o intervalo <em>dentro</em> de um item.</p>
             <div class="toggles" aria-label="Partes do modelo">
               <button class="tg on" data-toggle="cover"><span class="tick">✓</span>capa</button>
               <button class="tg on" data-toggle="contents"><span class="tick">✓</span>índice</button>
@@ -466,8 +479,8 @@
 <script>
 (function(){
   const state={template:'report',title:'Relatório Anual',author:'L. Arandas',margin:22,body:10,leading:1.45,cover:true,contents:true,numbered:true,sectionBreak:true,
-    align:'left',itemGap:3,
-    paper:'A4',linkColour:'black',pageNumbers:true,clickable:true,openAfter:false,output:'output/'};
+    align:'left',itemGap:3,paragraphGap:6,headingBefore:18,
+    paper:'A4',linkColour:'black',pageNumbers:true,clickable:true,openAfter:false,output:'Documentos\\vn-personal'};
   const defaults={
     folio:{margin:25,body:11,leading:1.53,cover:false,contents:false,numbered:false,sectionBreak:false},
     report:{margin:22,body:10,leading:1.45,cover:true,contents:true,numbered:true,sectionBreak:true}
@@ -525,7 +538,7 @@
     sync(); renderPreview();
   });
 
-  const controls={margin:['marginOut',' mm'],body:['bodyOut',' pt'],leading:['leadingOut',''],itemGap:['itemGapOut',' pt']};
+  const controls={margin:['marginOut',' mm'],body:['bodyOut',' pt'],leading:['leadingOut',''],itemGap:['itemGapOut',' pt'],paragraphGap:['paragraphGapOut',' pt'],headingBefore:['headingBeforeOut',' pt']};
   function sync(){
     for(const key in controls){$(key).value=state[key];updateOut(key);}
     document.querySelectorAll('.tg[data-toggle]').forEach(b=>{const on=!!state[b.dataset.toggle];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
@@ -533,7 +546,7 @@
       ? 'Documento de trabalho: capa com moldura, índice paginado e secções numeradas. Só preto e branco.'
       : 'Ensaio e artigo: uma coluna, sem capa, o título no topo da primeira página. Só preto e branco.';
     document.querySelectorAll('[data-align]').forEach(b=>{const on=b.dataset.align===state.align;b.classList.toggle('on',on);b.setAttribute('aria-checked',on)});
-    $('alignName').textContent=state.align==='left'?'Esquerda':state.align==='center'?'Centro':'Direita';
+    $('alignName').textContent={left:'Esquerda',justify:'Justificado',center:'Centro',right:'Direita'}[state.align];
     $('outTemplate').textContent=state.template==='report'?'Relatório':'Fólio';
     document.querySelectorAll('[data-flag]').forEach(b=>{const on=!!state[b.dataset.flag];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
     document.querySelectorAll('[data-paper]').forEach(b=>{const on=b.dataset.paper===state.paper;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
@@ -608,7 +621,8 @@
     el.style.setProperty('--pl',state.leading);
     el.style.setProperty('--ta',state.align);
     el.style.setProperty('--ipg',state.itemGap);
-    el.style.setProperty('--ppg',6);
+    el.style.setProperty('--ppg',state.paragraphGap);
+    el.style.setProperty('--hgb',state.headingBefore);
     el.innerHTML=pageHtml(kind,n)+`<span class="open-hint">abrir PDF</span>`;
   }
   function renderPreview(){
@@ -631,7 +645,8 @@
     page.style.setProperty('--pl',state.leading);
     page.style.setProperty('--ta',state.align);
     page.style.setProperty('--ipg',state.itemGap);
-    page.style.setProperty('--ppg',6);
+    page.style.setProperty('--ppg',state.paragraphGap);
+    page.style.setProperty('--hgb',state.headingBefore);
     page.style.transform=`scale(${zoom})`;
     page.style.transformOrigin='top center';
     page.innerHTML=pageHtml(kind,modalPage);
@@ -678,7 +693,7 @@
 
   /* ?align=center renders the same page with the other choice, for a still capture */
   const query=new URLSearchParams(location.search);
-  if(['left','center','right'].includes(query.get('align')))state.align=query.get('align');
+  if(['left','justify','center','right'].includes(query.get('align')))state.align=query.get('align');
   renderQueue();sync();renderPreview();
   if(location.hash==='#pdf'){openModal();}
 })();

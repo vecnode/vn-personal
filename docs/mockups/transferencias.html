@@ -345,6 +345,9 @@
         <p class="provenance">Lido dos primeiros 64 KiB e das caixas do contentor (<code>ftyp</code>, <code>moov</code>),
            com um pedido <code>Range</code>. Nada foi descarregado por inteiro para responder — e um pedido de análise
            tem o mesmo tecto e a mesma lista de endereços permitidos que um download.</p>
+        <p class="provenance" style="margin-top:9px"><b style="color:var(--text-2);font-weight:600">Quando não se sabe, diz:</b>
+           o tamanho fica «—» quando não há <code>Content-Length</code>; «a página não tem elemento de vídeo» quando o leitor
+           é JavaScript; «DRM» quando a amostra do codec é <code>encv</code>.</p>
       </section>
 
       <section class="card" aria-labelledby="save">
@@ -355,7 +358,7 @@
         </div>
         <div class="ctl" style="margin-top:0">
           <span class="lbl">Pasta</span>
-          <div class="pathbox"><code title="C:\Users\…\Desktop">Ambiente de Trabalho</code><button class="btn" id="openFolder">Abrir</button></div>
+          <div class="pathbox"><code title="C:\Users\luisarandas\Downloads\vn-personal">Transferências\vn-personal</code><button class="btn" id="openFolder">Abrir</button></div>
         </div>
         <div class="ctl" style="align-items:center">
           <span class="lbl">Nome</span>
@@ -364,8 +367,9 @@
         <div class="toggles" style="margin-top:11px">
           <button class="tg on" id="openAfter"><span class="tick">✓</span>abrir no fim</button>
         </div>
-        <p class="hint" style="margin-top:10px">O ficheiro é escrito num <code style="font-family:var(--mono);font-size:11px">.part</code> ao lado
-           e só recebe o nome final quando está completo. Um nome que já existe ganha um sufixo em vez de ser substituído.</p>
+        <p class="hint" style="margin-top:10px">A pasta da pessoa, não a do programa: numa instalação a sério a pasta do
+           executável é só de leitura. O ficheiro é escrito num <code style="font-family:var(--mono);font-size:11px">.part</code> ao lado
+           e só recebe o nome final quando está completo; um nome que já existe ganha um sufixo.</p>
       </section>
     </div>
 
@@ -392,7 +396,7 @@
     </section>
 
     <div class="card-head" style="margin:20px 2px 10px">
-      <span class="micro">No Ambiente de Trabalho</span>
+      <span class="micro">Em Transferências · vn-personal</span>
       <span class="grow"></span>
       <span class="micro" style="text-transform:none;letter-spacing:0">7 ficheiros · 1,4 GB</span>
     </div>
@@ -437,13 +441,15 @@
         <span class="acts"><button class="mini">abrir</button><button class="mini">mostrar</button></span>
       </div>
     </div>
+    <p class="hint" style="margin:10px 2px 0">Abrir responde onde se clicou — «Abriu no leitor», «Mostrei no Explorador», ou
+       «Não encontrei o ficheiro». Um botão que não diz nada é um botão que se carrega duas vezes.</p>
   </main>
 
   <div class="bar">
     <button class="btn primary big" id="download">Descarregar</button>
     <button class="btn ghost big" id="openFolder2">Abrir pasta</button>
     <span class="grow"></span>
-    <span class="note"><b>relatorio-anual.mp4</b> · 214,6 MB · Ambiente de Trabalho</span>
+    <span class="note"><b>relatorio-anual.mp4</b> · 214,6 MB · Transferências\vn-personal</span>
   </div>
 </div>
 
