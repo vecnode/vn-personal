@@ -4538,12 +4538,12 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "vn-core"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 
 [[package]]
 name = "vn-doc"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "harfrust",
  "miniz_oxide 0.8.9",
@@ -4554,7 +4554,7 @@ dependencies = [
 [[package]]
 name = "vn-docker"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "serde_json",
 ]
@@ -4562,7 +4562,7 @@ dependencies = [
 [[package]]
 name = "vn-graph"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "serde",
  "vn-core",
@@ -4571,7 +4571,7 @@ dependencies = [
 [[package]]
 name = "vn-media"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "url",
 ]
@@ -4579,7 +4579,7 @@ dependencies = [
 [[package]]
 name = "vn-net"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "rustls",
  "rustls-rustcrypto",
@@ -4593,14 +4593,14 @@ dependencies = [
 [[package]]
 name = "vn-pdf"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "miniz_oxide 0.8.9",
 ]
 
 [[package]]
 name = "vn-personal"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "eframe",
@@ -4619,7 +4619,7 @@ dependencies = [
 [[package]]
 name = "vn-platform"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "command-group",
  "fs4",
@@ -4635,7 +4635,7 @@ dependencies = [
 [[package]]
 name = "vn-shell"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "eframe",
  "egui",
@@ -4648,7 +4648,7 @@ dependencies = [
 [[package]]
 name = "vn-sys"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "sysinfo",
  "vn-core",
@@ -4658,7 +4658,7 @@ dependencies = [
 [[package]]
 name = "vn-ui"
 version = "0.4.3"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#55a310eaf88bba9b55d4ed4cd06431c28cde2a8d"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.3#2b4b1a0fca7481064e83a22b7373a378c80151bb"
 dependencies = [
  "egui",
  "vn-core",
@@ -4668,7 +4668,7 @@ dependencies = [
 
 [[package]]
 name = "vnp-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -4679,7 +4679,7 @@ dependencies = [
 
 [[package]]
 name = "vnp-host"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "directories",
@@ -4704,7 +4704,7 @@ dependencies = [
 
 [[package]]
 name = "vnp-ui"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "egui",
  "vn-core",
@@ -5576,7 +5576,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "hayro",

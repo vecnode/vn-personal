@@ -1,6 +1,6 @@
 # Security
 
-**Last updated:** December 2026 · version 0.1.7
+**Last updated:** December 2026 · version 0.1.8
 
 This is the promise vn-personal makes to the person running it, and the things it does not
 claim. It describes the code in this repository, not a future release.
