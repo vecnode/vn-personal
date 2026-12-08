@@ -106,7 +106,7 @@ pub enum Event {
     /// What the dependency check found.
     Dependencies(Vec<vnp_core::dependencies::Dependency>),
     /// What the peripheral check found.
-    Peripherals(Vec<vnp_core::peripherals::Device>),
+    Peripherals(Vec<vn_sys::devices::Device>),
     /// Forget the activity log.
     ClearOutput,
 }
@@ -802,7 +802,7 @@ impl State {
                     let _ = events.send(Event::Peripherals(devices));
                 }
                 Ok(devices) => {
-                    for (kind, names) in vnp_core::peripherals::grouped(&devices) {
+                    for (kind, names) in vn_sys::devices::grouped(&devices) {
                         report(LogEntry::Info(format!(
                             "[PERIPH] {}: {}",
                             kind.label(),

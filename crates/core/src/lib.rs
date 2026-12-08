@@ -15,7 +15,6 @@ pub mod docproc;
 pub mod downloads;
 pub mod library;
 pub mod net;
-pub mod peripherals;
 pub mod settings;
 pub mod state;
 pub mod tag;

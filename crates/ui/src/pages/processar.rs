@@ -9,7 +9,6 @@ use vnp_core::state::Load;
 
 use crate::action::Action;
 use crate::app::Window;
-use crate::preview;
 use crate::theme;
 use crate::widgets::{self, Column, Tone, slider, switch};
 use crate::world::World;
@@ -596,7 +595,7 @@ fn preview_card(window: &mut Window, ui: &mut Ui) {
             }
             for (index, page) in pages.iter().take(2).enumerate() {
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
-                preview::draw(ui.painter(), rect, page, &frame);
+                vn_ui::document::draw(ui.painter(), rect, page, &frame);
                 if response.clicked() {
                     open = Some(index);
                 }
@@ -652,7 +651,7 @@ fn preview_modal(window: &mut Window, ctx: &egui::Context) {
             let height = width * frame.height / frame.width;
             let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
             if let Some(page) = pages.get(page) {
-                preview::draw(ui.painter(), rect, page, &frame);
+                vn_ui::document::draw(ui.painter(), rect, page, &frame);
             }
         },
     );

@@ -975,7 +975,7 @@ fn native_result(ui: &mut Ui, native: vnp_core::tasks::NativeTask, world: &World
                 widgets::caption(ui, "Nenhum periférico ligado.");
                 return;
             }
-            for (kind, names) in vnp_core::peripherals::grouped(devices) {
+            for (kind, names) in vn_sys::devices::grouped(devices) {
                 fact(ui, kind.label(), &names.join(" · "));
             }
         }

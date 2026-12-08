@@ -19,6 +19,7 @@ vn-sys = { workspace = true }
 vn-pdf = { workspace = true }
 vn-doc = { workspace = true }
 vn-media = { workspace = true }
+vn-net = { workspace = true }
 hayro = { workspace = true }
 image = { workspace = true }
 pulldown-cmark = { workspace = true }

@@ -10,14 +10,11 @@
 //! same page at a smaller factor. Only the glyphs are rasterised at the drawn size, which is
 //! the one thing a vector layout cannot carry.
 
-use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, Vec2};
-
 use vn_doc::ConvertOptions;
-use vn_doc::layout::{Face, Frame, Furniture, Metrics, Page, furnish, layout as lay_out};
+use vn_doc::layout::{Furniture, Page, furnish, layout as lay_out};
 use vn_doc::model::Block;
 use vn_doc::specimen;
-
-use crate::fonts;
+use vn_ui::document::Paper;
 
 /// The pages a conversion would produce for the specimen document.
 ///
@@ -30,7 +27,7 @@ pub fn pages(ctx: &egui::Context, options: &ConvertOptions) -> Vec<Page> {
     let frame = options.layout_frame();
     let scale = options.layout_scale();
     let palette = options.layout_palette();
-    let faces = Faces { ctx };
+    let faces = Paper::new(ctx);
     let specimen = specimen::Specimen::of(&options.title, &options.author, &options.flow);
     let body = lay_out(&specimen.body, &frame, &scale, &palette, &faces);
 
@@ -89,110 +86,6 @@ pub fn pages(ctx: &egui::Context, options: &ConvertOptions) -> Vec<Page> {
         }
     }
     laid.pages
-}
-
-/// Draw one laid-out page into `rect`.
-///
-/// `rect` is the page: its width is the paper's, so the factor between the two is the whole
-/// of the scaling, and every run keeps the position the engine gave it.
-pub fn draw(painter: &Painter, rect: Rect, page: &Page, frame: &Frame) {
-    let factor = rect.width() / frame.width;
-    painter.rect_filled(rect, 2.0, Color32::WHITE);
-    painter.rect_stroke(
-        rect,
-        2.0,
-        Stroke::new(1.0, Color32::from_rgb(0xcf, 0xd6, 0xe0)),
-        egui::StrokeKind::Inside,
-    );
-    for fill in &page.fills {
-        painter.rect_filled(
-            Rect::from_min_size(
-                Pos2::new(
-                    rect.left() + fill.rect.x * factor,
-                    rect.top() + fill.rect.y * factor,
-                ),
-                Vec2::new(fill.rect.width * factor, fill.rect.height * factor),
-            ),
-            0.0,
-            colour(fill.colour),
-        );
-    }
-    for rule in &page.rules {
-        let y = rect.top() + rule.y * factor;
-        painter.line_segment(
-            [
-                Pos2::new(rect.left() + rule.from * factor, y),
-                Pos2::new(rect.left() + rule.to * factor, y),
-            ],
-            Stroke::new((rule.thickness * factor).max(0.5), colour(rule.colour)),
-        );
-    }
-    for run in &page.runs {
-        let size = run.size * factor;
-        if size < 1.5 {
-            continue;
-        }
-        // `Placed::y` is the baseline, and a text box is aligned by its bottom: the
-        // descender is what sits between the two, and 0.22 of the size is the Inter
-        // descender to within a rounding error.
-        painter.text(
-            Pos2::new(
-                rect.left() + run.x * factor,
-                rect.top() + run.y * factor + size * 0.22,
-            ),
-            Align2::LEFT_BOTTOM,
-            &run.text,
-            FontId::new(size, family(run.face)),
-            colour(run.colour),
-        );
-    }
-}
-
-/// The font family a face is drawn in.
-fn family(face: Face) -> FontFamily {
-    match face {
-        Face::Regular => FontFamily::Proportional,
-        Face::Semibold => fonts::semibold(),
-        Face::Mono => FontFamily::Monospace,
-    }
-}
-
-/// A layout colour as a pixel colour.
-fn colour(value: vn_doc::layout::Colour) -> Color32 {
-    Color32::from_rgb(
-        (value.red * 255.0).round().clamp(0.0, 255.0) as u8,
-        (value.green * 255.0).round().clamp(0.0, 255.0) as u8,
-        (value.blue * 255.0).round().clamp(0.0, 255.0) as u8,
-    )
-}
-
-/// What the layout needs to know about a face, measured by the window's own fonts.
-struct Faces<'a> {
-    ctx: &'a egui::Context,
-}
-
-impl Metrics for Faces<'_> {
-    fn advance(&self, face: Face, size: f32, text: &str) -> f32 {
-        let font = FontId::new(size, family(face));
-        self.ctx.fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap(text.to_owned(), font, Color32::BLACK)
-                .size()
-                .x
-        })
-    }
-
-    fn ascent(&self, _face: Face, size: f32) -> f32 {
-        size * 0.8
-    }
-
-    fn descent(&self, _face: Face, size: f32) -> f32 {
-        -size * 0.2
-    }
-
-    fn line_gap(&self, _face: Face, _size: f32) -> f32 {
-        0.0
-    }
 }
 
 #[cfg(test)]
