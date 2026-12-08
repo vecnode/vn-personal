@@ -10,9 +10,8 @@ use vnp_core::state::Load;
 use crate::action::Action;
 use crate::app::Window;
 use crate::preview;
-use crate::switch::{slider, switch};
 use crate::theme;
-use crate::widgets::{self, Column, Tone};
+use crate::widgets::{self, Column, Tone, slider, switch};
 use crate::world::World;
 
 /// The page's three columns, and the width below which they stack.
