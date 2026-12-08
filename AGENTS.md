@@ -218,6 +218,19 @@ shows the outcome the job returned.
 - Commit on `dev`; open one pull request to `main` when the change is ready. Do not commit
   `target/`.
 
+## Releases
+
+A tag on `main` publishes: the release workflow calls the gate, builds the Windows zip and
+the source zip, attaches `SHA256SUMS.txt`, and publishes only when all of them are uploaded.
+
+**Only the newest tag gets built assets.** Every tag keeps GitHub's own source archive and
+its notes; the binaries belong to the release a person is expected to download.
+`release.yml` resolves whether the tag is the newest and stops an older tag after the gate
+unless `force` is set (marked `--latest=false`, so it cannot take the Latest badge). After a
+successful publish, `release-assets.yml` keeps the assets of the newest two releases — the
+current download and the rollback — and deletes the assets of everything older. The same
+file exists in `vn-core` and every `vn-*` application; `keep` is the only difference.
+
 ## Where the tricky parts are
 
 | Concern | File | Why it is subtle |
