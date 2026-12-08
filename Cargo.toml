@@ -45,15 +45,15 @@ vnp-ui = { path = "crates/ui" }
 # used to be excluded because it carried a second TLS stack; since suite 0.4.2 its `ureq`
 # client is built with `rustls-no-provider` and the same RustCrypto provider this tree
 # already uses, so there is still exactly one. See SECURITY.md.
-vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-core" }
-vn-doc = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-doc" }
-vn-media = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-media" }
-vn-net = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-net" }
-vn-pdf = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-pdf" }
-vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-platform" }
-vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-ui" }
-vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-shell" }
-vn-sys = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.2", package = "vn-sys" }
+vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-core" }
+vn-doc = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-doc" }
+vn-media = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-media" }
+vn-net = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-net" }
+vn-pdf = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-pdf" }
+vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-platform" }
+vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-ui" }
+vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-shell" }
+vn-sys = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.3", package = "vn-sys" }
 
 anyhow = "1.0"
 directories = "6.0"
