@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<!-- impeccable-disable overused-font: Inter is the application's bundled typeface, not a web choice -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processar — propostas de formatação (mockup)</title>
+<style>
+  @font-face{font-family:Inter;src:url("../../assets/fonts/Inter-Regular.ttf");font-weight:400;font-display:swap}
+  @font-face{font-family:Inter;src:url("../../assets/fonts/Inter-SemiBold.ttf");font-weight:600;font-display:swap}
+  :root{
+    --bg:#f7f8fa; --surface:#fff; --surface-2:#fbfcfd; --surface-3:#f1f5f9;
+    --border:#e2e8f0; --border-2:#cbd5e1;
+    --text:#0f172a; --text-2:#334155; --text-3:#536074; --text-4:#5b6779;
+    --accent:#0f766e; --accent-2:#115e59; --accent-bg:#ecfdf5; --accent-border:#99f6e4;
+    --warn:#b45309; --warn-bg:#fffbeb; --warn-border:#fde68a;
+    --ui:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;
+    --mono:"Cascadia Mono","JetBrains Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--ui);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1240px;margin:0 auto;padding:34px 30px 40px}
+  .head{display:flex;align-items:flex-end;gap:16px;margin-bottom:6px}
+  .head h1{margin:0;font-size:26px;font-weight:600;letter-spacing:-.025em}
+  .head .grow{flex:1}
+  .kicker{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+  .lead{margin:6px 0 0;max-width:74ch;color:var(--text-3);font-size:13px}
+  .legend{display:flex;gap:8px;align-items:center;margin:18px 0 14px;flex-wrap:wrap;color:var(--text-4);font-size:12px}
+  .legend b{color:var(--text-2);font-weight:500}
+  .band{display:flex;align-items:center;gap:10px;margin:22px 0 10px}
+  .band .micro{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text-4)}
+  .band .rule{flex:1;height:1px;background:var(--border)}
+  .band .why{color:var(--text-4);font-size:12px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media (max-width:1080px){.grid{grid-template-columns:repeat(2,1fr)}}
+  .card{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .card.rec{border-color:var(--accent-border);background:linear-gradient(180deg,var(--accent-bg),var(--surface) 62%)}
+  .card .n{font-family:var(--mono);font-size:11px;color:var(--text-4)}
+  .card h2{margin:0;font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+  .card p{margin:0;color:var(--text-3);font-size:12px;line-height:1.5}
+  .card .fix{margin-top:auto;padding-top:8px;border-top:1px solid var(--border);color:var(--text-4);font-size:11.5px;line-height:1.45}
+  .card .fix b{color:var(--text-2);font-weight:500}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
+  .chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;border:1px solid var(--border-2);color:var(--text-3);font-size:11px;background:var(--surface)}
+  .chip.now{border-color:var(--accent-border);background:var(--accent-bg);color:var(--accent-2);font-weight:600}
+  .chip.later{border-color:var(--warn-border);background:var(--warn-bg);color:var(--warn)}
+  .chip.grand{border-color:var(--border-2);color:var(--text-4);background:var(--surface-3)}
+  .foot{margin-top:26px;padding-top:14px;border-top:1px solid var(--border);color:var(--text-4);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
+  .foot b{color:var(--text-2);font-weight:500}
+  .foot .grow{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <div class="kicker">Processar · modelo</div>
+      <h1>Formatação: dois pedidos e dez propostas</h1>
+    </div>
+    <span class="grow"></span>
+    <span class="chip">mockup · nada implementado</span>
+  </div>
+  <p class="lead">
+    Os dois primeiros são o que foi pedido — alinhamento e o espaço entre pontos — e estão no
+    mockup da página. Os outros dez são a proposta: cada um fecha um defeito que o
+    <b>docs/PDF-ENGINE.md</b> já regista, ou completa o par que o primeiro deixou a meio.
+  </p>
+
+  <div class="legend">
+    <b>Esforço</b>
+    <span class="chip now">agora · um campo que já existe</span>
+    <span class="chip later">a seguir · mexe no layout</span>
+    <span class="chip grand">grande · mexe no motor</span>
+    <span>·</span>
+    <span>«fecha» é o defeito documentado que o controlo resolve</span>
+  </div>
+
+  <div class="band">
+    <span class="micro">Pedido</span><span class="rule"></span>
+    <span class="why">os dois que a página passa a mostrar</span>
+  </div>
+  <div class="grid">
+    <section class="card rec">
+      <span class="n">01</span>
+      <h2>Alinhamento</h2>
+      <p>Três botões — esquerda, centro, direita — para o corpo e os itens de lista. A esquerda
+         fica por omissão, que é o que o motor já faz hoje.</p>
+      <div class="chips"><span class="chip later">a seguir · mexe no layout</span></div>
+      <div class="fix"><b>Novo no motor:</b> o <code>Scale</code> troca <code>justify: bool</code>
+        por um <code>Align</code>; o <code>break_paragraph</code> passa a alinhar as linhas em
+        vez de só as justificar.</div>
+    </section>
+    <section class="card rec">
+      <span class="n">02</span>
+      <h2>Entre pontos</h2>
+      <p>O intervalo entre itens de uma lista, em pontos. Hoje está fixo em <b>3 pt</b> dentro do
+         <code>list()</code>, e não é a entrelinha: a entrelinha muda as linhas <i>dentro</i> de
+         um item.</p>
+      <div class="chips"><span class="chip now">agora · um campo que já existe</span></div>
+      <div class="fix"><b>Um número</b> no <code>Scale</code> (<code>item_gap</code>) e um
+        <code>slider</code> na página; o <code>3.0</code> deixa de estar escrito no código.</div>
+    </section>
+    <section class="card">
+      <span class="n">03</span>
+      <h2>Espaço entre parágrafos</h2>
+      <p>O intervalo depois de cada parágrafo. Vem do modelo (<code>para_pt</code>: 6,0 no Fólio,
+         5,0 no Relatório) e não se pode mudar na página.</p>
+      <div class="chips"><span class="chip now">agora · um campo que já existe</span></div>
+      <div class="fix"><b>Completa o par</b> do «entre pontos»: um muda dentro da lista, o outro
+        entre blocos.</div>
+    </section>
+    <section class="card">
+      <span class="n">04</span>
+      <h2>Espaço antes dos títulos</h2>
+      <p>Quanto ar fica acima de um título. O modelo tem <code>h1_before</code>,
+         <code>h2_before</code> e <code>h3_before</code>; só o do segundo nível chega ao
+         <code>Scale</code>.</p>
+      <div class="chips"><span class="chip now">agora · um campo que já existe</span></div>
+      <div class="fix"><b>Fecha:</b> um título encostado ao parágrafo que o precede.</div>
+    </section>
+  </div>
+
+  <div class="band">
+    <span class="micro">A seguir</span><span class="rule"></span>
+    <span class="why">cada um fecha um defeito que o engine doc já regista</span>
+  </div>
+  <div class="grid">
+    <section class="card">
+      <span class="n">05</span>
+      <h2>Cabeçalho e rodapé correntes</h2>
+      <p>O título no cabeçalho, «3 de 12» no rodapé, e onde cada um se alinha. Hoje a mobília da
+         página é o número sozinho.</p>
+      <div class="chips"><span class="chip later">a seguir · mexe no layout</span></div>
+      <div class="fix"><b>Fecha:</b> «a mobília da página é só o número» — a maior parte dos
+        <b>6,38 %</b> do diff do README.</div>
+    </section>
+    <section class="card">
+      <span class="n">06</span>
+      <h2>Largura das colunas</h2>
+      <p>Colunas iguais hoje: uma célula longa (um caminho, um URL) entra na coluna seguinte.
+         Passa a medir o conteúdo e a distribuir com um mínimo.</p>
+      <div class="chips"><span class="chip later">a seguir · mexe no layout</span></div>
+      <div class="fix"><b>Fecha:</b> «equal table columns» no PDF-ENGINE.md, visível em qualquer
+        tabela com um caminho.</div>
+    </section>
+    <section class="card">
+      <span class="n">07</span>
+      <h2>Hifenização</h2>
+      <p>Um interruptor, e uma palavra comprida passa a partir-se com hífen em vez de transbordar
+         da medida.</p>
+      <div class="chips"><span class="chip grand">grande · mexe no motor</span></div>
+      <div class="fix"><b>Fecha:</b> «a hifenização está ausente». Precisa de um dicionário por
+        língua — é o único desta lista que traz dados, não código.</div>
+    </section>
+    <section class="card">
+      <span class="n">08</span>
+      <h2>Justificado (4.º botão)</h2>
+      <p>O Fólio justifica o corpo por omissão. Ao adoptar os três botões, o justificado tem de
+         continuar a existir, senão o Fólio perde o que o define.</p>
+      <div class="chips"><span class="chip now">agora · um campo que já existe</span></div>
+      <div class="fix"><b>Não é novo:</b> já é o <code>flow.justified</code> de hoje — só passa a
+        ser uma quarta opção em vez de um valor por modelo.</div>
+    </section>
+  </div>
+
+  <div class="band">
+    <span class="micro">Não agora</span><span class="rule"></span>
+    <span class="why">vale a pena dizer que não, e porquê</span>
+  </div>
+  <div class="grid">
+    <section class="card">
+      <span class="n">09</span>
+      <h2>Recuo da primeira linha</h2>
+      <p>Convenção de livro: a primeira linha de um parágrafo recua e o espaço entre parágrafos
+         desaparece. É uma escolha de estilo, e o modelo já fixa o outro lado.</p>
+      <div class="chips"><span class="chip grand">grande · mexe no motor</span></div>
+      <div class="fix"><b>Porquê não:</b> obriga a primeira linha a ter uma medida menor no
+        <code>break_paragraph</code> — o mesmo sítio que o alinhamento mexe. Um de cada vez.</div>
+    </section>
+    <section class="card">
+      <span class="n">10</span>
+      <h2>Marcador e recuo da lista</h2>
+      <p>Escolher o glifo (•, –, ◦) e o recuo do marcador. Hoje é <code>•</code> e
+         <b>18 pt</b>, escritos no <code>list()</code>.</p>
+      <div class="chips"><span class="chip now">agora · um campo que já existe</span></div>
+      <div class="fix"><b>Porquê não agora:</b> o recuo e o «entre pontos» são o mesmo número para
+        quem está a olhar para a página; dois controlos a fazer o mesmo confundem.</div>
+    </section>
+    <section class="card">
+      <span class="n">11</span>
+      <h2>Duas colunas</h2>
+      <p>O ensaio em duas colunas, como uma revista. O layout inteiro é de uma coluna, do
+         <code>measure()</code> ao índice.</p>
+      <div class="chips"><span class="chip grand">grande · mexe no motor</span></div>
+      <div class="fix"><b>Porquê não:</b> é um segundo motor de páginas, não um controlo. Se
+        alguma vez acontecer, é um modelo novo — «Revista» — e não um botão.</div>
+    </section>
+    <section class="card">
+      <span class="n">12</span>
+      <h2>Pré-visualização fiel</h2>
+      <p>O que está na terceira coluna é um desenho à mão, não o PDF. Ligá-la ao <code>Layout</code>
+         real dá a única prova que interessa: o que vai sair.</p>
+      <div class="chips"><span class="chip later">a seguir · mexe no layout</span></div>
+      <div class="fix"><b>É o controlo que torna os outros onze honestos:</b> um botão de
+        alinhamento que não se vê na pré-visualização é um botão em que se acredita.</div>
+    </section>
+  </div>
+
+  <div class="foot">
+    <span><b>Ordem que recomendo:</b> 01 · 02 · 08 · 03 · 04 (a página e o que ela já pode
+      mostrar) → 12 (a pré-visualização a sério) → 05 · 06 → 07.</span>
+    <span class="grow"></span>
+    <span>vn-personal 0.1.7 · dev</span>
+  </div>
+</div>
+</body>
+</html>
