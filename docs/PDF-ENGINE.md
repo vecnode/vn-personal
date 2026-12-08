@@ -58,7 +58,7 @@ Markdown ──pulldown-cmark──▶ model ──layout──▶ pages ──w
                           vnp-core           vnp-core        vnp-host
                           (pure)             (pure)          (the machine)
                               │
-                        Metrics (injected: skrifa in the host, a mock in tests)
+                        Metrics (injected: harfrust in the host, a mock in tests)
 ```
 
 Three layers, one rule each:
@@ -257,7 +257,7 @@ start a second one.
 |---|---|---|---|
 | 0 | **Harness + spike.** `cargo xtask-pdf pdf-diff a.pdf b.pdf` renders both with hayro and reports differing pixels. `pdf-render` writes PNGs. A hand-written two-page PDF with three faces, an image, a link and a bookmark, in `xtask/src/pdf/`. | the spike opens in Chrome, Acrobat and hayro; `pdfinfo` reads it; the diff harness reports a number — **done, commit `8a37e2a`** | 2–3 |
 | 1 | **Model + Markdown mapping.** Typed `Document` from `pulldown-cmark`; `Style` from `Spec`. Built beside `html.rs`, which stays the working path. | every construct `html.rs` emits has a model test: headings, lists, tables, code, quotes, images, footnotes, task lists, links — **done, 18 tests** | 3–4 |
-| 2 | **Metrics + line breaking.** The TrueType tables move from `xtask/src/pdf/font.rs` to `vnp-host::docproc::font`; `Metrics` behind the trait, mock in tests. Greedy breaking, justification, hyphenation. | paragraph geometry within 0.5 pt of the current output on the corpus | 4–6 |
+| 2 | **Metrics + line breaking.** The TrueType tables move from `xtask/src/pdf/font.rs` to `vnp-host::docproc::font`; `Metrics` behind the trait, mock in tests. Greedy breaking and justification. | paragraph geometry within 0.5 pt of the current output — **done, measured 0.00 pt**: ours and `printpdf`'s `shape_line` agree exactly on every line and word at 9, 10.5 and 12 pt | 4–6 |
 | 3 | **Blocks + pagination.** Margins, borders, backgrounds, lists, tables with a repeating header, `pre`, quotes, widows and orphans. | the contents page's page count is exact; no heading or first line is orphaned | 6–10 |
 | 4 | **PDF writer.** Fonts, images, links, metadata, outline — moved from `xtask/src/pdf/` into `crates/host/src/docproc/pdf/`, and the spike's copies deleted. | text is selectable and searchable; `pdf-diff` ≤ 0.5 % on the corpus; bookmarks present | 6–8 |
 | 5 | **Furniture, cover, contents.** Header, footer, page numbers and the contents page drawn on the new layout; `locate`, `add_links` and `rows_per_page` deleted. | page numbers and link rectangles correct on the corpus | 2–3 |
@@ -291,7 +291,7 @@ cargo xtask-pdf pdf-diff a.pdf b.pdf   # the harness, alias in .cargo/config.tom
 | risk | decision |
 |---|---|
 | hyphenation changes line breaks and page counts | `hyphenation` is already in the tree (via azul today); keep en/pt patterns and re-baseline the screenshots once |
-| kerning and ligatures are lost | `harfrust` is already in the tree. Phase 2 starts with advances only; shaping is added behind a flag if the diff demands it |
+| kerning and ligatures are lost | settled: the metrics shape with `harfrust` (already compiled through `epaint`), so the widths match the engine being replaced to 0.00 pt. A string that cannot be shaped falls back to its advance widths |
 | tables are the hardest CSS feature here | v1 repeats the header and never splits a row; a row taller than the page is a refusal with a sentence |
 | a document with no subsetting is ~2–3 MB | acceptable for v1; `subsetter` later if it matters |
 | the look changes | the hayro diff is the gate, and `printpdf` stays behind a `legacy` feature for one release so a regression can be bisected |

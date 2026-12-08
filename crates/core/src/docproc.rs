@@ -7,6 +7,7 @@
 
 mod template;
 
+pub mod layout;
 pub mod model;
 
 pub use template::{Field, Flow, Frame, Furniture, Palette, Spec, Template, Typeface, hex_rgb};
