@@ -20,14 +20,12 @@ vn-pdf = { workspace = true }
 hayro = { workspace = true }
 image = { workspace = true }
 pulldown-cmark = { workspace = true }
+miniz_oxide = { workspace = true }
 rustls = { workspace = true }
 rustls-rustcrypto = { workspace = true }
 webpki-roots = { workspace = true }
 url = { workspace = true }
-scraper = { workspace = true }
-m3u8-rs = { workspace = true }
 harfrust = { workspace = true }
-flate2 = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 sysinfo = { workspace = true }

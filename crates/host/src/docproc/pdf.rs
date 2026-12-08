@@ -9,10 +9,7 @@
 //! once, here.
 
 use std::collections::BTreeMap;
-use std::io::Write as _;
 
-use flate2::Compression;
-use flate2::write::ZlibEncoder;
 use vnp_core::docproc::layout::{Face, Frame, Layout, Link, Page, Rect};
 
 use super::font::{Faces, Font};
@@ -150,9 +147,7 @@ pub struct Metadata {
 
 /// Compress a stream with zlib, which is what `/FlateDecode` reads.
 fn deflate(data: &[u8]) -> Vec<u8> {
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
-    let _ = encoder.write_all(data);
-    encoder.finish().unwrap_or_else(|_| data.to_vec())
+    miniz_oxide::deflate::compress_to_vec_zlib(data, 6)
 }
 
 /// Write the document.

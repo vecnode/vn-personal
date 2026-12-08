@@ -93,9 +93,10 @@ The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
 - **Converter.** `pulldown-cmark` parses the Markdown into a typed document, the layout in
   `vnp-core` places it and the writer in `vnp-host` produces the PDF, through a sibling
   temporary file and a rename. No shell, no TeX, no pandoc, no HTML and no system font.
-- **Downloader.** The extraction is Rust: `scraper` finds a media element, `m3u8-rs` reads
-  an HLS playlist, and the bytes go to a temporary file that is renamed when complete. A
-  page that needs JavaScript, a signature or DRM is reported, not guessed.
+- **Downloader.** The extraction is Rust: the page's media tags and the HLS playlist are
+  read by small in-house scanners rather than an HTML tree or a playlist crate, and the
+  bytes go to a temporary file that is renamed when complete. A page that needs JavaScript,
+  a signature or DRM is reported, not guessed.
 - **Port scan.** `vnp-host::net` opens a TCP connection to each port itself; a subnet sweep
   keeps to the common ports and a single host gets every port. RustScan is no longer a
   dependency.
