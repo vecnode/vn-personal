@@ -244,18 +244,24 @@ start a second one.
 
 | phase | work | exit criterion | days |
 |---|---|---|---|
-| 0 | **Harness + spike.** `cargo xtask-pdf pdf-diff a.pdf b.pdf` renders both with hayro and reports differing pixels. `pdf-render` writes PNGs. A hand-written two-page PDF with three faces, an image, a link and a bookmark, in `xtask/src/pdf/`. | the spike opens in Chrome, Acrobat and hayro; `pdfinfo` reads it; the diff harness reports a number | 2–3 |
-| 1 | **Model + Markdown mapping.** Typed `Document` from `pulldown-cmark`; `Style` from `Spec`; delete `html.rs` and the CSS. | every existing `docproc` test ported to the model; `html.rs` deleted; nothing in `vnp-core` builds a string of HTML | 3–4 |
-| 2 | **Metrics + line breaking.** `skrifa`-backed `Metrics` in the host, mock in tests. Greedy breaking, justification, hyphenation. | paragraph geometry within 0.5 pt of the current output on the corpus | 4–6 |
+| 0 | **Harness + spike.** `cargo xtask-pdf pdf-diff a.pdf b.pdf` renders both with hayro and reports differing pixels. `pdf-render` writes PNGs. A hand-written two-page PDF with three faces, an image, a link and a bookmark, in `xtask/src/pdf/`. | the spike opens in Chrome, Acrobat and hayro; `pdfinfo` reads it; the diff harness reports a number — **done, commit `8a37e2a`** | 2–3 |
+| 1 | **Model + Markdown mapping.** Typed `Document` from `pulldown-cmark`; `Style` from `Spec`. Built beside `html.rs`, which stays the working path. | every construct `html.rs` emits has a model test: headings, lists, tables, code, quotes, images, footnotes, task lists, links | 3–4 |
+| 2 | **Metrics + line breaking.** The TrueType tables move from `xtask/src/pdf/font.rs` to `vnp-host::docproc::font`; `Metrics` behind the trait, mock in tests. Greedy breaking, justification, hyphenation. | paragraph geometry within 0.5 pt of the current output on the corpus | 4–6 |
 | 3 | **Blocks + pagination.** Margins, borders, backgrounds, lists, tables with a repeating header, `pre`, quotes, widows and orphans. | the contents page's page count is exact; no heading or first line is orphaned | 6–10 |
-| 4 | **PDF writer.** Fonts, images, links, metadata, outline — moved from `xtask/src/pdf/` into `crates/host/src/docproc/pdf/`. | text is selectable and searchable; `pdf-diff` ≤ 0.5 % on the corpus; bookmarks present | 6–8 |
+| 4 | **PDF writer.** Fonts, images, links, metadata, outline — moved from `xtask/src/pdf/` into `crates/host/src/docproc/pdf/`, and the spike's copies deleted. | text is selectable and searchable; `pdf-diff` ≤ 0.5 % on the corpus; bookmarks present | 6–8 |
 | 5 | **Furniture, cover, contents.** Header, footer, page numbers and the contents page drawn on the new layout; `locate`, `add_links` and `rows_per_page` deleted. | page numbers and link rectangles correct on the corpus | 2–3 |
-| 6 | **Cutover.** Remove `printpdf`, update `THIRD-PARTY-NOTICES.md`, `ARCHITECTURE.md`, `AGENTS.md` and the CI note. | `cargo xtask ci` green; 381 → ~323 crates; cold build ~35–40 s | 1–2 |
+| 6 | **Cutover.** Remove `printpdf`, `html.rs` and the CSS strings; update `THIRD-PARTY-NOTICES.md`, `ARCHITECTURE.md`, `AGENTS.md` and the CI note. | `cargo xtask ci` green; 381 → ~323 crates; cold build ~35–40 s | 1–2 |
 
 Total: 24–36 development days.
 
-Phase 0 lives in `xtask` because it is a spike; Phase 4 moves it into `vnp-host`, where the
-writer belongs, and deletes the copy. The diff harness stays in `xtask` for good.
+**Phases 1–5 are additive.** The window keeps converting documents at every commit on
+`dev`, so the old path stays live until the cutover: `html.rs`, the CSS and `printpdf` are
+deleted at Phase 6, not before. A phase that only adds code is a phase that cannot leave
+`main` unable to convert. The one exception is the font tables, which move in Phase 2 and
+leave a copy in `xtask` for the spike until Phase 4 deletes it.
+
+Phase 0 lived in `xtask` because it was a spike; Phase 4 moves the writer into `vnp-host`,
+where it belongs. The diff harness stays in `xtask` for good.
 
 ### Where the harness lives, and why it is a feature
 
