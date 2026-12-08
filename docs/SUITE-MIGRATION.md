@@ -1,6 +1,6 @@
 # Moving the modules into the suite
 
-**Status: proposed.** The table measurement (0.3.8) proved the pipeline works: a change in
+**Status: step 1 (the pure half) shipped in 0.3.9.** The table measurement (0.3.8) proved the pipeline works: a change in
 `vecnode/vn-core`, a tag, and a pin bump here, with both gates green. This file is the plan for
 the rest, and it needs your agreement on one thing before any code moves: **what counts as "the
 suite" and what is still this application**.
@@ -96,6 +96,15 @@ stay — the test is whether a second application would want them.
 - **A version bump on every move.** The suite releases all crates together, so `0.4.0` should be
   the release that carries `vn-doc`, not one crate at a time.
 
+## What has shipped
+
+- **vn-core 0.3.8** - `widgets::table` measures its cells; the columns follow their content.
+- **vn-core 0.3.9** - `vn-doc` holds the model, the layout, the templates, the specimen and
+  the options, with their 68 tests. It is in the suite's purity audit.
+- **vn-personal 1d726a7** - the engine is imported from `vn-doc`; `vnp_core::docproc` is a
+  facade that re-exports it, so no page changed. `pulldown-cmark` left this crate with the
+  parser, and the core's tests went from 100 to 32 - which is exactly what moved.
+
 ## The next thing I would do
 
 Start step 1 with the **pure half only** — `model`, `layout`, `template`, `specimen`, `options`,
@@ -103,4 +112,7 @@ and their tests — and leave the writer behind for a second commit. That half h
 assets and no fonts, so it proves the split without dragging the writer's asset story along, and
 `vnp-host` keeps converting through it while the writer waits.
 
-That is one suite tag (`0.3.9`), one pin bump, and then the writer follows in `0.4.0`.
+That step is done. The writer follows in `0.4.0`: `font`, `outline`, `pdf` and the Markdown
+converter in `vnp-host`, with the bundled faces, because the writer measures with the same
+files the window draws with. After it lands, `vnp_core::docproc`'s facade can go: the pages
+import `vn_doc` directly, and this crate keeps only the report and the prompt.
