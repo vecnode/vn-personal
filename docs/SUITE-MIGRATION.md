@@ -1,138 +1,112 @@
 # Into the suite
 
-**Status: 0.3.9 is released; the PDF writer is the next step (0.4.0).** This file is the handoff:
-what has moved, what the suite still lacks, what 0.4.0 is now that the writer's shape is known,
-and the things that are half done.
+**Status: suite 0.3.10 released; the PDF writer is the next step (0.4.0).** This file is the
+handoff: what the suite already owns, what it genuinely lacks, the 0.4.0 seam, the duplications
+worth collapsing, and what is half done.
 
 ## Where things stand
 
 | | |
 |---|---|
-| Suite release | **vn-core 0.3.9**, published, with `vn-core-0.3.9-universal.zip` and `SHA256SUMS.txt` |
-| Suite `main` and `dev` | both `91ef589` — identical, no `backup/*` branches left |
-| Suite tag | `v0.3.9` → `91ef589`, which is on `main` |
-| This application | `dev` at `17edbea`, resolving the suite at `91ef589d` |
-| In the suite now | `vn-doc`: model, layout, template, options, specimen — 68 tests, **pure** (in the audit) |
-| Also in 0.3.9 | `vn-ui::widgets::table` measures its cells instead of sharing the room equally |
+| Suite release | **vn-core 0.3.10** (0.3.9 was the first with `vn-doc`) |
+| Suite `main` and `dev` | `662dd5d` — identical |
+| This application | `dev` at `857567a`, resolving the suite at `v0.3.10` |
+| In the suite now | `vn-doc` (pure, 68 tests), a table that measures, `widgets::switch` and `widgets::slider`, a gate that documents, a written release procedure |
 
-`v0.3.8` was tagged and withdrawn: the release job refuses a tag that is not on `main`, the ruleset
-allows squash merges only, and a squash produces a new commit — so a tag cut on `dev` can never be
-released. Its one change folded into 0.3.9. **Release procedure from now on: merge the PR
-(squash), then tag `main`'s commit, then push the tag.**
+Release procedure, now in the suite's `AGENTS.md`: squash the pull request into `main`, tag
+`main`'s own commit, push the tag, reset `dev` to `main`. A tag cut on `dev` can never be released.
 
-## What the suite has, and what it lacks
+## Correction: what the suite already had
 
-| Crate | Has | Lacks, for vn-personal |
+The previous version of this file said `vn-platform` lacked a runner and an instance lock, `vn-net`
+lacked connectivity, and the suite had no Ollama client. **All three were wrong.** The suite has
+them; this repository keeps its own copies in front of them.
+
+| Crate | Already has | This repository uses its own |
 |---|---|---|
-| `vn-core` | log, time, bytes, notice, output | — |
-| `vn-doc` | Markdown → blocks → pages, templates, options, specimen | **the PDF writer, the faces, the book assembly** (0.4.0) |
-| `vn-pdf` | a reader: bytes → pages of text | nothing needed |
-| `vn-platform` | paths, open, atomic store, archive | a **cancellable command runner**, a **single-instance lock** |
-| `vn-net` | the release installer's network | **the port scan and the connectivity check** |
-| `vn-ui` | theme, widgets, icons, fonts, modal, charts, canvas | a **switch and a slider**, and a **`Layout` painter** for document previews |
-| `vn-sys` | disks, networks, kernel | a **device inventory** (peripherals) |
-| — | — | **`vn-media`**: the downloader, the media rules, the probe |
-| — | — | **an Ollama client** (only if a second application wants one) |
+| `vn-core` | `Load`, `Notice`, `Tone`, `JobId`, `JobOutcome`, `JobRow`, `Progress`, `LogEntry`, `bytes`, `time`, `search`, `text`, `output` | `vnp_core::state` re-declares `Load`, `Notice`, the job rows |
+| `vn-platform` | `instance` (`InstanceGuard`, `request_wake`), `runner` (capture, streaming, kill, `hide_console`), `open`, `paths`, `store`, `git`, `walk`, `watch`, `autostart`, `detect`, `elevation`, `docker`, `hash`, `log`, `power` | `host/instance.rs` and `host/runner.rs` are thin `anyhow` adapters — **already delegating**; `host/browser.rs` is a policy over `open` |
+| `vn-net` | `http::Client`, `download`, `connectivity`, `ollama::{Client, Model, Message, ChatReply}`, `github::{Repo, Release, Asset}`, `cache`, `install`, `local_server` | `host/ollama.rs`, `host/connectivity.rs`, `host/github.rs` — four clients where the suite has one |
+| `vn-ui` | theme, widgets, icons, fonts, modal, chart, screen, brand, labels; **switch and slider since 0.3.10** | nothing for these |
+| `vn-sys` | `Facts`, `disks`, `networks`, `kernel_version` | `host/sys.rs` wraps it |
+| `vn-pdf` | the reader: bytes → pages of text | `host/reader.rs` is a policy over it (resolve inside `library/`, cap the page) |
+| `vn-doc` | Markdown → blocks → pages, templates, options, specimen | `host/docproc` adds the writer and the file work |
 
-## The revised 0.4.0 — and why it is smaller than planned
+## The real gaps — five
 
-The plan said `vn-doc` would stop being pure when the writer arrived, and move out of the purity
-audit. Reading the writer first changes that:
+| # | Gap | Where it goes | Size |
+|---|---|---|---|
+| 1 | **The PDF writer, the faces and the book assembly** | `vn-doc` | 0.4.0 — one day |
+| 2 | **The media downloader**: HTML `<video>` scanning, HLS playlists, the naming and cap rules | **`vn-media`**, on `vn_net::http` | one day |
+| 3 | **The link probe**: `Range` + the ISO-BMFF atom walk | **`vn-media`** | half a day, after 2 |
+| 4 | **A `Layout` painter**: draw a laid-out document with egui | `vn-ui` or `vn-doc-egui` | half a day |
+| 5 | **The port scan** and **a device inventory** | `vn-net`, `vn-sys` | half a day each |
 
-- `pdf::render(...)` returns **`Vec<u8>`**. It writes no file.
-- `font.rs` reads its faces with **`include_bytes!`** and shapes with `harfrust`. No file, no system
-  font lookup.
-- The only I/O in `vnp-host::docproc` is *around* the engine: walking folders, reading Markdown,
-  decoding images, probing the output folder, writing the bytes through a temp file.
+Nothing else is missing. Everything on the previous "lacks" list that is not in this table is
+already in the suite.
 
-So **`vn-doc` stays pure, and there is no second crate.** 0.4.0 adds four modules to it:
+## The duplications to collapse
 
-| From `crates/host/src/docproc/` | To `vn-doc` | Needs |
-|---|---|---|
-| `font.rs` — the three faces, metrics, kerning | `font.rs` | `harfrust` (new workspace dep) |
-| `outline.rs` — front matter, heading numbering | `outline.rs` | — |
-| `pdf.rs` — `Layout` → bytes | `pdf.rs` | `miniz_oxide` (already a suite dep) |
-| `docproc.rs`'s `compose` — parts → `Layout` + metadata | `convert.rs` | — |
+This is the "abstract here so vn-personal uses it" work, and it is worth more than a new crate:
 
-**The seam** is one call each way, and the app keeps every path:
+1. **`host/ollama.rs`** (12 KB) against `vn_net::ollama`. Compare the two clients: streaming
+   NDJSON, the model list, the error shape. If the suite's is enough, the app's is deleted.
+2. **`host/connectivity.rs`** against `vn_net::connectivity`. The app's adds three TCP probes and
+   the adapter list; the suite has `check(host, port, timeout)` and `Reachability`. Decide whether
+   the extra belongs in `vn-net` or only in the app.
+3. **`host/github.rs`** against `vn_net::github`. The app backs up repositories; the suite models
+   `Repo`, `Release`, `Asset`. Same question.
+4. **`vnp_core::state`** against `vn_core::{Load, Notice, JobRow}`. `state.rs` mixes the
+   application's state (`LibraryState`, `DownloadsState`) with generic vocabulary that the suite
+   already declares.
+
+Collapsing these is mechanical but needs a diff of behaviour before a deletion: a client that
+looks the same may differ in timeouts or in how it reports a failure.
+
+## The 0.4.0 seam
+
+The writer turned out to be **pure** — `pdf::render(...)` returns `Vec<u8>`, the faces are
+`include_bytes!`, and the only I/O in `vnp-host::docproc` is around the engine. So `vn-doc` stays
+in the purity audit and there is no second crate. Four modules move: `font` (needs `harfrust`),
+`outline`, `pdf` (needs `miniz_oxide`, already a suite dependency) and the assembly as `convert`.
 
 ```rust
-// the application reads and measures; the engine decides nothing about files
-let parts: Vec<Prepared> = read_and_measure(&sources)?;      // vnp-host
-let book = vn_doc::convert::compose(&parts, &options)?;       // pure
+let parts = read_and_measure(&sources)?;                        // vnp-host, I/O
+let book  = vn_doc::convert::compose(&parts, &options)?;        // pure
 let bytes = vn_doc::pdf::render(&book.layout, &book.frame, &book.fonts, &book.images, &book.metadata);
-write_atomically(&output, &bytes)?;                           // vnp-host
+write_atomically(&output, &bytes)?;                             // vnp-host, I/O
 ```
 
-**One guarantee worth stating:** the suite's three font files are **byte-identical** to this
-repository's (same SHA-256). The writer measures with the same bytes the window draws with, so the
-move cannot change a single PDF — the corpus harness is the proof, and it travels with the writer.
-
-**Two things the writer needs that the plan did not mention:**
-
-- `image` stays here. `pdf::Image { width, height, rgb }` is already the input type, so the app keeps
-  decoding and `vn-doc` gains no image dependency.
-- `vnp-core::docproc`'s facade is what makes this cheap: after 0.4.0 the pages can import `vn_doc`
-  directly and the facade shrinks to `ConvertReport`, `ConvertedFile` and `FolderPrompt`.
-
-## The inventory: every module, and where it belongs
-
-| Module today | Destination | Why |
-|---|---|---|
-| `core/docproc::{model, layout, template, specimen, options}` | `vn-doc` | **done (0.3.9)** |
-| `host/docproc::{font, outline, pdf}` + `compose` | `vn-doc` | 0.4.0 — pure, byte-identical output |
-| `host/docproc` discovery, reading, image decode, write | stays | paths are the application's policy |
-| `host/media.rs`, `core/downloads.rs` | **`vn-media`** | the security-sensitive one: one address check, one cap, one naming rule |
-| the probe (not written) | **`vn-media`** | same rules as a download, by construction |
-| `ui/switch.rs` (switch + slider) | `vn-ui` | two widgets every suite application draws |
-| `ui/preview.rs` (a `Layout` drawn with egui) | **`vn-doc-egui`** or `vn-ui` | an invoice preview is the same job |
-| `host/runner.rs` (cancel kills the group) | `vn-platform` | an application that spawns a process must not be the only one that knows how to stop it |
-| `host/instance.rs` (single window) | `vn-platform` | same |
-| `host/net.rs` (port scan), `connectivity.rs` | `vn-net` | the suite already owns the network |
-| `host/peripherals.rs` | `vn-sys` | it is a machine fact |
-| `host/ollama.rs` | **`vn-ai`** — only if a second app wants it | otherwise it is this app's client |
-| `host/reader.rs` | stays | it is a policy over `vn-pdf`: resolve inside `library/`, cap the page |
-| `core/settings.rs` | stays | `config.toml`'s shape is this product's |
-| `core/state.rs`, `core/tasks.rs` | stays, minus the generic half | `Load`, `Notice`, `JobRow` are UI vocabulary |
-| `ui/actions.rs`, `ui/pages/*`, `ui/world.rs`, `ui/app.rs`, `apps/*` | stays | the pages, the worker, the window |
+The suite's three font files are **byte-identical** to this repository's, so the move cannot change
+a single PDF; the corpus harness travels with the code that proves it.
 
 ## Order
 
-1. **0.4.0** — the writer, as above. One suite tag, one pin bump, then delete the facade.
-2. **0.5.0** — `vn-media`: the downloader and the media rules. The probe is a second commit in the
-   same crate.
-3. **0.6.0** — the small ones, cheapest first: `vn-ui` switch/slider, `vn-platform` runner and
-   instance, `vn-net` scan, `vn-sys` peripherals.
-4. **Optional** — `vn-ai`, and the `Layout` painter.
+1. **0.4.0** — the writer, as above; then delete the `vnp_core::docproc` facade.
+2. **0.5.0** — `vn-media` (2), then the probe (3).
+3. **0.6.0** — the painter (4), the scan and the devices (5).
+4. **Alongside** — collapse the four duplications; each is its own pull request.
 
 ## Problems and half done things
 
-1. **The facade is temporary.** `vnp_core::docproc` re-exports `model`, `layout`, `specimen` and the
-   engine types. It is the reason no page changed in 0.3.9, and it is the first thing 0.4.0 deletes.
-2. **The suite's CI never documents a crate.** The 0.3.9 release was the first thing to run
-   `cargo doc -D warnings`, and it found two broken links. A `cargo doc --workspace --no-deps` step
-   belongs in `.github/workflows/ci.yml`.
-3. **The release procedure is not written down.** It is enforced by `release.yml` and cost an hour
-   today. One line in the suite's `AGENTS.md`.
-4. **07 hyphenation is untouched.** Designed in `mockups/processar-restantes.html` in two tiers:
-   a manual soft hyphen (no data, shippable now) and automatic hyphenation (a pattern table per
-   language, the one thing on that list that ships *data*).
-5. **The Transferências page is still the old one.** The inspector, the probe, the per-user folder
-   question and the open-feedback are designed in `mockups/transferencias.html` and
-   `docs/TRANSFERS.md`; only the "opening a file answers with a notice" part is implemented.
-6. **`assets/screenshots/processar.png` is from 0.1.5.** The page has gained four alignment chips,
+1. **The facade is temporary.** `vnp_core::docproc` re-exports the engine under the paths every
+   page imports. 0.4.0 deletes it.
+2. **The Transferências page is behind its mockup.** The inspector, the probe and the open-feedback
+   are designed in `docs/TRANSFERS.md` and `mockups/transferencias.html`; only "opening a file
+   answers with a notice" is implemented.
+3. **07 hyphenation is untouched.** Two tiers designed in `mockups/processar-restantes.html`: a
+   manual soft hyphen (no data, shippable now) and automatic hyphenation (a pattern table per
+   language — the one item that ships data).
+4. **The preview and the PDF use two shapers** — egui's fonts against `harfrust` over the same
+   bytes. They agree to within a fraction of a point. Once 0.4.0 lands, the preview can measure
+   through `vn_doc::font`, which removes the drift entirely.
+5. **`assets/screenshots/processar.png` is from 0.1.5** — the page has gained four alignment chips,
    three spacing sliders, two furniture switches and a real preview since.
-7. **`vnp-core::state` mixes two kinds of thing**: the application's state (`LibraryState`,
-   `DownloadsState`) and generic vocabulary (`Load`, `Notice`, `JobRow`). The generic half belongs
-   in the suite, and that is a `vnp-app` split nobody has drawn yet.
-8. **The preview measures with egui's fonts and the PDF with `harfrust`'s tables.** They agree
-   because the files are the same, but the two shapers are not one shaper; a line can differ by a
-   fraction of a point at the edge. The modal is a preview, not a proof.
-9. **The design board still marks 05 and 06 as "a seguir".** Both shipped (05 in this repository,
-   06 as `vn-ui` 0.3.8); the sheet is a record of the decision, not of the state.
-10. **`docs/PDF-ENGINE.md`'s "321 crates"** was corrected to 476 today; the historical 381 → 321 line
-    stays because it describes the 0.1.7 cutover at the time it happened.
-11. **The local suite gate needs `TMP`/`TEMP` inside the workspace** on Windows under this sandbox,
-    or `link.exe` fails with `LNK1104`. An environment quirk, not a repository problem.
-12. **`v0.3.8` never existed as a release.** This repository's log still has a commit titled "the
-    suite is v0.3.8" — history, not a claim about what shipped.
+6. **`vnp-core::state` mixes two kinds of thing** — the application's state and the suite's generic
+   vocabulary. See duplication 4.
+7. **The design board still marks 05 and 06 as "a seguir".** Both shipped: 05 here, 06 as
+   `vn-ui`'s measurement. The sheet records the decision, not the state.
+8. **The local suite gate needs `TMP`/`TEMP` inside the workspace** on Windows under this sandbox,
+   or `link.exe` fails with `LNK1104`. An environment quirk, not a repository problem.
+9. **`v0.3.8` never existed as a release.** This repository's log still has a commit titled "the
+   suite is v0.3.8" — history, not a claim about what shipped.
