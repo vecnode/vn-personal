@@ -7,6 +7,8 @@
 
 mod template;
 
+pub mod model;
+
 pub use template::{Field, Flow, Frame, Furniture, Palette, Spec, Template, Typeface, hex_rgb};
 
 use serde::{Deserialize, Serialize};

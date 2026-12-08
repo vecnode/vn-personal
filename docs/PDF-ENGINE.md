@@ -77,31 +77,42 @@ matching, because the document is not written by strangers: we build it.
 ## The model
 
 ```rust
+pub struct Document { pub blocks: Vec<Block> }
+
 pub enum Block {
     Paragraph(Vec<Inline>),
     Heading { level: u8, number: Option<String>, spans: Vec<Inline> },
-    List { ordered: bool, start: u64, items: Vec<Vec<Block>> },
+    List { ordered: bool, start: u64, items: Vec<Item> },
     Quote(Vec<Block>),
-    Code(String),
+    Code { text: String, language: Option<String> },
     Table { head: Vec<Vec<Inline>>, rows: Vec<Vec<Vec<Inline>>>, align: Vec<Align> },
     Rule,
-    Image { src: String, width_px: u32, height_px: u32 },
+    Image { src: String, alt: String, width_px: u32, height_px: u32 },
     PageBreak,
-    Contents { rows: Vec<(String, Option<usize>)> },
+    Footnote { label: String, blocks: Vec<Block> },
+    Html(String),
     Cover { title: String, subtitle: Option<String>, author: Option<String>, date: Option<String> },
+    Contents { rows: Vec<(String, Option<usize>)> },
 }
+
+pub struct Item { pub task: Option<bool>, pub blocks: Vec<Block> }
 
 pub enum Inline {
     Text { text: String, style: Style },
-    Code { text: String },
-    Link { spans: Vec<Inline>, url: String },
-    Image { src: String, width_px: u32, height_px: u32 },
+    Link { url: String, spans: Vec<Inline> },
+    Image { src: String, alt: String, width_px: u32, height_px: u32 },
+    Break,
+    Note(String),
 }
+
+pub struct Style { pub strong: bool, pub emphasis: bool, pub code: bool, pub strike: bool }
 ```
 
-Built straight from `pulldown_cmark` events. The extensions the converter already enables
-— tables, footnotes, task lists, strikethrough, smart punctuation — map one-to-one. No HTML
-string is produced, so there is no escaping step and no place for a `"` to end an attribute.
+Built straight from `pulldown_cmark` events. The extensions the converter already enables — tables,
+footnotes, task lists, strikethrough, smart punctuation — map one-to-one. No HTML string is produced, so
+there is no escaping step and no place for a `"` to end an attribute. Adjacent runs of one style merge into
+one run, and 64 levels of nesting is a refusal (`ModelError::TooDeep`), not a stack overflow. Raw HTML is
+kept as `Block::Html` and printed as text rather than silently dropped.
 
 `Style` is resolved data, not a selector: family, size, leading, colour, weight, slant,
 letter-spacing, case, align, background, padding, border, margins. It comes from the
@@ -245,7 +256,7 @@ start a second one.
 | phase | work | exit criterion | days |
 |---|---|---|---|
 | 0 | **Harness + spike.** `cargo xtask-pdf pdf-diff a.pdf b.pdf` renders both with hayro and reports differing pixels. `pdf-render` writes PNGs. A hand-written two-page PDF with three faces, an image, a link and a bookmark, in `xtask/src/pdf/`. | the spike opens in Chrome, Acrobat and hayro; `pdfinfo` reads it; the diff harness reports a number — **done, commit `8a37e2a`** | 2–3 |
-| 1 | **Model + Markdown mapping.** Typed `Document` from `pulldown-cmark`; `Style` from `Spec`. Built beside `html.rs`, which stays the working path. | every construct `html.rs` emits has a model test: headings, lists, tables, code, quotes, images, footnotes, task lists, links | 3–4 |
+| 1 | **Model + Markdown mapping.** Typed `Document` from `pulldown-cmark`; `Style` from `Spec`. Built beside `html.rs`, which stays the working path. | every construct `html.rs` emits has a model test: headings, lists, tables, code, quotes, images, footnotes, task lists, links — **done, 17 tests** | 3–4 |
 | 2 | **Metrics + line breaking.** The TrueType tables move from `xtask/src/pdf/font.rs` to `vnp-host::docproc::font`; `Metrics` behind the trait, mock in tests. Greedy breaking, justification, hyphenation. | paragraph geometry within 0.5 pt of the current output on the corpus | 4–6 |
 | 3 | **Blocks + pagination.** Margins, borders, backgrounds, lists, tables with a repeating header, `pre`, quotes, widows and orphans. | the contents page's page count is exact; no heading or first line is orphaned | 6–10 |
 | 4 | **PDF writer.** Fonts, images, links, metadata, outline — moved from `xtask/src/pdf/` into `crates/host/src/docproc/pdf/`, and the spike's copies deleted. | text is selectable and searchable; `pdf-diff` ≤ 0.5 % on the corpus; bookmarks present | 6–8 |
