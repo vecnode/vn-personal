@@ -4386,13 +4386,13 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vn-core"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 
 [[package]]
 name = "vn-doc"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "harfrust",
  "miniz_oxide 0.8.9",
@@ -4402,25 +4402,33 @@ dependencies = [
 
 [[package]]
 name = "vn-docker"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "vn-graph"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "serde",
  "vn-core",
 ]
 
 [[package]]
+name = "vn-media"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
+dependencies = [
+ "url",
+]
+
+[[package]]
 name = "vn-pdf"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "miniz_oxide 0.8.9",
 ]
@@ -4444,8 +4452,8 @@ dependencies = [
 
 [[package]]
 name = "vn-platform"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "command-group",
  "fs4",
@@ -4459,8 +4467,8 @@ dependencies = [
 
 [[package]]
 name = "vn-shell"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "eframe",
  "egui",
@@ -4472,8 +4480,8 @@ dependencies = [
 
 [[package]]
 name = "vn-sys"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "sysinfo",
  "vn-core",
@@ -4481,8 +4489,8 @@ dependencies = [
 
 [[package]]
 name = "vn-ui"
-version = "0.4.0"
-source = "git+https://github.com/vecnode/vn-core?tag=v0.4.0#3d026e15a7dd7deb8d4dfb1af761f96f1c1758fb"
+version = "0.4.1"
+source = "git+https://github.com/vecnode/vn-core?tag=v0.4.1#c8c6cdff7d575719087c0e8a48c3041517a39c2f"
 dependencies = [
  "egui",
  "vn-core",
@@ -4516,6 +4524,7 @@ dependencies = [
  "url",
  "vn-core",
  "vn-doc",
+ "vn-media",
  "vn-pdf",
  "vn-platform",
  "vn-sys",

@@ -44,13 +44,14 @@ vnp-ui = { path = "crates/ui" }
 # vn-net is deliberately absent: the tree has exactly one TLS stack, the downloader's
 # `rustls` with the RustCrypto provider, and vn-net would be a second one. Do not add it
 # back without changing SECURITY.md and the dependency audit in the same commit.
-vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.0", package = "vn-core" }
-vn-doc = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.0", package = "vn-doc" }
-vn-pdf = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.0", package = "vn-pdf" }
-vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.0", package = "vn-platform" }
-vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.0", package = "vn-ui" }
-vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.0", package = "vn-shell" }
-vn-sys = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.0", package = "vn-sys" }
+vn-core = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-core" }
+vn-doc = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-doc" }
+vn-media = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-media" }
+vn-pdf = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-pdf" }
+vn-platform = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-platform" }
+vn-ui = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-ui" }
+vn-shell = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-shell" }
+vn-sys = { git = "https://github.com/vecnode/vn-core", tag = "v0.4.1", package = "vn-sys" }
 
 anyhow = "1.0"
 directories = "6.0"

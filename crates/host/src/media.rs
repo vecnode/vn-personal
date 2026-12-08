@@ -1,11 +1,15 @@
-//! A pure-Rust media downloader for links that expose a file, an HTML5 video, or HLS.
+//! The downloader's machine half: one TLS socket, one address policy, one bounded body.
 //!
-//! There is no `yt-dlp`, no ffmpeg, no browser and no third-party service. The transport is
-//! `rustls` with the RustCrypto provider (no C library), the page is scanned for the tags a
-//! player uses and the playlist for the lines a download needs — both small, in-house
-//! readers rather than an HTML tree and a format crate — and the bytes are written straight
-//! to the Desktop. What this cannot do is a site whose player needs JavaScript, a signature,
-//! or DRM: those are reported, not guessed.
+//! Everything about *what* a link contains — the HTML player scan, the HLS playlist, the
+//! ISO-BMFF box walk, the naming rules and the caps — lives in [`vn_media`]. What lives here
+//! is the part that must not be shared with a test server or a future loopback host: how a
+//! request is made. This module resolves a name once, refuses every address that is not
+//! public, connects to an address it validated, revalidates every redirect, and carries one
+//! TLS stack — `rustls` with the RustCrypto provider, so no C library is linked.
+//!
+//! The policy is a [`vn_media::Fetch`] implementation, which is the seam the media crate
+//! asks through. A page therefore cannot talk vn-media into fetching a `file:` URL or a
+//! private address: the request never leaves this module.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -18,15 +22,10 @@ use anyhow::{Context, bail};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use url::Url;
+use vn_media::{Fetch, FetchError, MediaError};
 
-/// The largest page or playlist that will be read into memory.
+/// The largest text answer that will be read into memory, such as GitHub's JSON.
 const MAX_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
-
-/// The largest single response body, when it is streamed to a file.
-const MAX_MEDIA_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-
-/// The largest single HLS segment that will be read into memory.
-const MAX_SEGMENT_BYTES: u64 = 256 * 1024 * 1024;
 
 /// How many redirects are followed.
 const MAX_REDIRECTS: usize = 5;
@@ -36,7 +35,7 @@ struct Response {
     url: Url,
     status: u16,
     headers: Vec<(String, String)>,
-    reader: Box<dyn Read>,
+    reader: Box<dyn Read + Send>,
 }
 
 impl Response {
@@ -48,8 +47,25 @@ impl Response {
     }
 }
 
-/// A reporter of bytes received and, when the server said, the total.
-pub type Progress<'a> = &'a mut dyn FnMut(u64, Option<u64>);
+/// The one transport this application downloads with.
+pub struct Http;
+
+impl Fetch for Http {
+    fn get(
+        &self,
+        url: &Url,
+        headers: &[(&str, &str)],
+        cancel: &AtomicBool,
+    ) -> Result<vn_media::Response, FetchError> {
+        let response = open_with_headers(url.clone(), cancel, headers)?;
+        Ok(vn_media::Response {
+            url: response.url,
+            status: response.status,
+            headers: response.headers,
+            body: response.reader,
+        })
+    }
+}
 
 /// Download the media a URL points at into `out_dir`.
 ///
@@ -64,39 +80,31 @@ pub fn download(
     url: &str,
     out_dir: &Path,
     cancel: &AtomicBool,
-    progress: Progress<'_>,
+    progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> anyhow::Result<PathBuf> {
-    let parsed = Url::parse(url).with_context(|| format!("not a URL: {url}"))?;
-    if !matches!(parsed.scheme(), "http" | "https") {
-        bail!("only http and https links can be downloaded");
-    }
-    let mut response = open(parsed, cancel)?;
-    let content_type = response
-        .header("content-type")
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if content_type.contains("mpegurl") || response.url.path().ends_with(".m3u8") {
-        return download_hls(response, out_dir, cancel, progress);
-    }
-    if content_type.contains("text/html") {
-        let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
-        let media = extract_media(&body, &response.url)?;
-        if media.as_str() == response.url.as_str() {
-            bail!("the page points at itself instead of a media file");
-        }
-        return download(media.as_str(), out_dir, cancel, progress);
-    }
-    if !content_type.is_empty() && !is_media_type(&content_type) && !content_type.contains("octet-stream") {
-        // An unknown type may still be a playlist served as text/plain.
-        if content_type.starts_with("text/") {
-            let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
-            if body.starts_with(b"#EXTM3U") {
-                return download_hls_body(&body, &response.url, out_dir, cancel, progress);
-            }
-        }
-        bail!("the link returned {content_type}, not a media file");
-    }
-    save_stream(response, out_dir, cancel, progress)
+    let downloaded = vn_media::download(
+        &Http,
+        url,
+        out_dir,
+        &vn_media::Settings::default(),
+        cancel,
+        progress,
+    )
+    .map_err(anyhow_from_media)?;
+    Ok(downloaded.path)
+}
+
+/// Inspect a link without downloading it.
+///
+/// The report is the media crate's; the transport rules are this module's, so a probe cannot
+/// reach an address the downloader would refuse.
+///
+/// # Errors
+///
+/// The URL is not http(s), the host is not public, the page names no media, or the container
+/// cannot be read.
+pub fn probe(url: &str, cancel: &AtomicBool) -> anyhow::Result<vn_media::ProbeReport> {
+    vn_media::probe(&Http, url, cancel, &vn_media::ProbeSettings::default()).map_err(anyhow_from_media)
 }
 
 /// Fetch a small text answer, such as the GitHub API's JSON.
@@ -107,60 +115,94 @@ pub fn download(
 /// fails.
 pub fn get_text(url: &str, headers: &[(&str, &str)], cancel: &AtomicBool) -> anyhow::Result<String> {
     let parsed = Url::parse(url).with_context(|| format!("not a URL: {url}"))?;
-    if !matches!(parsed.scheme(), "http" | "https") {
-        bail!("only http and https links can be fetched");
-    }
-    let mut response = open_with_headers(parsed, cancel, headers)?;
+    let mut response = open_with_headers(parsed, cancel, headers).map_err(anyhow_from_fetch)?;
     let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
     String::from_utf8(body).context("the answer is not UTF-8")
 }
 
-/// Open a URL, following redirects, and return the response with an unread body.
-fn open(url: Url, cancel: &AtomicBool) -> anyhow::Result<Response> {
-    open_with_headers(url, cancel, &[])
+/// A media error as the `anyhow` chain a job reports.
+fn anyhow_from_media(error: MediaError) -> anyhow::Error {
+    anyhow::anyhow!("{error}")
 }
 
+/// A transport error as the `anyhow` chain a job reports.
+fn anyhow_from_fetch(error: FetchError) -> anyhow::Error {
+    anyhow::anyhow!("{error}")
+}
+
+/// Open a URL, following redirects, and return the response with an unread body.
 fn open_with_headers(
     mut url: Url,
     cancel: &AtomicBool,
     headers: &[(&str, &str)],
-) -> anyhow::Result<Response> {
+) -> Result<Response, FetchError> {
     for _ in 0..=MAX_REDIRECTS {
         if cancel.load(Ordering::Relaxed) {
-            bail!("cancelled");
+            return Err(FetchError::Cancelled);
+        }
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(FetchError::Blocked {
+                url: url.to_string(),
+                reason: "only http and https can be fetched".to_owned(),
+            });
         }
         let response = request(&url, headers)?;
         if matches!(response.status, 301 | 302 | 303 | 307 | 308) {
             let Some(location) = response.header("location") else {
-                bail!("the server redirected without a Location header");
+                return Err(FetchError::Request {
+                    url: url.to_string(),
+                    message: "the server redirected without a Location header".to_owned(),
+                });
             };
-            url = url
-                .join(location)
-                .with_context(|| format!("the redirect target is not a URL: {location}"))?;
+            url = url.join(location).map_err(|error| FetchError::Request {
+                url: url.to_string(),
+                message: format!("the redirect target is not a URL: {error}"),
+            })?;
             if !matches!(url.scheme(), "http" | "https") {
-                bail!("the redirect left http(s)");
+                return Err(FetchError::Blocked {
+                    url: url.to_string(),
+                    reason: "the redirect left http(s)".to_owned(),
+                });
             }
             continue;
         }
         if !(200..300).contains(&response.status) {
-            bail!("the server answered HTTP {}", response.status);
+            return Err(FetchError::Status {
+                url: url.to_string(),
+                status: response.status,
+            });
         }
         return Ok(response);
     }
-    bail!("too many redirects")
+    Err(FetchError::Request {
+        url: url.to_string(),
+        message: "too many redirects".to_owned(),
+    })
 }
 
 /// Send one GET and read the status line and headers.
-fn request(url: &Url, extra: &[(&str, &str)]) -> anyhow::Result<Response> {
-    let host = url.host_str().context("the URL has no host")?;
-    let port = url.port_or_known_default().context("the URL has no port")?;
+fn request(url: &Url, extra: &[(&str, &str)]) -> Result<Response, FetchError> {
+    let host = url.host_str().ok_or_else(|| FetchError::Request {
+        url: url.to_string(),
+        message: "the URL has no host".to_owned(),
+    })?;
+    let port = url.port_or_known_default().ok_or_else(|| FetchError::Request {
+        url: url.to_string(),
+        message: "the URL has no port".to_owned(),
+    })?;
     let addresses: Vec<SocketAddr> = (host, port)
         .to_socket_addrs()
-        .with_context(|| format!("could not resolve {host}"))?
+        .map_err(|error| FetchError::Request {
+            url: url.to_string(),
+            message: format!("could not resolve {host}: {error}"),
+        })?
         .filter(|address| is_public(address.ip()))
         .collect();
     if addresses.is_empty() {
-        bail!("refusing to connect to a private, loopback or reserved address for {host}");
+        return Err(FetchError::Blocked {
+            url: url.to_string(),
+            reason: format!("a private, loopback or reserved address for {host}"),
+        });
     }
     let mut connected = None;
     for address in &addresses {
@@ -169,19 +211,29 @@ fn request(url: &Url, extra: &[(&str, &str)]) -> anyhow::Result<Response> {
             break;
         }
     }
-    let tcp = connected.with_context(|| format!("could not connect to {host}"))?;
-    tcp.set_read_timeout(Some(Duration::from_secs(60)))?;
-    tcp.set_write_timeout(Some(Duration::from_secs(30)))?;
+    let tcp = connected.ok_or_else(|| FetchError::Request {
+        url: url.to_string(),
+        message: format!("could not connect to {host}"),
+    })?;
+    let _ = tcp.set_read_timeout(Some(Duration::from_secs(60)));
+    let _ = tcp.set_write_timeout(Some(Duration::from_secs(30)));
 
     let mut stream = if url.scheme() == "https" {
-        let config = tls_config()?;
-        let server_name = ServerName::try_from(host.to_owned())
-            .with_context(|| format!("{host} is not a valid TLS name"))?;
-        let connection = ClientConnection::new(config, server_name)
-            .with_context(|| format!("could not start TLS with {host}"))?;
-        Box::new(StreamOwned::new(connection, tcp)) as Box<dyn ReadWrite>
+        let config = tls_config().map_err(|error| FetchError::Request {
+            url: url.to_string(),
+            message: format!("{error:#}"),
+        })?;
+        let server_name = ServerName::try_from(host.to_owned()).map_err(|error| FetchError::Request {
+            url: url.to_string(),
+            message: format!("{host} is not a valid TLS name: {error}"),
+        })?;
+        let connection = ClientConnection::new(config, server_name).map_err(|error| FetchError::Request {
+            url: url.to_string(),
+            message: format!("could not start TLS with {host}: {error}"),
+        })?;
+        Box::new(StreamOwned::new(connection, tcp)) as Box<dyn ReadWrite + Send>
     } else {
-        Box::new(tcp) as Box<dyn ReadWrite>
+        Box::new(tcp) as Box<dyn ReadWrite + Send>
     };
 
     let path = if url.path().is_empty() { "/" } else { url.path() };
@@ -197,21 +249,36 @@ fn request(url: &Url, extra: &[(&str, &str)]) -> anyhow::Result<Response> {
          User-Agent: vn-personal/{}\r\nAccept: */*\r\nAccept-Encoding: identity\r\n",
         env!("CARGO_PKG_VERSION")
     )
-    .context("could not send the request")?;
+    .map_err(|error| FetchError::Request {
+        url: url.to_string(),
+        message: format!("could not send the request: {error}"),
+    })?;
     for (name, value) in extra {
         if name.contains(['\r', '\n', ':']) || value.contains(['\r', '\n']) {
-            bail!("a header contains a forbidden character");
+            return Err(FetchError::Blocked {
+                url: url.to_string(),
+                reason: "a header contains a forbidden character".to_owned(),
+            });
         }
-        write!(stream, "{name}: {value}\r\n").context("could not send a header")?;
+        write!(stream, "{name}: {value}\r\n").map_err(|error| FetchError::Request {
+            url: url.to_string(),
+            message: format!("could not send a header: {error}"),
+        })?;
     }
-    write!(stream, "Connection: close\r\n\r\n").context("could not send the request")?;
+    write!(stream, "Connection: close\r\n\r\n").map_err(|error| FetchError::Request {
+        url: url.to_string(),
+        message: format!("could not send the request: {error}"),
+    })?;
 
-    let (status, headers) = read_headers(&mut stream)?;
+    let (status, headers) = read_headers(&mut stream).map_err(|error| FetchError::Request {
+        url: url.to_string(),
+        message: format!("{error:#}"),
+    })?;
     let chunked = headers
         .iter()
         .any(|(name, value)| name == "transfer-encoding" && value.to_ascii_lowercase().contains("chunked"));
-    let stream: Box<dyn Read> = stream;
-    let reader: Box<dyn Read> = if chunked {
+    let stream: Box<dyn Read + Send> = stream;
+    let reader: Box<dyn Read + Send> = if chunked {
         Box::new(ChunkedReader::new(stream))
     } else {
         stream
@@ -230,14 +297,14 @@ impl<T: Read + Write> ReadWrite for T {}
 
 /// Decode an HTTP/1.1 chunked body into a plain byte stream.
 struct ChunkedReader {
-    inner: BufReader<Box<dyn Read>>,
+    inner: BufReader<Box<dyn Read + Send>>,
     remaining: usize,
     done: bool,
     needs_crlf: bool,
 }
 
 impl ChunkedReader {
-    fn new(inner: Box<dyn Read>) -> Self {
+    fn new(inner: Box<dyn Read + Send>) -> Self {
         Self {
             inner: BufReader::new(inner),
             remaining: 0,
@@ -352,620 +419,6 @@ fn read_limited(reader: &mut dyn Read, limit: u64, cancel: &AtomicBool) -> anyho
     Ok(body)
 }
 
-/// Stream a response body to a collision-safe file.
-fn save_stream(
-    mut response: Response,
-    out_dir: &Path,
-    cancel: &AtomicBool,
-    progress: Progress<'_>,
-) -> anyhow::Result<PathBuf> {
-    let total = response
-        .header("content-length")
-        .and_then(|value| value.parse::<u64>().ok());
-    let name = filename(&response);
-    std::fs::create_dir_all(out_dir).with_context(|| format!("could not create {}", out_dir.display()))?;
-    let path = collision_safe(out_dir, &name);
-    let temporary = path.with_extension(format!(
-        "{}.part",
-        path.extension()
-            .and_then(|extension| extension.to_str())
-            .unwrap_or("bin")
-    ));
-    let mut file = std::fs::File::create(&temporary)
-        .with_context(|| format!("could not create {}", temporary.display()))?;
-    let mut received = 0_u64;
-    let mut chunk = [0_u8; 128 * 1024];
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            drop(file);
-            let _ = std::fs::remove_file(&temporary);
-            bail!("cancelled");
-        }
-        let read = response.reader.read(&mut chunk)?;
-        if read == 0 {
-            break;
-        }
-        received += read as u64;
-        if received > MAX_MEDIA_BYTES {
-            drop(file);
-            let _ = std::fs::remove_file(&temporary);
-            bail!("the file is larger than the 4 GiB limit");
-        }
-        file.write_all(&chunk[..read])?;
-        progress(received, total);
-    }
-    file.flush()?;
-    drop(file);
-    std::fs::rename(&temporary, &path)
-        .with_context(|| format!("could not move {} into place", path.display()))?;
-    Ok(path)
-}
-
-/// Download an HLS playlist, master or media.
-fn download_hls(
-    mut response: Response,
-    out_dir: &Path,
-    cancel: &AtomicBool,
-    progress: Progress<'_>,
-) -> anyhow::Result<PathBuf> {
-    let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
-    download_hls_body(&body, &response.url, out_dir, cancel, progress)
-}
-
-fn download_hls_body(
-    body: &[u8],
-    base: &Url,
-    out_dir: &Path,
-    cancel: &AtomicBool,
-    progress: Progress<'_>,
-) -> anyhow::Result<PathBuf> {
-    let parsed = parse_playlist(body)
-        .map_err(|error| anyhow::anyhow!("the HLS playlist could not be read: {error}"))?;
-    let mut media_base = base.clone();
-    let media = if parsed.variants.is_empty() {
-        parsed
-    } else {
-        let variant = parsed
-            .variants
-            .iter()
-            .max_by_key(|variant| variant.bandwidth)
-            .context("the master playlist has no variant")?;
-        let url = base
-            .join(&variant.uri)
-            .with_context(|| format!("bad variant URL: {}", variant.uri))?;
-        let mut response = open(url, cancel)?;
-        media_base = response.url.clone();
-        let body = read_limited(&mut response.reader, MAX_DOCUMENT_BYTES, cancel)?;
-        let media = parse_playlist(&body)
-            .map_err(|error| anyhow::anyhow!("the HLS playlist could not be read: {error}"))?;
-        if !media.variants.is_empty() {
-            bail!("the variant is not a media playlist");
-        }
-        media
-    };
-    if media.segments.is_empty() {
-        bail!("the HLS playlist has no segments");
-    }
-    if media.byte_ranges {
-        bail!("this HLS playlist uses byte ranges; it is not supported");
-    }
-    if media.encrypted {
-        bail!("this HLS stream is encrypted; it is not supported");
-    }
-    let is_fragmented = media
-        .segments
-        .iter()
-        .any(|segment| segment.uri.contains(".m4s") || segment.uri.contains(".mp4"));
-    let extension = if is_fragmented { "mp4" } else { "ts" };
-    let stem = media
-        .segments
-        .first()
-        .and_then(|segment| Path::new(&segment.uri).file_stem())
-        .and_then(|stem| stem.to_str())
-        .unwrap_or("video");
-    let name = format!("{stem}.{extension}");
-    std::fs::create_dir_all(out_dir)?;
-    let path = collision_safe(out_dir, &name);
-    let mut file =
-        std::fs::File::create(&path).with_context(|| format!("could not create {}", path.display()))?;
-    let mut received = 0_u64;
-    let mut urls: Vec<String> = Vec::new();
-    if let Some(map) = media.segments.iter().find_map(|segment| segment.map.as_ref()) {
-        urls.push(map.clone());
-    }
-    urls.extend(media.segments.iter().map(|segment| segment.uri.clone()));
-    for uri in &urls {
-        if cancel.load(Ordering::Relaxed) {
-            drop(file);
-            let _ = std::fs::remove_file(&path);
-            bail!("cancelled");
-        }
-        let url = media_base
-            .join(uri)
-            .with_context(|| format!("bad segment URL: {uri}"))?;
-        let mut response = open(url, cancel)?;
-        let body = read_limited(&mut response.reader, MAX_SEGMENT_BYTES, cancel)?;
-        received += body.len() as u64;
-        file.write_all(&body)?;
-        progress(received, None);
-    }
-    file.flush()?;
-    drop(file);
-    Ok(path)
-}
-
-/// One variant of a master playlist.
-struct Variant {
-    /// Its advertised bandwidth, in bits per second; zero when it did not say.
-    bandwidth: u64,
-    /// The playlist it names.
-    uri: String,
-}
-
-/// One media segment.
-struct Segment {
-    /// The segment it names.
-    uri: String,
-    /// The initialisation segment in force, when an `EXT-X-MAP` named one.
-    map: Option<String>,
-}
-
-/// An HLS playlist, read only as far as a download needs.
-#[derive(Default)]
-struct Playlist {
-    /// The variants a master playlist names; empty for a media playlist.
-    variants: Vec<Variant>,
-    /// The segments a media playlist names; empty for a master playlist.
-    segments: Vec<Segment>,
-    /// Whether an `EXT-X-KEY` names a real encryption method.
-    encrypted: bool,
-    /// Whether an `EXT-X-BYTERANGE` appears.
-    byte_ranges: bool,
-}
-
-/// Read the tags of an HLS playlist.
-///
-/// HLS is a line format: a tag applies to the next URI line, with `EXT-X-STREAM-INF` opening
-/// a variant and `EXTINF` opening a segment. The tags this does not read cannot change what
-/// it does, which is what keeps it from being a parser of a format nobody reviews.
-fn parse_playlist(body: &[u8]) -> anyhow::Result<Playlist> {
-    let text = std::str::from_utf8(body).context("the playlist is not UTF-8")?;
-    let mut lines = text.lines().map(str::trim);
-    match lines.next() {
-        Some("#EXTM3U") => {}
-        _ => bail!("the playlist has no #EXTM3U header"),
-    }
-    let mut playlist = Playlist::default();
-    let mut bandwidth: Option<u64> = None;
-    let mut map: Option<String> = None;
-    for line in lines {
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(attributes) = line.strip_prefix("#EXT-X-STREAM-INF:") {
-            bandwidth = Some(
-                hls_attribute(attributes, "BANDWIDTH")
-                    .and_then(|value| value.parse().ok())
-                    .unwrap_or(0),
-            );
-        } else if let Some(attributes) = line.strip_prefix("#EXT-X-KEY:") {
-            if !hls_attribute(attributes, "METHOD").is_some_and(|method| method.eq_ignore_ascii_case("NONE"))
-            {
-                playlist.encrypted = true;
-            }
-        } else if line.starts_with("#EXT-X-BYTERANGE:") {
-            playlist.byte_ranges = true;
-        } else if let Some(attributes) = line.strip_prefix("#EXT-X-MAP:") {
-            if let Some(uri) = hls_attribute(attributes, "URI") {
-                map = Some(uri);
-            }
-        } else if line.starts_with('#') {
-            continue;
-        } else if let Some(bandwidth) = bandwidth.take() {
-            playlist.variants.push(Variant {
-                bandwidth,
-                uri: line.to_owned(),
-            });
-        } else {
-            playlist.segments.push(Segment {
-                uri: line.to_owned(),
-                map: map.clone(),
-            });
-        }
-    }
-    Ok(playlist)
-}
-
-/// One `KEY=VALUE` attribute of an HLS tag, with its quotes removed.
-fn hls_attribute(list: &str, key: &str) -> Option<String> {
-    let bytes = list.as_bytes();
-    let mut start = 0;
-    let mut quoted = false;
-    for index in 0..=bytes.len() {
-        let byte = if index == bytes.len() { b',' } else { bytes[index] };
-        if byte == b'"' {
-            quoted = !quoted;
-        }
-        if byte == b',' && !quoted {
-            let part = &list[start..index.min(list.len())];
-            if let Some((name, value)) = part.split_once('=')
-                && name.trim().eq_ignore_ascii_case(key)
-            {
-                let value = value.trim();
-                let value = value
-                    .strip_prefix('"')
-                    .and_then(|value| value.strip_suffix('"'))
-                    .unwrap_or(value);
-                return Some(value.to_owned());
-            }
-            start = index + 1;
-        }
-    }
-    None
-}
-
-/// Find the media URL an HTML page names.
-///
-/// A page is scanned for the tags a media player uses, in the order a page's own metadata
-/// is trusted: Open Graph and Twitter first, then the player elements, then a plain link.
-/// The scanner is deliberately not an HTML parser — it finds start tags and their quoted
-/// attributes, skips comments and the contents of `script`/`style`, and leaves the URL to
-/// `url`, which is the code that knows how to resolve one.
-fn extract_media(body: &[u8], base: &Url) -> anyhow::Result<Url> {
-    let text = String::from_utf8_lossy(body);
-    let mut candidates: [Vec<String>; 11] = std::array::from_fn(|_| Vec::new());
-    let mut in_video = false;
-    for_each_tag(&text, |name, closing, attributes| {
-        if name.eq_ignore_ascii_case("video") {
-            if closing {
-                in_video = false;
-            } else {
-                in_video = true;
-                if let Some(src) = html_attribute(attributes, "src") {
-                    candidates[5].push(src.to_owned());
-                }
-            }
-        } else if name.eq_ignore_ascii_case("source") && !closing {
-            if let Some(src) = html_attribute(attributes, "src") {
-                let bucket = if in_video { 6 } else { 8 };
-                candidates[bucket].push(src.to_owned());
-            }
-        } else if name.eq_ignore_ascii_case("audio") && !closing {
-            if let Some(src) = html_attribute(attributes, "src") {
-                candidates[7].push(src.to_owned());
-            }
-        } else if name.eq_ignore_ascii_case("meta") && !closing {
-            let Some(content) = html_attribute(attributes, "content") else {
-                return;
-            };
-            let bucket = html_attribute(attributes, "property").and_then(|property| {
-                match property.to_ascii_lowercase().as_str() {
-                    "og:video" => Some(0),
-                    "og:video:url" => Some(1),
-                    "og:video:secure_url" => Some(2),
-                    _ => None,
-                }
-            });
-            let bucket = bucket
-                .or_else(|| {
-                    html_attribute(attributes, "itemprop")
-                        .filter(|value| value.eq_ignore_ascii_case("contentUrl"))
-                        .map(|_| 3)
-                })
-                .or_else(|| {
-                    html_attribute(attributes, "name")
-                        .filter(|value| value.eq_ignore_ascii_case("twitter:player:stream"))
-                        .map(|_| 4)
-                });
-            if let Some(bucket) = bucket {
-                candidates[bucket].push(content.to_owned());
-            }
-        } else if name.eq_ignore_ascii_case("a") && !closing {
-            if let Some(href) = html_attribute(attributes, "href")
-                && href.trim_end().to_ascii_lowercase().ends_with(".mp4")
-            {
-                candidates[9].push(href.to_owned());
-            }
-        } else if name.eq_ignore_ascii_case("link") && !closing {
-            let alternate = html_attribute(attributes, "rel").is_some_and(|rel| {
-                rel.split_ascii_whitespace()
-                    .any(|part| part.eq_ignore_ascii_case("alternate"))
-            });
-            let playlist = html_attribute(attributes, "type")
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("application/x-mpegURL"));
-            if alternate
-                && playlist
-                && let Some(href) = html_attribute(attributes, "href")
-            {
-                candidates[10].push(href.to_owned());
-            }
-        }
-    });
-    for value in candidates.into_iter().flatten() {
-        let value = value.trim();
-        if value.is_empty()
-            || value.starts_with("blob:")
-            || value.starts_with("data:")
-            || value.starts_with("javascript:")
-        {
-            continue;
-        }
-        if let Ok(url) = base.join(value)
-            && matches!(url.scheme(), "http" | "https")
-        {
-            return Ok(url);
-        }
-    }
-    bail!("this page names no video or audio file; sites that need JavaScript or DRM are not supported")
-}
-
-/// Walk every start tag of a document, with its attributes.
-///
-/// Quoted attribute values may contain `>`; a comment may contain anything; and the content
-/// of `script` and `style` is raw text, not markup, so a `<video` inside a script is not a
-/// video.
-fn for_each_tag(text: &str, mut visit: impl FnMut(&str, bool, &[(String, String)])) {
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    while let Some(offset) = text[index..].find('<') {
-        let open = index + offset;
-        if text[open..].starts_with("<!--") {
-            match text[open + 4..].find("-->") {
-                Some(end) => {
-                    index = open + 4 + end + 3;
-                    continue;
-                }
-                None => return,
-            }
-        }
-        let mut cursor = open + 1;
-        let mut quote: Option<u8> = None;
-        let mut closed = false;
-        while cursor < bytes.len() {
-            let byte = bytes[cursor];
-            match quote {
-                Some(expected) => {
-                    if byte == expected {
-                        quote = None;
-                    }
-                }
-                None => {
-                    if byte == b'"' || byte == b'\'' {
-                        quote = Some(byte);
-                    } else if byte == b'>' {
-                        closed = true;
-                        break;
-                    }
-                }
-            }
-            cursor += 1;
-        }
-        if !closed {
-            return;
-        }
-        let inner = text[open + 1..cursor].trim();
-        index = cursor + 1;
-        if inner.is_empty() || inner.starts_with('!') || inner.starts_with('?') {
-            continue;
-        }
-        let (closing, rest) = match inner.strip_prefix('/') {
-            Some(rest) => (true, rest.trim_start()),
-            None => (false, inner),
-        };
-        let name_end = rest
-            .find(|character: char| character.is_whitespace() || character == '/')
-            .unwrap_or(rest.len());
-        let name = &rest[..name_end];
-        if name.is_empty() {
-            continue;
-        }
-        let attributes = parse_attributes(&rest[name_end..]);
-        visit(name, closing, &attributes);
-        if !closing && is_raw_text(name) {
-            let closing_tag = format!("</{name}");
-            if let Some(end) = find_ignore_case(&text[index..], &closing_tag) {
-                index += end;
-            }
-        }
-    }
-}
-
-/// The attributes of one start tag, names lowercased and values entity-decoded.
-fn parse_attributes(mut rest: &str) -> Vec<(String, String)> {
-    let mut attributes = Vec::new();
-    loop {
-        rest = rest.trim_start();
-        if rest.is_empty() || rest.starts_with('/') || rest.starts_with('>') {
-            break;
-        }
-        let name_end = rest
-            .find(|character: char| character.is_whitespace() || character == '=' || character == '/')
-            .unwrap_or(rest.len());
-        let name = &rest[..name_end];
-        rest = &rest[name_end..];
-        if name.is_empty() {
-            let step = rest.chars().next().map_or(1, char::len_utf8);
-            rest = &rest[step..];
-            continue;
-        }
-        rest = rest.trim_start();
-        let mut value = String::new();
-        if let Some(after_equals) = rest.strip_prefix('=') {
-            let after_equals = after_equals.trim_start();
-            match after_equals.chars().next() {
-                Some(quote @ ('"' | '\'')) => {
-                    let body = &after_equals[1..];
-                    let end = body.find(quote).unwrap_or(body.len());
-                    value = body[..end].to_owned();
-                    rest = &body[end..];
-                    if rest.starts_with(quote) {
-                        rest = &rest[1..];
-                    }
-                }
-                Some(_) => {
-                    let end = after_equals
-                        .find(|character: char| character.is_whitespace() || character == '>')
-                        .unwrap_or(after_equals.len());
-                    value = after_equals[..end].to_owned();
-                    rest = &after_equals[end..];
-                }
-                None => rest = after_equals,
-            }
-        }
-        attributes.push((name.to_ascii_lowercase(), decode_entities(&value)));
-    }
-    attributes
-}
-
-/// The value of one attribute, by its name.
-fn html_attribute<'a>(attributes: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    attributes
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case(name))
-        .map(|(_, value)| value.as_str())
-}
-
-/// The five named entities a URL can carry, plus the numeric forms.
-fn decode_entities(value: &str) -> String {
-    if !value.contains('&') {
-        return value.to_owned();
-    }
-    let mut out = String::with_capacity(value.len());
-    let mut rest = value;
-    while let Some(index) = rest.find('&') {
-        out.push_str(&rest[..index]);
-        let after = &rest[index..];
-        let end = after.find(';').filter(|end| *end <= 10).map(|end| end + 1);
-        let Some(end) = end else {
-            out.push('&');
-            rest = &after[1..];
-            continue;
-        };
-        let entity = &after[1..end - 1];
-        let decoded = match entity {
-            "amp" | "AMP" => Some('&'),
-            "lt" | "LT" => Some('<'),
-            "gt" | "GT" => Some('>'),
-            "quot" | "QUOT" => Some('"'),
-            "apos" => Some('\''),
-            "nbsp" => Some('\u{a0}'),
-            _ => {
-                let number = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X"));
-                let parsed = match number {
-                    Some(hex) => u32::from_str_radix(hex, 16).ok(),
-                    None => entity.strip_prefix('#').and_then(|decimal| decimal.parse().ok()),
-                };
-                parsed.and_then(char::from_u32)
-            }
-        };
-        match decoded {
-            Some(character) => out.push(character),
-            None => out.push_str(&after[..end]),
-        }
-        rest = &after[end..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Whether an element's content is raw text rather than markup.
-fn is_raw_text(name: &str) -> bool {
-    ["script", "style", "textarea", "title"]
-        .iter()
-        .any(|raw| name.eq_ignore_ascii_case(raw))
-}
-
-/// The byte offset of `needle` in `haystack`, ignoring ASCII case.
-fn find_ignore_case(haystack: &str, needle: &str) -> Option<usize> {
-    let haystack = haystack.as_bytes();
-    let needle = needle.as_bytes();
-    if needle.is_empty() || haystack.len() < needle.len() {
-        return None;
-    }
-    (0..=haystack.len() - needle.len())
-        .find(|&index| haystack[index..index + needle.len()].eq_ignore_ascii_case(needle))
-}
-
-fn is_media_type(content_type: &str) -> bool {
-    content_type.starts_with("video/")
-        || content_type.starts_with("audio/")
-        || content_type.contains("octet-stream")
-}
-
-fn filename(response: &Response) -> String {
-    if let Some(disposition) = response.header("content-disposition")
-        && let Some(index) = disposition.find("filename=")
-    {
-        let raw = disposition[index + 9..].trim_matches('"').trim();
-        let name = sanitize(raw);
-        if !name.is_empty() {
-            return name;
-        }
-    }
-    let from_url = response
-        .url
-        .path_segments()
-        .and_then(|mut segments| segments.next_back())
-        .filter(|segment| !segment.is_empty())
-        .map(sanitize)
-        .unwrap_or_default();
-    if !from_url.is_empty() && from_url.contains('.') {
-        return from_url;
-    }
-    let extension = match response.header("content-type").unwrap_or_default() {
-        value if value.starts_with("video/mp4") => "mp4",
-        value if value.starts_with("video/webm") => "webm",
-        value if value.starts_with("audio/mpeg") => "mp3",
-        value if value.starts_with("audio/mp4") => "m4a",
-        value if value.starts_with("audio/wav") => "wav",
-        _ => "bin",
-    };
-    if from_url.is_empty() {
-        format!("media.{extension}")
-    } else {
-        format!("{from_url}.{extension}")
-    }
-}
-
-fn sanitize(name: &str) -> String {
-    let name = name
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(name)
-        .chars()
-        .filter(|character| {
-            !character.is_control() && !matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*')
-        })
-        .collect::<String>();
-    let name = name.trim().trim_matches('.').trim().to_owned();
-    if name.chars().count() > 180 {
-        name.chars().take(180).collect()
-    } else {
-        name
-    }
-}
-
-fn collision_safe(folder: &Path, name: &str) -> PathBuf {
-    let mut candidate = folder.join(name);
-    if !candidate.exists() {
-        return candidate;
-    }
-    let path = Path::new(name);
-    let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("media");
-    let extension = path.extension().and_then(|extension| extension.to_str());
-    for index in 1..10_000 {
-        let file = match extension {
-            Some(extension) => format!("{stem}-{index}.{extension}"),
-            None => format!("{stem}-{index}"),
-        };
-        candidate = folder.join(file);
-        if !candidate.exists() {
-            return candidate;
-        }
-    }
-    folder.join("media.bin")
-}
-
 /// Reject loopback, private, link-local, multicast, reserved and unspecified addresses.
 fn is_public(address: IpAddr) -> bool {
     match address {
@@ -1038,20 +491,6 @@ mod tests {
     }
 
     #[test]
-    fn a_filename_cannot_escape_its_folder() {
-        assert_eq!(sanitize("../../etc/passwd"), "passwd");
-        assert_eq!(sanitize("a:b"), "ab");
-    }
-
-    #[test]
-    fn a_relative_media_url_is_resolved() {
-        let base = Url::parse("https://example.com/watch?v=1").expect("a URL");
-        let html = br#"<html><body><video src="/media/clip.mp4"></video></body></html>"#;
-        let media = extract_media(html, &base).expect("a media URL");
-        assert_eq!(media.as_str(), "https://example.com/media/clip.mp4");
-    }
-
-    #[test]
     fn a_chunked_body_is_decoded() {
         let body = b"4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n";
         let mut reader = ChunkedReader::new(Box::new(std::io::Cursor::new(body.to_vec())));
@@ -1061,82 +500,26 @@ mod tests {
     }
 
     #[test]
-    fn open_graph_can_name_the_media() {
-        let base = Url::parse("https://example.com/watch").expect("a URL");
-        let html = br#"<html><head><meta property="og:video:secure_url" content="https://cdn.example.com/a.mp4"></head></html>"#;
-        let media = extract_media(html, &base).expect("a media URL");
-        assert_eq!(media.as_str(), "https://cdn.example.com/a.mp4");
+    fn a_header_cannot_inject_a_request_line() {
+        let error = open_with_headers(
+            Url::parse("https://example.com/").expect("a URL"),
+            &AtomicBool::new(false),
+            &[("X-Test", "a\r\nHost: evil")],
+        )
+        .err()
+        .expect("a refusal");
+        assert!(matches!(error, FetchError::Blocked { .. }), "{error}");
     }
 
     #[test]
-    fn a_page_without_media_is_reported() {
-        let base = Url::parse("https://example.com/").expect("a URL");
-        assert!(extract_media(b"<html><body>nothing</body></html>", &base).is_err());
-    }
-
-    #[test]
-    fn the_page_scanner_reads_attributes_in_any_order() {
-        let base = Url::parse("https://example.com/watch?x=1").expect("a URL");
-        let html = br#"<HTML><BODY><VIDEO controls SRC='/clips/a.mp4?x=1&amp;y=2'></VIDEO></BODY></HTML>"#;
-        let media = extract_media(html, &base).expect("a media URL");
-        assert_eq!(media.as_str(), "https://example.com/clips/a.mp4?x=1&y=2");
-    }
-
-    #[test]
-    fn the_page_scanner_skips_comments_and_scripts() {
-        let base = Url::parse("https://example.com/").expect("a URL");
-        let html = br#"<html><head><script>var v = "<video src='https://ads.example/x.mp4'>";</script></head><body><audio src="/a.mp3"></audio></body></html>"#;
-        let media = extract_media(html, &base).expect("a media URL");
-        assert_eq!(media.as_str(), "https://example.com/a.mp3");
-    }
-
-    #[test]
-    fn the_page_scanner_prefers_the_pages_own_metadata() {
-        let base = Url::parse("https://example.com/").expect("a URL");
-        let html = br#"<html><body><video src="/player.mp4"></video><meta property="og:video" content="https://cdn.example.com/og.mp4"></body></html>"#;
-        let media = extract_media(html, &base).expect("a media URL");
-        assert_eq!(media.as_str(), "https://cdn.example.com/og.mp4");
-    }
-
-    #[test]
-    fn the_page_scanner_reads_a_playlist_link() {
-        let base = Url::parse("https://example.com/").expect("a URL");
-        let html = br#"<html><head><link rel="alternate" type="application/x-mpegURL" href="/live/index.m3u8"></head></html>"#;
-        let media = extract_media(html, &base).expect("a media URL");
-        assert_eq!(media.as_str(), "https://example.com/live/index.m3u8");
-    }
-
-    #[test]
-    fn a_playlist_is_read_for_its_variants_and_segments() {
-        let master = b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,CODECS=\"avc1,mp4a\"\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2400000\nhigh.m3u8\n";
-        let playlist = parse_playlist(master).expect("a master playlist");
-        assert_eq!(playlist.variants.len(), 2);
-        assert_eq!(playlist.variants[0].bandwidth, 800_000);
-        assert_eq!(playlist.variants[1].uri, "high.m3u8");
-
-        let media = b"#EXTM3U\r\n#EXT-X-MAP:URI=\"init.mp4\"\r\n#EXTINF:10,\r\nseg1.m4s\r\n#EXTINF:10,\r\nseg2.m4s\r\n#EXT-X-ENDLIST\r\n";
-        let playlist = parse_playlist(media).expect("a media playlist");
-        assert_eq!(playlist.segments.len(), 2);
-        assert_eq!(playlist.segments[0].map.as_deref(), Some("init.mp4"));
-        assert!(!playlist.encrypted);
-    }
-
-    #[test]
-    fn an_encrypted_playlist_is_flagged() {
-        let key = b"#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:10,\nseg.ts\n";
-        assert!(parse_playlist(key).expect("a playlist").encrypted);
-        let none = b"#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:10,\nseg.ts\n";
-        assert!(!parse_playlist(none).expect("a playlist").encrypted);
-    }
-
-    #[test]
-    fn a_playlist_with_byte_ranges_is_flagged() {
-        let body = b"#EXTM3U\n#EXT-X-BYTERANGE:1000@0\n#EXTINF:10,\nseg.ts\n";
-        assert!(parse_playlist(body).expect("a playlist").byte_ranges);
-    }
-
-    #[test]
-    fn a_playlist_without_its_header_is_refused() {
-        assert!(parse_playlist(b"#EXTINF:10,\nseg.ts\n").is_err());
+    fn a_scheme_that_is_not_http_is_never_requested() {
+        let error = open_with_headers(
+            Url::parse("file:///etc/passwd").expect("a URL"),
+            &AtomicBool::new(false),
+            &[],
+        )
+        .err()
+        .expect("a refusal");
+        assert!(matches!(error, FetchError::Blocked { .. }), "{error}");
     }
 }
