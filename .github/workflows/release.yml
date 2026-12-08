@@ -3,6 +3,12 @@ name: Release
 # A tag is what publishes a release, and the build is what attaches the binaries to it.
 # The gate is called, not copied: the tree that is published is the tree the pull request
 # gate already passed.
+#
+# Only the newest tag gets built assets. A re-dispatch of an older tag stops after the gate
+# unless `force` is set, so an old tag cannot quietly become "Latest" or rebuild binaries
+# nobody will download. The newest release and the one before it keep their assets — the
+# rollback window — and `release-assets.yml` prunes everything older. Every tag keeps its
+# GitHub source archive either way.
 on:
   push:
     tags: ['v*']
@@ -11,6 +17,10 @@ on:
       tag:
         description: 'Existing tag to build and attach binaries to'
         required: true
+      force:
+        description: 'Build even when the tag is not the newest'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -28,9 +38,36 @@ jobs:
     permissions:
       contents: read
 
+  # Tags are the release candidates, so the newest tag is the newest version even before its
+  # release exists. `sort -V` orders 0.1.10 after 0.1.9; dates would not.
+  resolve:
+    name: Is this the newest tag?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      is_latest: ${{ steps.compare.outputs.is_latest }}
+    steps:
+      - name: Compare the tag with every tag
+        id: compare
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          NEWEST=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v" --paginate \
+            --jq '.[].ref' | grep -E '^refs/tags/v[0-9]' | sed 's#^refs/tags/##' | sort -V | tail -n 1)
+          if [ "$TAG" = "$NEWEST" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+            echo "release-assets: ${TAG} is the newest tag"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            echo "release-assets: ${TAG} is not the newest tag (${NEWEST}); only the newest gets assets"
+          fi
+
   prepare:
     name: Prepare release
-    needs: gate
+    needs: [gate, resolve]
+    if: needs.resolve.outputs.is_latest == 'true' || inputs.force == true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -61,7 +98,13 @@ jobs:
 
           The source of this archive is the tag \`${TAG}\`, under the GNU AGPL v3.
           EOF
-          gh release create "$TAG" --draft --title "${STEM} ${VERSION}" --notes-file notes.md
+          # A release created for an older tag must not take the "Latest" badge with it.
+          if [ "${{ needs.resolve.outputs.is_latest }}" = "true" ]; then
+            LATEST="--latest"
+          else
+            LATEST="--latest=false"
+          fi
+          gh release create "$TAG" --draft $LATEST --title "${STEM} ${VERSION}" --notes-file notes.md
 
   build:
     name: ${{ matrix.target }}
@@ -189,3 +232,18 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           gh release edit "$TAG" --draft=false
+
+  # The newest release and the one before it keep their binaries: the first is what a person
+  # downloads, the second is the rollback. Everything older keeps its notes and its tag, and
+  # GitHub keeps its source archive; its built assets go. `release-assets.yml` defaults to a
+  # dry run when it is started by hand.
+  release-assets:
+    name: Keep the newest two releases' assets
+    needs: publish
+    if: needs.publish.result == 'success'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-assets.yml
+    with:
+      keep: 2
+      dry_run: false
