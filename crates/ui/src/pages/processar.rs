@@ -123,8 +123,8 @@ fn result(ui: &mut Ui, world: &World) {
             widgets::footnote(
                 ui,
                 "O Markdown é convertido nesta janela: sem pandoc, sem TeX e sem contentor. \
-                 Os PDFs ficam em Documentos\\vn-personal, na pasta da pessoa; se o Windows \
-                 recusar essa pasta, a janela pergunta onde os guardar.",
+                 Os PDFs ficam em output/, ao lado do executável; se o Windows recusar essa \
+                 pasta, a janela pergunta onde os guardar.",
             );
         }
         Load::Loading => {
@@ -269,19 +269,47 @@ fn source_card(window: &mut Window, ui: &mut Ui) {
         ui.add_space(8.0);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::hover());
         let palette = theme::palette(ui.ctx());
-        ui.painter().rect_stroke(
-            rect,
-            theme::radius_small(),
-            Stroke::new(1.0, palette.border_2),
-            egui::StrokeKind::Inside,
-        );
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            "larga ficheiros .md para juntar",
-            FontId::proportional(theme::CAPTION),
-            palette.text_4,
-        );
+        // A drag over the window with a file in hand, and the pointer inside this strip: the
+        // drop itself is read from `raw.dropped_files` on the next frame, so the only thing
+        // this can promise is "here, not somewhere else".
+        let carrying = ui.ctx().input(|input| !input.raw.hovered_files.is_empty());
+        let over = carrying
+            && ui
+                .ctx()
+                .pointer_hover_pos()
+                .is_some_and(|pointer| rect.contains(pointer));
+        if over {
+            ui.painter()
+                .rect_filled(rect, theme::radius_small(), palette.accent_bg);
+            ui.painter().rect_stroke(
+                rect,
+                theme::radius_small(),
+                Stroke::new(2.0, palette.accent),
+                egui::StrokeKind::Inside,
+            );
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Copy);
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                "larga para juntar à sequência",
+                FontId::proportional(theme::CAPTION),
+                palette.accent,
+            );
+        } else {
+            ui.painter().rect_stroke(
+                rect,
+                theme::radius_small(),
+                Stroke::new(1.0, palette.border_2),
+                egui::StrokeKind::Inside,
+            );
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                "larga ficheiros .md para juntar",
+                FontId::proportional(theme::CAPTION),
+                palette.text_4,
+            );
+        }
     });
 }
 
@@ -320,6 +348,12 @@ fn pdf_card(window: &mut Window, ui: &mut Ui) {
             if switch(ui, window.docproc_page_numbers, "n.º de página") {
                 window.docproc_page_numbers = !window.docproc_page_numbers;
             }
+            if switch(ui, window.docproc_page_total, "«3 de 12»") {
+                window.docproc_page_total = !window.docproc_page_total;
+            }
+            if switch(ui, window.docproc_header, "cabeçalho corrente") {
+                window.docproc_header = !window.docproc_header;
+            }
             if switch(ui, window.docproc_clickable_links, "clicáveis") {
                 window.docproc_clickable_links = !window.docproc_clickable_links;
             }
@@ -331,7 +365,7 @@ fn pdf_card(window: &mut Window, ui: &mut Ui) {
         widgets::field(
             ui,
             "Saída",
-            "Documentos\\vn-personal",
+            "output/ ao lado do executável",
             &mut window.docproc_output_dir,
         );
     });
