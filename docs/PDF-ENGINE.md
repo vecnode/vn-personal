@@ -318,3 +318,24 @@ cargo xtask-pdf pdf-diff before.pdf after.pdf --max-percent 0.5
 `pdf-diff` exits non-zero when any page is over the threshold, so it is a check and not a
 report. `pdf-render` writes one PNG per page and prints the ink coverage, which is how a
 blank page is told from a white one.
+## Remaining: the second half of Phase 6
+
+`docproc::convert_markdown` is the engine end to end and is proved by a test. What is left is
+one commit, in this order, because the converter cannot be between the two states:
+
+1. **Baseline first.** With the old path still live, write the corpus (`docs/*.md` plus one
+   stress document) through `convert` into `target/tmp/baseline/`. Once the old path is
+   deleted those files cannot be made again.
+2. **Switch.** `render_document` calls `render_parts(parts, output, options)` and nothing
+   else; the `fonts` and `pool` parameters go, and with them `font_files`, `font_map` and
+   `build_font_pool`.
+3. **Delete** `html.rs`, `furniture.rs`, `layout()` (the HTML one), `locate`, `add_links`,
+   `trim_word`, `page_options`, and the CSS strings in `template.rs`.
+4. **Drop `printpdf`** from `crates/host/Cargo.toml` and the workspace table; `image` stays.
+   The graph goes from 381 crates to about 323.
+5. **Compare.** `cargo xtask-pdf pdf-diff target/tmp/baseline/x.pdf target/tmp/new/x.pdf`
+   for every corpus file, and record the worst page. This is the number the whole project
+   exists to make small; nothing before it can claim the engine is faithful.
+6. **Say it.** `THIRD-PARTY-NOTICES.md` loses printpdf, lopdf, azul and allsorts;
+   `ARCHITECTURE.md` describes the three layers; `AGENTS.md`'s converter paragraph stops
+   naming HTML and printpdf; the table above gets its Phase 6 row.
