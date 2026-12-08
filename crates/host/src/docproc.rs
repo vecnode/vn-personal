@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::{Context, bail};
 use pulldown_cmark::{Options, Parser};
 use vn_core::output::LogEntry;
-use vnp_core::docproc::layout::{Frame, Layout, Metrics, furnish, layout as lay_out};
+use vnp_core::docproc::layout::{Frame, Furniture, Layout, Metrics, furnish, layout as lay_out};
 use vnp_core::docproc::model::{self, Block};
 use vnp_core::docproc::{ConvertOptions, ConvertReport, ConvertedFile, Paper};
 
@@ -344,12 +344,16 @@ fn compose(parts: Vec<Prepared>, options: &ConvertOptions) -> anyhow::Result<Com
         body.extend(document.blocks);
     }
 
+    // The name the book carries: the typed title, the front matter's, or the file's own.
+    // One expression, because the cover, the title block, the header and the metadata must
+    // all say the same thing.
+    let title = meta
+        .title
+        .clone()
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| fallback.clone());
     let cover = options.flow.cover.then(|| Block::Cover {
-        title: meta
-            .title
-            .clone()
-            .filter(|title| !title.trim().is_empty())
-            .unwrap_or_else(|| fallback.clone()),
+        title: title.clone(),
         subtitle: meta.subtitle.clone(),
         author: meta.author.clone(),
         date: meta.date.clone(),
@@ -359,11 +363,7 @@ fn compose(parts: Vec<Prepared>, options: &ConvertOptions) -> anyhow::Result<Com
         // The reading template has no cover, so its front matter is a title block above the
         // first page's prose instead of a page of its own.
         None if !meta.is_empty() => vec![Block::Title {
-            title: meta
-                .title
-                .clone()
-                .filter(|title| !title.trim().is_empty())
-                .unwrap_or_else(|| fallback.clone()),
+            title: title.clone(),
             subtitle: meta.subtitle.clone(),
             author: meta.author.clone(),
             date: meta.date.clone(),
@@ -416,16 +416,15 @@ fn compose(parts: Vec<Prepared>, options: &ConvertOptions) -> anyhow::Result<Com
     }
     document.extend(body);
     let mut laid = lay_out(&document, &frame, &scale, &palette, metrics);
-    if options.page_numbers {
-        furnish(
-            &mut laid,
-            &frame,
-            &scale,
-            &palette,
-            metrics,
-            front_pages,
-            options.flow.body_starts_at_one,
-        );
+    if options.page_numbers || options.running_header {
+        let furniture = Furniture {
+            first: front_pages,
+            restarts: options.flow.body_starts_at_one,
+            header: options.running_header.then_some(title.as_str()),
+            numbers: options.page_numbers,
+            total: options.page_number_total,
+        };
+        furnish(&mut laid, &frame, &scale, &palette, metrics, &furniture);
     }
     if !options.clickable_links {
         for page in &mut laid.pages {
@@ -433,11 +432,7 @@ fn compose(parts: Vec<Prepared>, options: &ConvertOptions) -> anyhow::Result<Com
         }
     }
     let metadata = pdf::Metadata {
-        title: meta
-            .title
-            .clone()
-            .filter(|title| !title.trim().is_empty())
-            .unwrap_or_else(|| fallback.clone()),
+        title: title.clone(),
         author: meta.author.clone().unwrap_or_default(),
     };
     Ok(Composed {

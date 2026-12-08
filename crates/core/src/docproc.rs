@@ -139,6 +139,10 @@ pub struct ConvertOptions {
     pub link_colour: LinkColour,
     /// Draw a page number in the footer of every body page.
     pub page_numbers: bool,
+    /// Write «3 de 12» in the footer rather than «3».
+    pub page_number_total: bool,
+    /// Draw the document's name, and the current section, above every body page.
+    pub running_header: bool,
     /// Make a link in the Markdown clickable in the PDF.
     pub clickable_links: bool,
     /// The title the book opens on; empty takes the Markdown's front matter.
@@ -177,6 +181,8 @@ impl ConvertOptions {
             heading_before_pt: spec.typeface.h2_before.round() as u16,
             link_colour: LinkColour::Black,
             page_numbers: true,
+            page_number_total: false,
+            running_header: false,
             clickable_links: true,
             title: String::new(),
             author: String::new(),

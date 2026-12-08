@@ -17,8 +17,8 @@
 mod blocks;
 
 pub use blocks::{
-    Colour, Fill, Frame, Hairline, HeadingMark, Layout, Link, Page, Palette, Picture, Placed, Rect, Scale,
-    furnish, layout,
+    Colour, Fill, Frame, Furniture, Hairline, HeadingMark, Layout, Link, Page, Palette, Picture, Placed,
+    Rect, Scale, furnish, layout,
 };
 
 use super::TextAlign;

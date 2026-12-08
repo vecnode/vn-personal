@@ -306,34 +306,105 @@ impl Layout {
     }
 }
 
-/// Number the pages: one number at the foot of every page from `first` on.
+/// The furniture a body page carries: its number, and the line above the text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Furniture<'a> {
+    /// The first page that carries furniture: the cover and the contents come before it.
+    pub first: usize,
+    /// Count the body from one rather than the document's own number.
+    pub restarts: bool,
+    /// The document's name in the header; `None` draws no header.
+    pub header: Option<&'a str>,
+    /// Draw the page number in the footer.
+    pub numbers: bool,
+    /// Write «3 de 12» rather than «3».
+    pub total: bool,
+}
+
+/// Number the pages and rule the header: the furniture every body page carries.
 ///
-/// The number is placed after the layout, because it is the only thing on the page that
-/// depends on how many pages there are. `restarts` counts the body from one from the page
-/// the numbering starts on; otherwise the count is the document's.
+/// It is placed after the layout, because it is the only thing on a page that depends on how
+/// many pages there are. `first` is the page the body starts on; a header draws in the top
+/// margin and a number in the bottom one, so neither moves a line of prose — the frame's
+/// margin is the room they have.
 pub fn furnish(
     layout: &mut Layout,
     frame: &Frame,
     scale: &Scale,
     palette: &Palette,
     metrics: &dyn Metrics,
-    first: usize,
-    restarts: bool,
+    furniture: &Furniture<'_>,
 ) {
+    let all = layout.pages.len();
+    let total = if furniture.restarts {
+        all.saturating_sub(furniture.first)
+    } else {
+        all
+    };
+    let number_size = scale.body * 0.85;
+    let header_size = scale.eyebrow;
+    // The section a page belongs to is the last first-level heading at or before it, so a
+    // page that starts a section names that section and the ones after it keep it.
+    let mut section = String::new();
     for (index, page) in layout.pages.iter_mut().enumerate() {
-        if index < first {
+        if index < furniture.first {
             continue;
         }
-        let number = if restarts { index - first + 1 } else { index + 1 }.to_string();
-        let width = metrics.advance(Face::Regular, scale.body * 0.85, &number);
-        page.runs.push(Placed {
-            face: Face::Regular,
-            size: scale.body * 0.85,
-            x: (frame.width - width) / 2.0,
-            y: frame.height - frame.margin * 0.45,
-            text: number,
-            colour: palette.muted,
-        });
+        for heading in &page.headings {
+            if heading.level == 1 {
+                section.clone_from(&heading.title);
+            }
+        }
+        if let Some(header) = furniture.header {
+            let baseline = frame.margin * 0.45;
+            page.runs.push(Placed {
+                face: Face::Regular,
+                size: header_size,
+                x: frame.margin,
+                y: baseline,
+                text: header.to_owned(),
+                colour: palette.muted,
+            });
+            if !section.is_empty() {
+                let width = metrics.advance(Face::Regular, header_size, &section);
+                page.runs.push(Placed {
+                    face: Face::Regular,
+                    size: header_size,
+                    x: frame.width - frame.margin - width,
+                    y: baseline,
+                    text: section.clone(),
+                    colour: palette.muted,
+                });
+            }
+            page.rules.push(Hairline {
+                from: frame.margin,
+                to: frame.width - frame.margin,
+                y: baseline + header_size * 0.7,
+                thickness: 0.5,
+                colour: palette.rule,
+            });
+        }
+        if furniture.numbers {
+            let number = if furniture.restarts {
+                index - furniture.first + 1
+            } else {
+                index + 1
+            };
+            let text = if furniture.total {
+                format!("{number} de {total}")
+            } else {
+                number.to_string()
+            };
+            let width = metrics.advance(Face::Regular, number_size, &text);
+            page.runs.push(Placed {
+                face: Face::Regular,
+                size: number_size,
+                x: (frame.width - width) / 2.0,
+                y: frame.height - frame.margin * 0.45,
+                text,
+                colour: palette.muted,
+            });
+        }
     }
 }
 /// Lay a document out.
@@ -1505,8 +1576,13 @@ mod tests {
             &scale(),
             &Palette::default(),
             &Mock,
-            0,
-            false,
+            &Furniture {
+                first: 0,
+                restarts: false,
+                header: None,
+                numbers: true,
+                total: false,
+            },
         );
         let numbers: Vec<&str> = document
             .pages
@@ -1514,6 +1590,51 @@ mod tests {
             .map(|page| page.runs.last().map_or("", |run| run.text.as_str()))
             .collect();
         assert_eq!(numbers, ["1", "2"]);
+    }
+
+    #[test]
+    fn the_furniture_can_name_the_total_and_rule_a_header() {
+        let mut document = laid(&[
+            heading(1, "Introdução"),
+            paragraph("um"),
+            Block::PageBreak,
+            paragraph("dois"),
+        ]);
+        furnish(
+            &mut document,
+            &frame(),
+            &scale(),
+            &Palette::default(),
+            &Mock,
+            &Furniture {
+                first: 0,
+                restarts: false,
+                header: Some("Relatório"),
+                numbers: true,
+                total: true,
+            },
+        );
+        for page in &document.pages {
+            let text: Vec<&str> = page.runs.iter().map(|run| run.text.as_str()).collect();
+            assert!(text.contains(&"Relatório"), "{text:?}");
+            assert!(
+                page.rules.iter().any(|rule| rule.y < frame().margin),
+                "the header draws a rule inside the top margin"
+            );
+        }
+        let numbers: Vec<&str> = document
+            .pages
+            .iter()
+            .map(|page| page.runs.last().map_or("", |run| run.text.as_str()))
+            .collect();
+        assert_eq!(numbers, ["1 de 2", "2 de 2"]);
+        // The section on the second page is still the one the first page opened.
+        let second: Vec<&str> = document.pages[1]
+            .runs
+            .iter()
+            .map(|run| run.text.as_str())
+            .collect();
+        assert!(second.contains(&"Introdução"), "{second:?}");
     }
 
     #[test]

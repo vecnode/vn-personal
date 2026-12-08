@@ -20,6 +20,8 @@ pub const SAMPLE_DATE: &str = "2026-12-06";
 
 /// The two halves of the specimen, in the order a conversion composes them.
 pub struct Specimen {
+    /// The name the specimen carries, already resolved: the title, or «Sem título».
+    pub title: String,
     /// The cover or the title block, before any body page.
     pub front: Vec<Block>,
     /// The prose, with the headings a contents page is built from.
@@ -45,7 +47,7 @@ impl Specimen {
             }]
         } else {
             vec![Block::Title {
-                title,
+                title: title.clone(),
                 subtitle: None,
                 author: Some(author),
                 date: Some(SAMPLE_DATE.to_owned()),
@@ -85,7 +87,7 @@ impl Specimen {
                 },
             ]),
         ];
-        Self { front, body }
+        Self { title, front, body }
     }
 }
 

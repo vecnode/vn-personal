@@ -13,7 +13,7 @@
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
 use vnp_core::docproc::ConvertOptions;
-use vnp_core::docproc::layout::{Face, Frame, Metrics, Page, furnish, layout as lay_out};
+use vnp_core::docproc::layout::{Face, Frame, Furniture, Metrics, Page, furnish, layout as lay_out};
 use vnp_core::docproc::model::Block;
 use vnp_core::docproc::specimen;
 
@@ -73,16 +73,15 @@ pub fn pages(ctx: &egui::Context, options: &ConvertOptions) -> Vec<Page> {
     }
     document.extend(specimen.body);
     let mut laid = lay_out(&document, &frame, &scale, &palette, &faces);
-    if options.page_numbers {
-        furnish(
-            &mut laid,
-            &frame,
-            &scale,
-            &palette,
-            &faces,
-            front_pages,
-            options.flow.body_starts_at_one,
-        );
+    if options.page_numbers || options.running_header {
+        let furniture = Furniture {
+            first: front_pages,
+            restarts: options.flow.body_starts_at_one,
+            header: options.running_header.then_some(specimen.title.as_str()),
+            numbers: options.page_numbers,
+            total: options.page_number_total,
+        };
+        furnish(&mut laid, &frame, &scale, &palette, &faces, &furniture);
     }
     if !options.clickable_links {
         for page in &mut laid.pages {
@@ -271,6 +270,23 @@ mod tests {
         assert!(
             shifted > plain,
             "centring must push the body inwards: {shifted} vs {plain}"
+        );
+    }
+
+    #[test]
+    fn the_running_header_and_the_total_reach_the_preview() {
+        let ctx = context();
+        let mut options = options(Template::Report);
+        options.title = "Relatório Anual".to_owned();
+        options.running_header = true;
+        options.page_number_total = true;
+        let pages = pages(&ctx, &options);
+        let body = pages.last().expect("a body page");
+        let text: Vec<&str> = body.runs.iter().map(|run| run.text.as_str()).collect();
+        assert!(text.contains(&"Relatório Anual"), "{text:?}");
+        assert!(
+            text.iter().any(|run| run.contains(" de ")),
+            "the footer names the total: {text:?}"
         );
     }
 

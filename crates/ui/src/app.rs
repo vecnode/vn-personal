@@ -108,6 +108,10 @@ pub struct Window {
     pub docproc_black_links: bool,
     /// Whether the PDF draws a page number in the footer.
     pub docproc_page_numbers: bool,
+    /// Whether the footer reads «3 de 12».
+    pub docproc_page_total: bool,
+    /// Whether every body page carries the running header.
+    pub docproc_header: bool,
     /// Whether a link in the Markdown is clickable in the PDF.
     pub docproc_clickable_links: bool,
     /// Whether the cover is drawn.
@@ -185,6 +189,8 @@ impl Window {
             docproc_heading_before: doc.heading_before_pt,
             docproc_black_links: doc.link_colour == LinkColour::Black,
             docproc_page_numbers: doc.page_numbers,
+            docproc_page_total: doc.page_number_total,
+            docproc_header: doc.running_header,
             docproc_clickable_links: doc.clickable_links,
             docproc_cover: doc.flow.cover,
             docproc_contents: doc.flow.contents,
@@ -237,6 +243,8 @@ impl Window {
         self.docproc_heading_before = doc.heading_before_pt;
         self.docproc_black_links = doc.link_colour == LinkColour::Black;
         self.docproc_page_numbers = doc.page_numbers;
+        self.docproc_page_total = doc.page_number_total;
+        self.docproc_header = doc.running_header;
         self.docproc_clickable_links = doc.clickable_links;
         self.docproc_cover = doc.flow.cover;
         self.docproc_contents = doc.flow.contents;
@@ -286,6 +294,8 @@ impl Window {
             LinkColour::Blue
         };
         options.page_numbers = self.docproc_page_numbers;
+        options.page_number_total = self.docproc_page_total;
+        options.running_header = self.docproc_header;
         options.clickable_links = self.docproc_clickable_links;
         options.title = self.docproc_title.clone();
         options.author = self.docproc_author.clone();

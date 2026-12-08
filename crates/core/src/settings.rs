@@ -213,6 +213,12 @@ pub struct DocConfig {
     /// Draw a page number in the footer.
     #[serde(default = "default_true")]
     pub page_numbers: bool,
+    /// Write «3 de 12»; `None` follows the template.
+    #[serde(default)]
+    pub page_total: Option<bool>,
+    /// Draw the running header; `None` follows the template.
+    #[serde(default)]
+    pub header: Option<bool>,
     /// Make a link clickable in the PDF.
     #[serde(default = "default_true")]
     pub clickable_links: bool,
@@ -297,6 +303,8 @@ impl DocConfig {
                 .unwrap_or_else(|| self.template.spec().typeface.h2_before.round() as u16),
             link_colour: self.link_colour,
             page_numbers: self.page_numbers,
+            page_number_total: self.page_total.unwrap_or(false),
+            running_header: self.header.unwrap_or(false),
             clickable_links: self.clickable_links,
             title: self.title.clone(),
             author: self.author.clone(),
@@ -315,6 +323,8 @@ impl DocConfig {
             margin: options.margin_mm,
             link_colour: options.link_colour,
             page_numbers: options.page_numbers,
+            page_total: Some(options.page_number_total),
+            header: Some(options.running_header),
             clickable_links: options.clickable_links,
             title: options.title.clone(),
             author: options.author.clone(),

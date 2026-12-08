@@ -321,10 +321,12 @@
           <div class="toggles">
             <button class="tg on" data-flag="pageNumbers"><span class="tick">✓</span>n.º de página</button>
             <button class="tg on" data-flag="clickable"><span class="tick">✓</span>clicáveis</button>
+            <button class="tg" data-flag="pageTotal"><span class="tick">✓</span>«3 de 12»</button>
+            <button class="tg" data-flag="header"><span class="tick">✓</span>cabeçalho corrente</button>
             <button class="tg" data-flag="openAfter"><span class="tick">✓</span>abrir no fim</button>
           </div>
           <div class="ctl" style="margin-top:12px"><span class="lbl">Saída</span>
-            <div class="pathbox"><code id="outPath">Documentos\vn-personal</code><button class="btn" id="choose">Escolher…</button></div>
+            <div class="pathbox"><code id="outPath">output/</code><button class="btn" id="choose">Escolher…</button></div>
           </div>
         </section>
       </div>
@@ -480,7 +482,7 @@
 (function(){
   const state={template:'report',title:'Relatório Anual',author:'L. Arandas',margin:22,body:10,leading:1.45,cover:true,contents:true,numbered:true,sectionBreak:true,
     align:'left',itemGap:3,paragraphGap:6,headingBefore:18,
-    paper:'A4',linkColour:'black',pageNumbers:true,clickable:true,openAfter:false,output:'Documentos\\vn-personal'};
+    paper:'A4',linkColour:'black',pageNumbers:true,pageTotal:false,header:false,clickable:true,openAfter:false,output:'output/'};
   const defaults={
     folio:{margin:25,body:11,leading:1.53,cover:false,contents:false,numbered:false,sectionBreak:false},
     report:{margin:22,body:10,leading:1.45,cover:true,contents:true,numbered:true,sectionBreak:true}
@@ -494,7 +496,7 @@
   let modalPage=0, zoom=1;
   const $=id=>document.getElementById(id);
   const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const pnum=(n=pages.length-1)=>state.pageNumbers?`<div class="pnum">${n+1} / ${pages.length}</div>`:'';
+  const pnum=(n=pages.length-1)=>state.pageNumbers?`<div class="pnum">${n+1}${state.pageTotal?` de ${pages.length}`:''}</div>`:'';
 
   /* queue */
   function renderQueue(){
@@ -587,7 +589,10 @@
     const link=state.clickable
       ? `<a href="#" onclick="return false" style="color:${state.linkColour==='blue'?'#1d4ed8':'#111'}">exemplo.pt/relatorio</a>`
       : 'exemplo.pt/relatorio';
-    return `<div class="hdr"><span>${esc(state.title.trim()||'Sem título')}</span><span>Introdução</span></div>
+    const hdr = state.header
+      ? `<div class="hdr"><span>${esc(state.title.trim()||'Sem título')}</span><span>Introdução</span></div>`
+      : '';
+    return `${hdr}
       <h2>${state.numbered?'<span class="num">1</span>':''}Introdução</h2>
       <div class="txt">
         <p>Este relatório reúne o trabalho do ano.</p>
