@@ -11,7 +11,8 @@ use std::thread;
 use std::time::Duration;
 
 use vn_core::output::LogEntry;
-use vnp_core::docproc::{ConvertOptions, ConvertReport, FolderPrompt};
+use vn_doc::ConvertOptions;
+use vnp_core::docproc::{ConvertReport, FolderPrompt};
 use vnp_core::settings::{AppConfig, DocConfig};
 use vnp_core::state::{
     AiStatus, BibState, ChatRole, ChatTurn, DownloadsState, GitReport, JobId, JobOutcome, JobRow,
@@ -105,7 +106,7 @@ pub enum Event {
     /// What the dependency check found.
     Dependencies(Vec<vnp_core::dependencies::Dependency>),
     /// What the peripheral check found.
-    Peripherals(Vec<vnp_core::peripherals::Device>),
+    Peripherals(Vec<vn_sys::devices::Device>),
     /// Forget the activity log.
     ClearOutput,
 }
@@ -204,7 +205,7 @@ impl State {
         let _ = self.events.send(Event::Library(Load::Ready(library)));
         let downloads = downloads::scan(&self.paths);
         self.line(LogEntry::Info(format!(
-            "[DOWNLOADS] {} ficheiro(s) de mídia no Ambiente de Trabalho",
+            "[DOWNLOADS] {} ficheiro(s) de mídia em downloads/",
             downloads.files.len()
         )));
         let _ = self.events.send(Event::Downloads(Load::Ready(downloads)));
@@ -326,6 +327,8 @@ impl State {
             Action::RevealPath(path) => {
                 if let Err(error) = browser::reveal(std::path::Path::new(&path)) {
                     self.notice(error.to_string(), Tone::Danger);
+                } else {
+                    self.notice(format!("Mostrei {}.", name_of(&path)), Tone::Ok);
                 }
             }
             Action::OpenUrl(url) => {
@@ -460,15 +463,15 @@ impl State {
         }
     }
 
-    /// Download the media a link points at into the Desktop.
+    /// Download the media a link points at into `downloads/` beside the executable.
     fn download_media(&mut self, url: &str) {
-        let desktop = self.paths.desktop.clone();
+        let folder = self.paths.downloads_dir.clone();
         let events = self.events.clone();
         let url = url.to_owned();
         let label = "Descarregar".to_owned();
         let _ = events.send(Event::DownloadStarted);
         self.spawn_job(label, move |cancel, report| {
-            let result = media::download(&url, &desktop, cancel, &mut |received, total| {
+            let result = media::download(&url, &folder, cancel, &mut |received, total| {
                 let _ = events.send(Event::DownloadProgress { received, total });
             });
             match result {
@@ -495,10 +498,10 @@ impl State {
 
     /// Convert a Markdown file or folder to PDF.
     ///
-    /// The output is the Desktop unless the person named a folder. Before any of the work
-    /// starts, the folder is asked to take one small file: a Desktop this process may not
-    /// write (a lowered-integrity window, a protected folder, a read-only drive) refuses
-    /// the output folder for the same reason, and the person is asked where to put the
+    /// The output is `output/` beside the executable unless the person named a folder. Before
+    /// any of the work starts, the folder is asked to take one small file: a folder this
+    /// process may not write (a lowered-integrity window, a protected folder, a read-only
+    /// drive) refuses the output, and the person is asked where to put the
     /// PDFs instead of reading an error after a conversion that never began.
     fn convert_markdown(&mut self, inputs: &[String], options: ConvertOptions, output: Option<String>) {
         let root = output
@@ -799,7 +802,7 @@ impl State {
                     let _ = events.send(Event::Peripherals(devices));
                 }
                 Ok(devices) => {
-                    for (kind, names) in vnp_core::peripherals::grouped(&devices) {
+                    for (kind, names) in vn_sys::devices::grouped(&devices) {
                         report(LogEntry::Info(format!(
                             "[PERIPH] {}: {}",
                             kind.label(),
@@ -922,9 +925,15 @@ impl State {
         });
     }
 
+    /// Open a file or a folder, and say what happened.
+    ///
+    /// A success is worth a notice as much as a failure is: the operating system's opener
+    /// returns success even when nothing appears, so without an answer the person cannot
+    /// tell a click that worked from a button that does nothing.
     fn open_path(&self, path: &str) {
-        if let Err(error) = browser::open_path(std::path::Path::new(path)) {
-            self.notice(error.to_string(), Tone::Danger);
+        match browser::open_path(std::path::Path::new(path)) {
+            Ok(()) => self.notice(format!("A abrir {}.", name_of(path)), Tone::Ok),
+            Err(error) => self.notice(error.to_string(), Tone::Danger),
         }
     }
 
@@ -993,4 +1002,13 @@ fn fetch_ai(events: mpsc::Sender<Event>, config: AppConfig) -> AiStatus {
     }
     let _ = events.send(Event::Ai(status.clone()));
     status
+}
+
+/// The last component of a path, for a sentence a person reads.
+fn name_of(value: &str) -> String {
+    std::path::Path::new(value)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(value)
+        .to_owned()
 }

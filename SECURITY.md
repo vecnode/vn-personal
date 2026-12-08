@@ -1,6 +1,6 @@
 # Security
 
-**Last updated:** December 2026 · version 0.1.7
+**Last updated:** December 2026 · version 0.1.8
 
 This is the promise vn-personal makes to the person running it, and the things it does not
 claim. It describes the code in this repository, not a future release.
@@ -17,10 +17,12 @@ claim. It describes the code in this repository, not a future release.
   for a repository clone/pull, the system opener for a file or a link, `pnputil` or `lsusb`
   for the peripheral list, and the Ollama app when you ask for it. The dependency check
   also asks `git`, `ollama` and `winget` for their version.
-- The only HTTP clients are the downloader's and the GitHub listing's: `rustls` with the
-  pure-Rust RustCrypto provider, to the address you chose. The only other sockets are
-  Ollama on this machine, the internet check's resolver lookup and TCP handshakes, and the
-  port scan you start.
+- The HTTP clients and the GitHub listing share one TLS stack: `rustls` with the pure-Rust
+  RustCrypto provider, to the address you chose. The suite's `vn-net` client — compiled for
+  its bounded port scan and for the clients that will replace this application's own — is
+  built with the same provider, so the tree still has one stack and no `ring`. The only
+  other sockets are Ollama on this machine, the internet check's resolver lookup and TCP
+  handshakes, and the port scan you start.
 - The window opens no listening port.
 - No account, no telemetry, no update ping, no elevation.
 
@@ -39,9 +41,9 @@ claim. It describes the code in this repository, not a future release.
 `.rs` file under `crates/`, `apps/` and `xtask/` for `unsafe {`, `unsafe fn` and
 `unsafe impl`, so the lint cannot be undone by an attribute.
 
-OS access goes through safe wrappers: `sysinfo` for the machine, `command-group` for
-process groups and job objects, `fs4` for the window's advisory lock, `eframe`/`egui` for
-the window. There is no hand-written FFI.
+OS access goes through safe wrappers: `vn-sys` (over `sysinfo`) for the machine,
+`command-group` for process groups and job objects, `fs4` for the window's advisory lock,
+`eframe`/`egui` for the window. There is no hand-written FFI.
 
 ## No C dependency
 
@@ -51,10 +53,12 @@ on every supported target and fails if a C binding (`libsqlite3-sys`, `openssl-s
 reader: it is a pure-Rust reader in the plan, not a `rusqlite` dependency.
 
 The document engine is pure Rust: `vn-pdf` reads text, `hayro` rasterises pages, and the
-workspace's own layout (`vnp-core`) and writer (`vnp-host`) produce the PDF from a typed
-document — no HTML, no CSS and no system font. The TLS stack is `rustls` with
-`rustls-rustcrypto`, the provider maintained by RustCrypto; the C-backed `ring` and
-`aws-lc-rs` providers are not compiled into the binary.
+suite's `vn-doc` lays the document out and writes the PDF from a typed document — no HTML,
+no CSS and no system font. The downloader's format work is `vn-media`; its socket remains
+`vnp-host::media`, so the address policy is this application's. The TLS stack is `rustls`
+with `rustls-rustcrypto`, the provider maintained by RustCrypto; the C-backed `ring` and
+`aws-lc-rs` providers are not compiled into the binary, and since suite 0.4.2 `vn-net`'s
+`ureq` client is built with the same provider rather than `ring`.
 
 That provider is a pre-release (`0.1.0-pre.0`) and its authors say it is not yet for
 production. It implements the common TLS 1.2/1.3 suites (AES-GCM and ChaCha20-Poly1305)
@@ -90,15 +94,16 @@ The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
   file, object, inflated-byte, page and text budgets while reading. `hayro` draws one page
   at a time in the worker; the UI uploads the pixels and drops them with the page. The path
   is resolved against `library/` and anything that leaves it is refused.
-- **Converter.** `pulldown-cmark` parses the Markdown into a typed document, the layout in
-  `vnp-core` places it and the writer in `vnp-host` produces the PDF, through a sibling
-  temporary file and a rename. No shell, no TeX, no pandoc, no HTML and no system font.
-- **Downloader.** The extraction is Rust: `scraper` finds a media element, `m3u8-rs` reads
-  an HLS playlist, and the bytes go to a temporary file that is renamed when complete. A
-  page that needs JavaScript, a signature or DRM is reported, not guessed.
-- **Port scan.** `vnp-host::net` opens a TCP connection to each port itself; a subnet sweep
-  keeps to the common ports and a single host gets every port. RustScan is no longer a
-  dependency.
+- **Converter.** `vn-doc` parses the Markdown into a typed document, lays it out and writes
+  the PDF through a sibling temporary file and a rename; `vnp-host` owns only the file work.
+  No shell, no TeX, no pandoc, no HTML and no system font.
+- **Downloader.** The extraction is Rust: the page's media tags, the HLS playlist, the sizing
+  rules and the caps are `vn-media`'s, and the bytes go to a part file that is renamed when
+  complete. The socket and the address policy stay in `vnp-host::media`. A page that needs
+  JavaScript, a signature or DRM is reported, not guessed.
+- **Port scan.** `vn_net::scan` opens a TCP connection to each port itself; a subnet sweep
+  keeps to the common ports and a single host gets every port, with a fixed worker count and
+  a cancel checked before each connect. RustScan is no longer a dependency.
 - **Tarefas.** Dependency probes, peripherals and Ollama are native tasks. There is no
   script catalogue, no `scripts/` folder and no way for a page to name a path or a shell
   string.

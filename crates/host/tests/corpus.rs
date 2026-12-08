@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use vn_core::output::LogEntry;
-use vnp_core::docproc::{ConvertOptions, Template};
+use vn_doc::{ConvertOptions, Template};
 use vnp_host::docproc;
 use vnp_host::paths::Paths;
 

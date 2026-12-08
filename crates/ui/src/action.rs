@@ -3,8 +3,8 @@
 //! A page draws and returns [`Action`] values; the shell carries them out. Nothing here
 //! names a file path a page built from a command line, and nothing here is a process.
 
+use vn_doc::ConvertOptions;
 use vn_ui::icons::Icon;
-use vnp_core::docproc::ConvertOptions;
 use vnp_core::settings::{AppConfig, Theme};
 use vnp_core::state::JobId;
 

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<!-- impeccable-disable overused-font: Inter is the application's bundled typeface, not a web choice -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transferências — o que isto pode vir a ser (mockup)</title>
+<style>
+  @font-face{font-family:Inter;src:url("../../assets/fonts/Inter-Regular.ttf");font-weight:400;font-display:swap}
+  @font-face{font-family:Inter;src:url("../../assets/fonts/Inter-SemiBold.ttf");font-weight:600;font-display:swap}
+  :root{
+    --bg:#f7f8fa; --surface:#fff; --surface-2:#fbfcfd; --surface-3:#f1f5f9;
+    --border:#e2e8f0; --border-2:#cbd5e1;
+    --text:#0f172a; --text-2:#334155; --text-3:#536074; --text-4:#5b6779;
+    --accent:#0f766e; --accent-2:#115e59; --accent-bg:#ecfdf5; --accent-border:#99f6e4;
+    --warn:#b45309; --warn-bg:#fffbeb; --warn-border:#fde68a;
+    --danger:#b91c1c; --danger-bg:#fef2f2; --danger-border:#fecaca;
+    --ui:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;
+    --mono:"Cascadia Mono","JetBrains Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--ui);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  code{font-family:var(--mono);font-size:11.5px;background:var(--surface-3);border:1px solid var(--border);border-radius:4px;padding:1px 4px}
+  .wrap{max-width:1180px;margin:0 auto;padding:34px 30px 40px}
+  .kicker{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+  h1{margin:2px 0 0;font-size:26px;font-weight:600;letter-spacing:-.025em}
+  .lead{margin:8px 0 0;max-width:80ch;color:var(--text-3)}
+  .answer{margin:20px 0 0;padding:16px 18px;border:1px solid var(--accent-border);border-left:4px solid var(--accent);border-radius:10px;background:var(--accent-bg);max-width:96ch}
+  .answer b{color:var(--text)}
+  .answer p{margin:0 0 8px}
+  .answer p:last-child{margin:0}
+  .h{display:flex;align-items:center;gap:10px;margin:26px 0 10px}
+  .h .micro{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text-4)}
+  .h .rule{flex:1;height:1px;background:var(--border)}
+  .h .why{color:var(--text-4);font-size:12px}
+  .rungs{display:flex;flex-direction:column;gap:10px}
+  .rung{display:grid;grid-template-columns:78px minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+  .rung.done{border-color:var(--accent-border);background:linear-gradient(90deg,var(--accent-bg),var(--surface) 45%)}
+  .rung.off{background:var(--surface-2);border-style:dashed}
+  .rung .tag{font-family:var(--mono);font-size:12px;color:var(--text-4);padding-top:2px}
+  .rung .tag b{display:block;color:var(--text-2);font-family:var(--ui);font-size:13px;font-weight:600;letter-spacing:-.01em}
+  .rung h2{margin:0 0 3px;font-size:13.5px;font-weight:600}
+  .rung p{margin:0;color:var(--text-3);font-size:12px;line-height:1.5}
+  .rung .needs{padding-left:16px;border-left:1px solid var(--border);color:var(--text-4);font-size:12px}
+  .rung .needs b{color:var(--text-2);font-weight:500}
+  .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+  .chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;border:1px solid var(--border-2);color:var(--text-3);font-size:11px;background:var(--surface)}
+  .chip.ok{border-color:var(--accent-border);background:var(--accent-bg);color:var(--accent-2);font-weight:600}
+  .chip.next{border-color:var(--warn-border);background:var(--warn-bg);color:var(--warn);font-weight:600}
+  .chip.no{border-color:var(--danger-border);background:var(--danger-bg);color:var(--danger)}
+  .chip.grand{border-color:var(--border-2);color:var(--text-4);background:var(--surface-3)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+  @media (max-width:960px){.two{grid-template-columns:1fr}}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:15px 16px}
+  .card .micro{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text-4);display:block;margin-bottom:9px}
+  .row{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px;color:var(--text-2)}
+  .row:last-of-type{border-bottom:0}
+  .row span:last-child{color:var(--text-3);text-align:right}
+  .row b{font-weight:500;color:var(--text)}
+  ul.rules{margin:0;padding:0;list-style:none}
+  ul.rules li{display:flex;gap:9px;padding:7px 0;border-bottom:1px solid var(--border);color:var(--text-3);font-size:12px;line-height:1.5}
+  ul.rules li:last-child{border-bottom:0}
+  ul.rules .tick{width:15px;height:15px;flex:none;margin-top:1px;border-radius:50%;background:var(--surface-3);border:1px solid var(--border-2);color:var(--text-3);font-size:9px;display:grid;place-items:center}
+  ul.rules b{color:var(--text-2);font-weight:500}
+  .foot{margin-top:24px;padding-top:14px;border-top:1px solid var(--border);color:var(--text-4);font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
+  .foot .grow{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">Transferências · plano</div>
+  <h1>O que isto pode vir a ser</h1>
+  <p class="lead">
+    A pergunta era: um descarregador melhor, que detecta o vídeo e tira os fotogramas e o áudio.
+    A resposta honesta é uma escada de quatro degraus — e cada degrau diz o que custa antes de
+    o subir.
+  </p>
+
+  <div class="answer">
+    <p><b>Sim ao áudio, e sim a saber o que está no link — sem descodificador, sem perda e sem
+      dependências novas.</b> As faixas de um MP4 podem ser separadas copiando as amostras: o
+      áudio sai como <code>.m4a</code> que qualquer leitor abre, e nada é recodificado.</p>
+    <p><b>Fotogramas de um H.264 exigem um descodificador de vídeo</b> — e um em Rust puro não é
+      «mais umas linhas»: é um subsistema, com o seu próprio risco de memória e de CPU. Isso não é
+      um botão na página; é uma decisão sobre o que este binário é.</p>
+  </div>
+
+  <div class="h"><span class="micro">A escada</span><span class="rule"></span><span class="why">cada degrau é útil sozinho</span></div>
+  <div class="rungs">
+    <section class="rung done">
+      <div class="tag"><b>T0</b>hoje</div>
+      <div>
+        <h2>O ficheiro inteiro</h2>
+        <p>Resolve a página, encontra o <code>&lt;video&gt;</code> ou a playlist, valida cada
+          endereço e escreve os bytes. É o que a aplicação já faz — e continua a ser o melhor
+          resultado de todos.</p>
+        <div class="chips"><span class="chip ok">feito</span><span class="chip grand">sem descodificador</span></div>
+      </div>
+      <div class="needs"><b>O que já existe:</b> <code>media.rs</code> — rustls + RustCrypto, um
+        leitor de HTML e um de HLS escritos aqui, tecto de 4 GiB, <code>.part</code> e renomear.</div>
+    </section>
+
+    <section class="rung">
+      <div class="tag"><b>T1</b>próximo</div>
+      <div>
+        <h2>Ler o contentor</h2>
+        <p>Um <code>Range</code> de 64 KiB e as caixas <code>ftyp</code>/<code>moov</code> dizem
+          o que o link tem: codecs, resolução, fps, canais, duração, idiomas. É o cartão «O que
+          está no link» do mockup da página.</p>
+        <div class="chips"><span class="chip next">a seguir</span><span class="chip grand">0 dependências novas</span></div>
+      </div>
+      <div class="needs"><b>O que pede:</b> um leitor de átomos ISO-BMFF em <code>vnp-host</code>
+        (~600 linhas), com tectos de caixa e de profundidade. Testes com amostras de 3 contentores.</div>
+    </section>
+
+    <section class="rung">
+      <div class="tag"><b>T2</b>depois</div>
+      <div>
+        <h2>Separar as faixas</h2>
+        <p>O áudio sai como <code>.m4a</code> (amostras AAC copiadas, zero recodificação), as
+          legendas como <code>.vtt</code>, o vídeo como fluxo elementar. Abre em qualquer leitor.</p>
+        <div class="chips"><span class="chip later">médio</span><span class="chip grand">sem perda</span></div>
+      </div>
+      <div class="needs"><b>O que pede:</b> o mesmo leitor de T1, mais a tabela de amostras e um
+        escritor de <code>.m4a</code>. Continua sem descodificador: os bytes são copiados, não
+        compreendidos.</div>
+    </section>
+
+    <section class="rung off">
+      <div class="tag"><b>T3</b>não</div>
+      <div>
+        <h2>Fotogramas</h2>
+        <p>Um fotograma é um pixel descodificado. Para um H.264 isso é um descodificador completo
+          — e é aqui que a regra «Rust puro, zero C» deixa de ser um detalhe.</p>
+        <div class="chips"><span class="chip no">não sem descodificador</span><span class="chip grand">muito grande</span></div>
+      </div>
+      <div class="needs"><b>As saídas honestas:</b> só fluxos que já são imagens (<code>MJPEG</code>);
+        ou delegar no leitor do sistema, que é um processo externo — o contrário do que esta
+        aplicação é; ou não fazer, e dizê-lo na página.</div>
+    </section>
+  </div>
+
+  <div class="h"><span class="micro">O que custa, em números</span><span class="rule"></span><span class="why">o argumento das dependências</span></div>
+  <div class="two">
+    <div class="card">
+      <span class="micro">Se fosse com yt-dlp</span>
+      <div class="row"><span>Binários externos</span><span><b>2</b> — yt-dlp e ffmpeg</span></div>
+      <div class="row"><span>Peso no disco</span><span><b>~120 MB</b></span></div>
+      <div class="row"><span>O que corre</span><span>um processo fora da janela, com a rede dele</span></div>
+      <div class="row"><span>O que traz</span><span>fotogramas, recodificação, e milhares de extractores que ninguém reviu</span></div>
+      <div class="row"><span>A regra do projecto</span><span><b>quebrada</b> — um segundo TLS, C no grafo</span></div>
+    </div>
+    <div class="card">
+      <span class="micro">Se for em casa, T1 + T2</span>
+      <div class="row"><span>Dependências novas</span><span><b>0</b> — <code>vnp-host</code> usa o que já lá está</span></div>
+      <div class="row"><span>Peso no binário</span><span>~1 500 linhas, uns KiB</span></div>
+      <div class="row"><span>O que corre</span><span>o mesmo worker, o mesmo cancelamento, o mesmo log</span></div>
+      <div class="row"><span>O que traz</span><span>o que o link tem, e o áudio sem perda</span></div>
+      <div class="row"><span>A regra do projecto</span><span><b>mantida</b> — sem C, uma só pilha TLS</span></div>
+    </div>
+  </div>
+
+  <div class="h"><span class="micro">O que um contentor obriga</span><span class="rule"></span><span class="why">um MP4 é input não confiável, como um PDF</span></div>
+  <div class="two">
+    <div class="card">
+      <span class="micro">As mesmas regras do leitor</span>
+      <ul class="rules">
+        <li><span class="tick">✓</span><div><b>Tectos antes de alocar.</b> Um <code>mdat</code> que diz
+          ter 40 GiB não reserva 40 GiB: a caixa é recusada.</div></li>
+        <li><span class="tick">✓</span><div><b>Profundidade limitada.</b> Caixas dentro de caixas têm um
+          máximo, como as listas do Markdown.</div></li>
+        <li><span class="tick">✓</span><div><b>Nunca entrar em pânico.</b> Um offset fora do ficheiro é
+          um <code>Err</code> com uma frase, não um índice que estoura.</div></li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="micro">E o que continua a não fazer</span>
+      <ul class="rules">
+        <li><span class="tick">✕</span><div><b>DRM e assinaturas.</b> Um playlist cifrado é recusado
+          hoje; um <code>encv</code> passa a ser recusado também.</div></li>
+        <li><span class="tick">✕</span><div><b>JavaScript.</b> Uma página que monta o vídeo por script
+          não é adivinhada — e o cartão da página diz porquê.</div></li>
+        <li><span class="tick">✕</span><div><b>Recodificar.</b> Se o áudio sai, sai como está. Converter
+          seria escolher um perfil, uma taxa e uma qualidade por alguém.</div></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span><b>Ordem:</b> T1 (o cartão da página, sem risco) → T2 (o áudio) → parar antes de T3, com a
+      razão escrita na página.</span>
+    <span class="grow"></span>
+    <span>vn-personal 0.1.7 · dev</span>
+  </div>
+</div>
+</body>
+</html>

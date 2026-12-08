@@ -541,7 +541,7 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
     let mut actions = Vec::new();
     match &world.downloads {
         Load::Unknown | Load::Loading => {
-            widgets::caption(ui, "A ler o Ambiente de Trabalho…");
+            widgets::caption(ui, "A ler as transferências…");
             return actions;
         }
         Load::Failed(reason) => {
@@ -578,8 +578,8 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                 widgets::empty(
                     ui,
                     "Ainda não há transferências",
-                    "Cola um link acima. O ficheiro original fica no Ambiente de Trabalho, \
-                     sem conversão e sem serviços pelo meio.",
+                    "Cola um link acima. O ficheiro original fica em downloads/, ao lado do \
+                     executável, sem conversão e sem serviços pelo meio.",
                 );
                 return actions;
             }

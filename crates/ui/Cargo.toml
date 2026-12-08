@@ -14,7 +14,8 @@ workspace = true
 [dependencies]
 vnp-core = { workspace = true }
 vn-core = { workspace = true }
+vn-doc = { workspace = true }
+vn-sys = { workspace = true }
 vn-ui = { workspace = true }
 vn-shell = { workspace = true }
 egui = { workspace = true }
-egui_extras = { workspace = true }

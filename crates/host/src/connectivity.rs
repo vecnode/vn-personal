@@ -15,7 +15,6 @@
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
-use sysinfo::{InterfaceOperationalState, Networks};
 use vnp_core::net::{Adapter, Connectivity, DnsAnswer, Probe};
 
 /// The public endpoints a probe tries, in order. One is enough to be reachable; all
@@ -33,33 +32,27 @@ const PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
 pub fn check() -> Connectivity {
     let started = Instant::now();
     let mut report = Connectivity::default();
-    let networks = Networks::new_with_refreshed_list();
-    for (name, data) in &networks {
-        report.received = report.received.saturating_add(data.total_received());
-        report.transmitted = report.transmitted.saturating_add(data.total_transmitted());
-        report.packets_received = report
-            .packets_received
-            .saturating_add(data.total_packets_received());
+    for interface in vn_sys::networks() {
+        report.received = report.received.saturating_add(interface.received);
+        report.transmitted = report.transmitted.saturating_add(interface.transmitted);
+        report.packets_received = report.packets_received.saturating_add(interface.packets_received);
         report.packets_transmitted = report
             .packets_transmitted
-            .saturating_add(data.total_packets_transmitted());
-        report.errors = report
-            .errors
-            .saturating_add(data.total_errors_on_received())
-            .saturating_add(data.total_errors_on_transmitted());
-        let addresses = usable_addresses(data);
+            .saturating_add(interface.packets_transmitted);
+        report.errors = report.errors.saturating_add(interface.errors);
+        let addresses = usable_addresses(&interface.addresses);
         // An interface with no address and no traffic is not part of the answer.
-        if addresses.is_empty() && data.total_received() == 0 {
+        if addresses.is_empty() && interface.received == 0 {
             continue;
         }
         report.adapters.push(Adapter {
-            name: name.clone(),
+            name: interface.name,
             addresses,
-            up: matches!(data.operational_state(), InterfaceOperationalState::Up),
-            mtu: data.mtu(),
-            mac: data.mac_address().to_string(),
-            received: data.total_received(),
-            transmitted: data.total_transmitted(),
+            up: interface.up,
+            mtu: interface.mtu,
+            mac: interface.mac,
+            received: interface.received,
+            transmitted: interface.transmitted,
         });
     }
     report.adapters.sort_by(|left, right| left.name.cmp(&right.name));
@@ -75,13 +68,13 @@ pub fn check() -> Connectivity {
 /// four addresses at once; the first one is rarely the LAN address. The global IPv4
 /// addresses come first, then the global IPv6 ones, and only then the link-local pair —
 /// all of them, because "which address is this machine on" has more than one answer.
-fn usable_addresses(data: &sysinfo::NetworkData) -> Vec<String> {
+fn usable_addresses(addresses: &[IpAddr]) -> Vec<String> {
     let mut global_v4 = Vec::new();
     let mut global_v6 = Vec::new();
     let mut link_v4 = Vec::new();
     let mut link_v6 = Vec::new();
-    for network in data.ip_networks() {
-        match network.addr {
+    for address in addresses {
+        match *address {
             IpAddr::V4(address) if address.is_loopback() => {}
             IpAddr::V4(address) if address.is_link_local() => link_v4.push(address.to_string()),
             IpAddr::V4(address) => global_v4.push(address.to_string()),

@@ -118,16 +118,18 @@ times out, or a full disk must produce an outcome a person can act on — never 
 - A page with no data says so. Zeros that look like figures are a bug.
 - "This PDF uses a feature the reader does not implement" is a state with a next action,
   not an empty page.
-- The Zotero writer is not in 0.1.7; the page says that rather than offering a button that
+- The Zotero writer is not in 0.1.8; the page says that rather than offering a button that
   does nothing.
 - If a documented promise stops being true, the documentation changes in the same commit.
 
 ### Never phone home
 
-- The only HTTP clients are plain `http://` to Ollama on this machine and the downloader's
+- The only HTTP requests are plain `http://` to Ollama on this machine and the downloader's
   `rustls` client, which talks to the address the person pasted and to `api.github.com`
   when a backup was asked for. The internet check adds a resolver lookup and three TCP
-  handshakes with no payload; the port scan connects to the ports the person chose.
+  handshakes with no payload; the port scan connects to the ports the person chose. The
+  suite's `vn-net` client is compiled for that scan and its HTTP path uses the same
+  RustCrypto provider, so no `ring` enters the graph.
 - `xtask` fails the build if `reqwest`, `ring`, `aws-lc-sys` or a similar C-backed crate
   enters the build graph.
 - No telemetry, no update ping, no account.
@@ -167,28 +169,33 @@ parsing and in `vnp-host` for the machine. There is no script and no path.
 ## Document tools posture
 
 There is no container. The reader, the Markdown converter and the downloader are modules
-in `vnp-host`, run as worker jobs with the same cancellation and log protocol as any other
-job.
+in the suite and in `vnp-host`, run as worker jobs with the same cancellation and log
+protocol as any other job.
 
 - **Reader:** `vn-pdf` enforces its budgets while reading; `hayro` draws one page at a
   time. The path is resolved against `library/`; anything that leaves it is refused.
 - **Converter:** `pulldown-cmark` to a typed document, the engine's layout to pages, the
-  engine's writer to bytes, a sibling temporary file and a rename. Three layers: the model
-  and the layout are pure and live in `vnp-core`; the writer is the only part that owns
-  files and bytes, in `vnp-host::docproc::pdf`. Two page templates are data in `vnp-core`
-  (`Fólio` and `Relatório`): the reading document runs one column with a title block, the
-  working one adds a cover, a paginated contents page and numbered sections. The bundled
-  fonts are the only fonts it needs. The cover, the title block, the page numbers, the
-  bookmarks and the clickable links all come out of the layout, so nothing is extracted
-  from a finished page to find out where a heading or a label went. A link a reader cannot
-  follow (a relative page) is left plain; a bare email address becomes `mailto:`. The
-  template and the person's overrides are stored under `[doc]`, so a launch opens on the
-  choices the last conversion used. Several Markdown files are one book: they are read in
-  the order the page lists them, with one cover, one contents page and a page-number
-  counter that runs across all of them.
+  engine's writer to bytes, a sibling temporary file and a rename. The engine is `vn-doc`
+  (0.4.0): the model, the layout, the bundled faces, the book and the writer. `vnp-host::docproc`
+  is the only part that reads a file, decodes a picture or writes bytes. Two page templates
+  are data in `vn-doc` (`Fólio` and `Relatório`): the reading document runs one column with a
+  title block, the working one adds a cover, a paginated contents page and numbered sections.
+  The bundled fonts are the only fonts it needs. The cover, the title block, the page
+  numbers, the bookmarks and the clickable links all come out of the layout, so nothing is
+  extracted from a finished page to find out where a heading or a label went. A link a
+  reader cannot follow (a relative page) is left plain; a bare email address becomes
+  `mailto:`. The template and the person's overrides are stored under `[doc]`, so a launch
+  opens on the choices the last conversion used. Several Markdown files are one book: they
+  are read in the order the page lists them, with one cover, one contents page and a
+  page-number counter that runs across all of them.
 - **Downloader:** resolve once, validate every address, connect to the validated one,
-  revalidate redirects, cap the body, and write through a temporary file. Only `http` and
-  `https`; no JavaScript, no DRM, no transcoding.
+  revalidate redirects, cap the body, and write through a temporary file. The format work —
+  the HTML player scan, HLS, naming, the caps and the probe — is `vn-media` (0.4.1); the
+  socket and the address policy stay in `vnp-host::media`, which implements the media crate's
+  `Fetch` seam. Only `http` and `https`; no JavaScript, no DRM, no transcoding.
+- **Port scan and devices:** `vn-net::scan` owns the plan, the workers and the cancel;
+  `vn-sys::devices` owns the `pnputil`/`lsusb` parsers and the inventory. `vnp-host` keeps the
+  log lines and the outcome.
 
 Readiness is not a concept any more: a native module answers when its job ends, and a page
 shows the outcome the job returned.
@@ -216,10 +223,10 @@ shows the outcome the job returned.
 | Concern | File | Why it is subtle |
 |---|---|---|
 | The reader | `crates/host/src/reader.rs` | The relative name is resolved against `library/`; `hayro` has no budget of its own, so the page size is capped before it allocates. |
-| The converter | `crates/host/src/docproc.rs` | The layout's widow and orphan rule moves a whole paragraph rather than leave a line alone, so a page break is decided before the words are drawn; the contents page is built from the body's own layout, and a table's header repeats on every page it crosses. |
-| The downloader | `crates/host/src/media.rs` | The host is resolved once and every address is checked; a redirect is a new host and is checked again. HLS segments are concatenated, not remuxed. |
+| The converter | `crates/host/src/docproc.rs` (engine in `vn-doc`) | The layout's widow and orphan rule moves a whole paragraph rather than leave a line alone, so a page break is decided before the words are drawn; the contents page is built from the body's own layout, and a table's header repeats on every page it crosses. The host only reads and writes. |
+| The downloader | `crates/host/src/media.rs` + `vn-media` | The host is resolved once and every address is checked; a redirect is a new host and is checked again. The formats are the suite's; HLS segments are concatenated, not remuxed, and the concatenation has one running cap. |
 | The runner | `crates/host/src/runner.rs` | A cancel must kill the group, not the child; the reader threads must end, and the outcome must be `Cancelled`, not `Failed`. |
-| Port scan | `crates/host/src/net.rs` | A subnet sweep keeps to the common ports; a single host gets all 65,535, and the threads are bounded so a cancel stops the next connect. |
-| Ollama | `crates/host/src/ollama.rs` | Chunked bodies, NDJSON, no TLS, a read timeout longer than a slow model's first token. |
+| Port scan | `crates/host/src/net.rs` + `vn-net::scan` | A subnet sweep keeps to the common ports; a single host gets all 65,535, and the workers are bounded so a cancel stops the next connect. |
+| Ollama | `crates/host/src/ollama.rs` + `vn-net::ollama` | The suite owns the endpoints, the streaming pull and the patient transport; this file owns the loopback-only policy, starting the desktop app, and the shape the page draws. |
 | The window | `crates/ui/src/app.rs` | Panels are built from the root `Ui`; a `with_layout` inside a scroll area can consume the page's height if it is not constrained. |
 | The mark | `crates/ui/src/brand.rs` | The geometry is shared with three other applications; the icon is rasterised from it, not shipped as a bitmap. |

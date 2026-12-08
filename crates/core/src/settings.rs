@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::docproc::{ConvertOptions, LinkColour, Paper, Template};
+use vn_doc::{ConvertOptions, LinkColour, Paper, Template, TextAlign};
 
 /// The whole configuration file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -195,12 +195,30 @@ pub struct DocConfig {
     /// The margin, in millimetres.
     #[serde(default = "default_margin_mm")]
     pub margin: u16,
+    /// How the body is set; `None` follows the template.
+    #[serde(default)]
+    pub align: Option<TextAlign>,
+    /// The space between two list items, in points; `None` follows the template.
+    #[serde(default)]
+    pub item_gap: Option<u16>,
+    /// The space after a paragraph, in points; `None` follows the template.
+    #[serde(default)]
+    pub paragraph_gap: Option<u16>,
+    /// The space before a heading, in points; `None` follows the template.
+    #[serde(default)]
+    pub heading_before: Option<u16>,
     /// The link colour.
     #[serde(default)]
     pub link_colour: LinkColour,
     /// Draw a page number in the footer.
     #[serde(default = "default_true")]
     pub page_numbers: bool,
+    /// Write «3 de 12»; `None` follows the template.
+    #[serde(default)]
+    pub page_total: Option<bool>,
+    /// Draw the running header; `None` follows the template.
+    #[serde(default)]
+    pub header: Option<bool>,
     /// Make a link clickable in the PDF.
     #[serde(default = "default_true")]
     pub clickable_links: bool,
@@ -269,8 +287,24 @@ impl DocConfig {
             font_size: self.body,
             leading_percent: self.leading_percent,
             margin_mm: self.margin,
+            align: self.align.unwrap_or(if flow.justified {
+                TextAlign::Justified
+            } else {
+                TextAlign::Left
+            }),
+            item_gap_pt: self
+                .item_gap
+                .unwrap_or_else(|| self.template.spec().typeface.item_pt.round() as u16),
+            paragraph_gap_pt: self
+                .paragraph_gap
+                .unwrap_or_else(|| self.template.spec().typeface.para_pt.round() as u16),
+            heading_before_pt: self
+                .heading_before
+                .unwrap_or_else(|| self.template.spec().typeface.h2_before.round() as u16),
             link_colour: self.link_colour,
             page_numbers: self.page_numbers,
+            page_number_total: self.page_total.unwrap_or(false),
+            running_header: self.header.unwrap_or(false),
             clickable_links: self.clickable_links,
             title: self.title.clone(),
             author: self.author.clone(),
@@ -289,6 +323,8 @@ impl DocConfig {
             margin: options.margin_mm,
             link_colour: options.link_colour,
             page_numbers: options.page_numbers,
+            page_total: Some(options.page_number_total),
+            header: Some(options.running_header),
             clickable_links: options.clickable_links,
             title: options.title.clone(),
             author: options.author.clone(),
@@ -297,6 +333,10 @@ impl DocConfig {
             contents: Some(options.flow.contents),
             numbered_sections: Some(options.flow.numbered_sections),
             section_break: Some(options.flow.section_break),
+            align: Some(options.align),
+            item_gap: Some(options.item_gap_pt),
+            paragraph_gap: Some(options.paragraph_gap_pt),
+            heading_before: Some(options.heading_before_pt),
         }
     }
 }
@@ -412,6 +452,46 @@ system = "be brief"
         assert_eq!(back.doc.body, 10, "the report's body size is kept");
         assert_eq!(back.doc.margin, 22);
         assert!(back.doc.page_numbers);
+    }
+
+    #[test]
+    fn the_alignment_and_the_three_gaps_round_trip() {
+        let mut options = ConvertOptions::for_template(Template::Report);
+        options.align = TextAlign::Center;
+        options.item_gap_pt = 7;
+        options.paragraph_gap_pt = 9;
+        options.heading_before_pt = 21;
+        let config = AppConfig {
+            doc: DocConfig::from_options(&options),
+            ..AppConfig::default()
+        };
+        let back = AppConfig::from_toml(&config.to_toml().unwrap()).unwrap();
+        assert_eq!(back.doc.align, Some(TextAlign::Center));
+        assert_eq!(back.doc.item_gap, Some(7));
+        assert_eq!(back.doc.paragraph_gap, Some(9));
+        assert_eq!(back.doc.heading_before, Some(21));
+        let again = back.doc.to_options();
+        assert_eq!(again.align, TextAlign::Center);
+        assert_eq!(again.item_gap_pt, 7);
+        assert_eq!(again.paragraph_gap_pt, 9);
+        assert_eq!(again.heading_before_pt, 21);
+    }
+
+    #[test]
+    fn a_document_with_no_alignment_follows_its_template_not_the_enum_default() {
+        // A file written before these keys existed has none of them. The template decides:
+        // Fólio justifies, and falling back to `TextAlign::default()` would silently set
+        // every reading document ragged.
+        let folio = AppConfig::from_toml("[doc]\ntemplate = \"folio\"\n").unwrap();
+        assert_eq!(folio.doc.align, None);
+        assert_eq!(folio.doc.to_options().align, TextAlign::Justified);
+        let report = AppConfig::from_toml("[doc]\ntemplate = \"report\"\n").unwrap();
+        assert_eq!(report.doc.to_options().align, TextAlign::Left);
+        // And the gaps come from the template's own numbers.
+        let options = folio.doc.to_options();
+        assert_eq!(options.item_gap_pt, 3);
+        assert_eq!(options.paragraph_gap_pt, 6);
+        assert_eq!(options.heading_before_pt, 18);
     }
 
     #[test]

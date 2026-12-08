@@ -4,9 +4,13 @@
 //! per-platform rules, the `VN_PERSONAL_DATA_DIR` override, the writability probe and the
 //! fallback to a folder this session can write. What stays here is the application's own
 //! policy: the configuration file keeps the location existing installs know, the
-//! repository is found by the two folders a distribution ships, `library/` and the
-//! Desktop are derived from it, and the converted PDFs go to `output/` beside the
-//! executable — the one folder a distribution can always write to.
+//! repository is found by the two folders a distribution ships, and the files a person
+//! asked for stay **beside the executable** — `output/` for the converted PDFs and
+//! `downloads/` for the media — because that is the folder a portable copy always owns.
+//!
+//! That choice has one failure the application already answers: an installed copy under
+//! `Program Files` cannot write there, so the converter asks for a folder when the write
+//! test fails instead of reporting an error nobody can act on.
 //!
 //! [`Paths`] dereferences to the platform's value, so `paths.data_dir`, `paths.home` and
 //! `paths.log_dir` are the suite's, not a second copy that could disagree about where the
@@ -33,11 +37,9 @@ pub struct Paths {
     /// The Desktop folder.
     pub desktop: PathBuf,
     /// Where the converted PDFs go: `output/` beside the executable.
-    ///
-    /// Beside the executable rather than on the Desktop because the folder the program
-    /// lives in is the folder it can always write to, including when Windows has lowered
-    /// the process's integrity; a zip a person unpacked is their own folder.
     pub output_dir: PathBuf,
+    /// Where the downloader writes: `downloads/` beside the executable.
+    pub downloads_dir: PathBuf,
 }
 
 impl Deref for Paths {
@@ -73,17 +75,21 @@ impl Paths {
         let desktop = directories::UserDirs::new()
             .and_then(|dirs| dirs.desktop_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| platform.home.join("Desktop"));
-        // The folder the executable sits in. A `cargo run` writes under `target/`, a
-        // distribution zip writes inside the folder the person unpacked.
-        let output_dir = std::env::current_exe()
+        // Everything a person asked for stays beside the executable: a `cargo run` writes
+        // under `target/`, a distribution zip inside the folder the person unpacked, and
+        // both are folders this process owns. A copy under `Program Files` cannot, which is
+        // what the converter's write test and folder prompt are for.
+        let beside = std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| platform.home.clone())
-            .join("output");
+            .unwrap_or_else(|| platform.home.clone());
+        let output_dir = beside.join("output");
+        let downloads_dir = beside.join("downloads");
         Self {
             sessions_dir: platform.data_dir.join("sessions"),
             desktop,
             output_dir,
+            downloads_dir,
             config_file,
             library_dir,
             repo_root,
@@ -158,9 +164,28 @@ mod tests {
         let paths = Paths::resolve(None, None);
         assert!(paths.config_file.ends_with(Path::new("vn").join("config.toml")));
         assert_eq!(paths.sessions_dir, paths.data_dir.join("sessions"));
+        // The two folders a person asks for stay beside the executable, in folders of their
+        // own, so a portable copy keeps everything it made in one place.
         assert!(
             paths.output_dir.ends_with("output"),
             "the PDFs go to output/ beside the executable"
+        );
+        assert!(
+            paths.downloads_dir.ends_with("downloads"),
+            "the downloads go to downloads/ beside the executable"
+        );
+        assert_eq!(
+            paths.output_dir.parent(),
+            paths.downloads_dir.parent(),
+            "one folder beside the executable holds both"
+        );
+        let beside_the_exe = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf));
+        assert_eq!(
+            paths.output_dir.parent(),
+            beside_the_exe.as_deref(),
+            "nothing is written anywhere else"
         );
     }
 

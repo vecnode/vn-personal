@@ -98,14 +98,14 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 |---|---|---|
 | Processes | `host::runner` | `command-group`; lines, cancellation, outcomes |
 | Reader | `host::reader` | `vn-pdf` for text and budgets, `hayro` for one page at a time |
-| Converter | `host::docproc` | `pulldown-cmark` to the typed model, `vnp-core`'s layout to pages, this crate's writer to bytes; the cover, the title block, the contents page, the page numbers, the bookmarks and the link annotations all come from the layout, and several sources are read as one book |
+| Converter | `host::docproc` + `vn-doc` | `pulldown-cmark` to the typed model, the suite's layout to pages, the suite's writer to bytes; the cover, the title block, the contents page, the page numbers, the bookmarks and the link annotations all come from the layout, and several sources are read as one book. The host owns only the files. |
 | Downloader | `host::media` | `rustls` with a pure-Rust provider; resolve, validate, stream |
 | Ollama | `host::ollama` | plain HTTP/1.1 over `TcpStream`; no TLS, no proxy, no redirect |
 | git | `host::git` | `[git] root` from the configuration, `~/dev` by default; `pull --ff-only` |
 | Network | `host::net` | a native TCP connect scan; common ports for a subnet |
 | Library | `host::library` | read-only; nothing in this application writes it |
 | Downloads | `host::downloads` | read-only; the downloader writes the Desktop |
-| Bibliography | `host::bib` | status only in 0.1.7; the writer is the next engine release |
+| Bibliography | `host::bib` | status only in 0.1.8; the writer is the next engine release |
 | Instance | `host::instance` | advisory lock; a second launch wakes the first |
 
 ## What is tested
@@ -120,7 +120,7 @@ egui/eframe 0.37. The shell draws panels from the root `Ui`:
 - `cargo xtask ci`: fmt, clippy `-D warnings`, the tests, the unsafe audit, the layer
   audit, the dependency audit and the logo manifest.
 
-## What 0.1.7 does not do yet
+## What 0.1.8 does not do yet
 
 The Zotero writer (the pure-Rust SQLite reader). The page says so instead of pretending;
 `docs/PORT-PLAN.md` has the order it arrives in.

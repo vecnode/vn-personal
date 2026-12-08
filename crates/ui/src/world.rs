@@ -180,7 +180,7 @@ pub struct World {
     /// The programs the dependency check found, when it has run.
     pub dependencies: Option<Vec<vnp_core::dependencies::Dependency>>,
     /// The peripherals the check found, when it has run.
-    pub peripherals: Option<Vec<vnp_core::peripherals::Device>>,
+    pub peripherals: Option<Vec<vn_sys::devices::Device>>,
     /// The configuration.
     pub settings: AppConfig,
     /// The paths.

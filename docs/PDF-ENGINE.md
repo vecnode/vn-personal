@@ -64,11 +64,12 @@ Markdown ──pulldown-cmark──▶ model ──layout──▶ pages ──w
 
 Three layers, one rule each:
 
-1. **`vnp-core::docproc::model`** — a typed document. No I/O, no clock, no thread.
-2. **`vnp-core::docproc::layout`** — a pure function of the document, the frame, the style
+1. **`vn_doc::model`** — a typed document. No I/O, no clock, no thread.
+2. **`vn_doc::layout`** — a pure function of the document, the frame, the style
    and a metrics source. Every decision is testable without a font file.
-3. **`vnp-host::docproc::pdf`** — the writer. The only layer that owns bytes, files and
-   the font files.
+3. **`vn_doc::pdf`** — the writer. It owns bytes in memory and the embedded faces; the
+   file itself is `vnp-host`'s. (Before suite 0.4.0 these three lived in
+   `vnp-core::docproc` and `vnp-host::docproc::pdf`.)
 
 The CSS strings that lived in `crates/core/src/docproc/template.rs` went with the HTML: the
 `Spec` (margin, type scale, palette, flow rules) stays as data, and it drives the layout's
@@ -356,7 +357,7 @@ The differences are understood and are not silent:
 What *is* faithful: the text layer (accented prose extracts with `pdftotext`), the
 bookmarks, the link annotations, the titles and authors, the contents rows (now checked
 against the footer they name), and the corpus's structure. `cargo xtask ci` is green,
-the graph is 321 crates, and the corpus harness is the fixture a future fix reproduces
+the graph is 476 crates, and the corpus harness is the fixture a future fix reproduces
 against.
 
 ## Appendix: the harness
