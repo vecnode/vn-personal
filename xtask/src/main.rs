@@ -43,11 +43,8 @@ fn main() -> ExitCode {
     let outcome = match task.as_str() {
         "ci" => ci(),
         "fmt-fix" => run("cargo", &["fmt", "--all"]),
-        "lint" => run(
-            "cargo",
-            &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
-        ),
-        "test" => run("cargo", &["test", "--workspace", "--lib", "--bins", "--tests"]),
+        "lint" => run("cargo", &clippy_arguments()),
+        "test" => run("cargo", &test_arguments()),
         "audit" => audits(),
         other => Err(format!(
             "unknown task `{other}`; try ci, fmt-fix, lint, test or audit"
@@ -64,17 +61,52 @@ fn main() -> ExitCode {
 
 fn ci() -> Result<(), String> {
     run("cargo", &["fmt", "--all", "--check"])?;
-    run(
-        "cargo",
-        &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
-    )?;
-    // Unit tests, binaries and integration tests. Doc examples are not built: this
-    // workspace has none, and rustdoc needs a temporary directory the local sandbox does
-    // not always allow â€” the code the gate is about is the code these targets compile.
-    run("cargo", &["test", "--workspace", "--lib", "--bins", "--tests"])?;
+    // The audits read files and the resolved graph: a second of work, and they fail on the
+    // kind of mistake (an `unsafe`, a std::fs in `core`, a banned crate) that has nothing
+    // to do with the compiler. Run them before the build so a policy slip costs a second
+    // instead of a full dependency compile.
     audits()?;
+    run("cargo", &clippy_arguments())?;
+    run("cargo", &test_arguments())?;
     println!("xtask: ci passed");
     Ok(())
+}
+
+/// The profile arguments every compiling task passes.
+///
+/// On a runner the dependency graph is built with `--profile ci`: no optimisation, no
+/// dependency debuginfo, because neither is read by a check or a test and together they are
+/// most of a cold run's wall clock. A contributor keeps the dev profile, so `cargo xtask ci`
+/// still writes `target/debug` and keeps the state their editor and their `cargo run` use.
+fn profile_arguments() -> &'static [&'static str] {
+    if std::env::var_os("CI").is_some() {
+        &["--profile", "ci"]
+    } else {
+        &[]
+    }
+}
+
+/// `clippy` with warnings denied, over every target of every member.
+///
+/// `--locked` is part of the gate: a manifest edited without the lock file re-resolving is
+/// a failure here, not a silent new resolution that no one reviewed.
+fn clippy_arguments() -> Vec<&'static str> {
+    let mut arguments = vec!["clippy", "--workspace", "--all-targets", "--locked"];
+    arguments.extend(profile_arguments());
+    arguments.extend(["--", "-D", "warnings"]);
+    arguments
+}
+
+/// Unit tests and integration tests.
+///
+/// `--tests` already selects every target whose manifest leaves `test` on, the two binaries
+/// included, so a separate `--bins` only names the same set twice. Doc examples are absent:
+/// this workspace has none, and rustdoc needs a temporary directory the local sandbox does
+/// not always allow.
+fn test_arguments() -> Vec<&'static str> {
+    let mut arguments = vec!["test", "--workspace", "--lib", "--tests", "--locked"];
+    arguments.extend(profile_arguments());
+    arguments
 }
 
 fn audits() -> Result<(), String> {
@@ -181,6 +213,7 @@ fn audit_dependencies() -> Result<(), String> {
         .args([
             "tree",
             "--workspace",
+            "--locked",
             "--edges",
             "normal,build",
             "--target",

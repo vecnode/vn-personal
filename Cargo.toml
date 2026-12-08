@@ -82,6 +82,13 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 2
 
+# What the gate builds with on a runner. `xtask` selects it when `CI` is set; a contributor
+# running `cargo xtask ci` keeps the dev profile and its `target/debug` state.
+#
+# A cold run spends most of its wall clock compiling the dependency graph, and nothing in a
+# clippy pass or a test reads a dependency's optimisation level or its line table. Both are
+# off here, for the dependencies and for the workspace. Our own crates keep line tables so a
+# failing test still points at a line; a panic inside a dependency shows its frames by name.
 [profile.ci]
 inherits = "dev"
 opt-level = 0
@@ -90,7 +97,7 @@ incremental = false
 
 [profile.ci.package."*"]
 opt-level = 0
-debug = "line-tables-only"
+debug = 0
 
 [profile.release]
 lto = "thin"

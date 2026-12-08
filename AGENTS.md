@@ -64,12 +64,15 @@ cargo build --release                  # build the window -> target/release/vn-p
 cargo xtask ci                         # exactly what CI runs
 cargo xtask fmt-fix                    # apply formatting
 cargo xtask lint                       # clippy over the workspace, warnings denied
-cargo xtask test                       # unit, binary and integration tests
+cargo xtask test                       # unit and integration tests
 cargo xtask audit                      # unsafe, layer, dependency and logo audits
 ```
 
 The window is the only member that runs, so `cargo run` opens it. `cargo xtask ci` runs
-`cargo fmt --check`, `clippy -D warnings`, the tests, and four audits:
+`cargo fmt --check`, the four audits, `clippy -D warnings` and the tests — the audits first,
+so a policy slip fails in a second rather than after a dependency compile. `--locked` is
+part of every compile, so a manifest edited without the lock file is a failure and not a
+silent new resolution:
 
 1. **unsafe** — no `unsafe {`, `unsafe fn` or `unsafe impl` in `crates/` or `apps/`.
 2. **layers** — `core` and `ui` contain no `std::fs`, `std::process`, `std::net`,
@@ -78,8 +81,20 @@ The window is the only member that runs, so `cargo run` opens it. `cargo xtask c
    are refused, while `rustls` is allowed only with the pure-Rust RustCrypto provider.
 4. **logo** — every file in `assets/logo/` matches its digest in `MANIFEST.toml`.
 
-CI runs once per change, on the pull request to `main`; `dev` and other branches run
-nothing. See `.github/workflows/ci.yml`.
+The commands are the same on both sides. On a runner `xtask` adds `--profile ci` — chosen by
+the `CI` variable, which every GitHub runner sets — and that profile builds the dependency
+graph with no optimisation and no dependency debuginfo. Neither is read by a check or a
+test, and together they were most of a cold run's wall clock. A contributor keeps the dev
+profile, so `cargo xtask ci` still writes `target/debug` and keeps the state the editor and
+`cargo run` use. The `ci` profile is also why a runner's target directory is smaller than a
+developer's.
+
+CI runs once per change: on the pull request to `main`, **and again on the push that lands
+it**. The second run is not a second opinion — `main` moves to the commit the pull request
+already tested — it is what gives the default branch a warm build cache, which a tag run can
+restore and a pull request's cache cannot. The `#[cfg]` check of the other two platforms
+runs as a separate job on Linux, one job per target. `dev` and other branches run nothing.
+See `.github/workflows/ci.yml`.
 
 ## Golden rules
 

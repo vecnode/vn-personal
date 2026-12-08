@@ -1,15 +1,22 @@
 name: CI
 
-# One platform, and it is the one this project ships.
-#
-# The gate runs **once per change**: on the pull request that brings it to `main`. A push
-# to `main` does not run it a second time, because the merge is a rebase — `main` moves to
-# exactly the commit the pull request already tested — and branches, including `dev`, run
-# nothing at all. A `v*` tag is the one deliberate exception: the release workflow calls
-# this file through `workflow_call`, so the tree that is published is built and tested by
-# the same gate before anything is attached to a release.
+# The gate runs once per change: on the pull request that brings it to `main`, and again on
+# the push that lands it. The second run is not a second opinion — `main` moves to exactly
+# the commit the pull request already tested — it is what gives the default branch a warm
+# build cache. A cache belongs to the ref that saved it, and a tag run can only reach the
+# default branch's cache: without a `main` cache, every release gate rebuilds the whole
+# dependency graph from nothing. A `v*` tag is the deliberate exception: the release
+# workflow calls this file through `workflow_call`, so the tree that is published is built
+# and tested by the same gate before anything is attached to a release.
 on:
   pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/logo/**'
+      - 'assets/screenshots/**'
+  push:
     branches: [main]
     paths-ignore:
       - '**.md'
@@ -37,7 +44,8 @@ jobs:
     # updating the branch protection with it.
     name: Windows
     runs-on: windows-latest
-    timeout-minutes: 45
+    # A cold run is a handful of minutes. The room is for the day the cache is gone.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,16 +60,42 @@ jobs:
           shared-key: vn-personal-ci
           cache-on-failure: true
 
-      # The same command a contributor runs: formatting, clippy with warnings denied,
-      # the whole test suite, the no-unsafe and layer audits, the dependency audit and
-      # the logo manifest.
+      # The same command a contributor runs: formatting, the four audits, clippy with
+      # warnings denied and the whole test suite. On a runner `xtask` adds `--profile ci`,
+      # which builds the dependency graph without optimisation or dependency debuginfo —
+      # neither is read by a check or a test, and together they are most of a cold run.
       - name: Check
         run: cargo xtask ci
 
-      # A `#[cfg]` bug lives on the platform that is not being compiled. Clippy does not
-      # link, so the targets need no native libraries.
-      - name: Type-check the other two platforms
-        run: |
-          rustup target add x86_64-unknown-linux-gnu x86_64-apple-darwin
-          cargo clippy --workspace --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
-          cargo clippy --workspace --all-targets --target x86_64-apple-darwin -- -D warnings
+  cross:
+    # A `#[cfg]` bug lives on the platform that is not being compiled. Clippy does not
+    # link, so neither target needs a native library — and Linux compiles the graph in a
+    # fraction of the time Windows takes, with the two targets side by side instead of one
+    # after the other.
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: vn-personal-cross
+          key: ${{ matrix.target }}
+          cache-on-failure: true
+
+      - name: Clippy for ${{ matrix.target }}
+        run: cargo clippy --workspace --all-targets --locked --profile ci --target ${{ matrix.target }} -- -D warnings
