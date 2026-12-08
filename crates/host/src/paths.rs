@@ -4,9 +4,14 @@
 //! per-platform rules, the `VN_PERSONAL_DATA_DIR` override, the writability probe and the
 //! fallback to a folder this session can write. What stays here is the application's own
 //! policy: the configuration file keeps the location existing installs know, the
-//! repository is found by the two folders a distribution ships, `library/` and the
-//! Desktop are derived from it, and the converted PDFs go to `output/` beside the
-//! executable — the one folder a distribution can always write to.
+//! repository is found by the two folders a distribution ships, and the files a person
+//! asked for go to *their* folders — the converted PDFs to `Documents/vn-personal` and the
+//! downloads to `Downloads/vn-personal`.
+//!
+//! The one thing that policy must never do is write beside the executable. That folder is
+//! the person's own when they unzipped a release and a read-only one when the application
+//! came from an installer, and a program that guesses wrong is a program that silently
+//! fails to save.
 //!
 //! [`Paths`] dereferences to the platform's value, so `paths.data_dir`, `paths.home` and
 //! `paths.log_dir` are the suite's, not a second copy that could disagree about where the
@@ -32,12 +37,10 @@ pub struct Paths {
     pub repo_root: Option<PathBuf>,
     /// The Desktop folder.
     pub desktop: PathBuf,
-    /// Where the converted PDFs go: `output/` beside the executable.
-    ///
-    /// Beside the executable rather than on the Desktop because the folder the program
-    /// lives in is the folder it can always write to, including when Windows has lowered
-    /// the process's integrity; a zip a person unpacked is their own folder.
+    /// Where the converted PDFs go: `Documents/vn-personal`.
     pub output_dir: PathBuf,
+    /// Where the downloader writes: `Downloads/vn-personal`.
+    pub downloads_dir: PathBuf,
 }
 
 impl Deref for Paths {
@@ -69,21 +72,29 @@ impl Paths {
         // The Desktop is the operating system's Known Folder, not `$HOME/Desktop`: a
         // OneDrive-redirected profile keeps the real folder somewhere else, and writing
         // into a path that only looks like the Desktop is a failure the person cannot see
-        // the reason for.
-        let desktop = directories::UserDirs::new()
+        // the reason for. The same holds for the two folders the application writes to.
+        let user = directories::UserDirs::new();
+        let desktop = user
+            .as_ref()
             .and_then(|dirs| dirs.desktop_dir().map(Path::to_path_buf))
             .unwrap_or_else(|| platform.home.join("Desktop"));
-        // The folder the executable sits in. A `cargo run` writes under `target/`, a
-        // distribution zip writes inside the folder the person unpacked.
-        let output_dir = std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| platform.home.clone())
-            .join("output");
+        let output_dir = known_folder(
+            user.as_ref()
+                .and_then(|dirs| dirs.document_dir().map(Path::to_path_buf)),
+            &platform.home,
+            "Documents",
+        );
+        let downloads_dir = known_folder(
+            user.as_ref()
+                .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf)),
+            &platform.home,
+            "Downloads",
+        );
         Self {
             sessions_dir: platform.data_dir.join("sessions"),
             desktop,
             output_dir,
+            downloads_dir,
             config_file,
             library_dir,
             repo_root,
@@ -108,6 +119,15 @@ impl Paths {
             ..self.clone()
         }
     }
+}
+
+/// The person's known folder with the application's name inside it.
+///
+/// `known` is the operating system's own answer; `fallback` is the folder name under the
+/// home folder when it does not answer. Either way the application gets a folder of its
+/// own, so a Downloads folder full of other things stays readable.
+fn known_folder(known: Option<PathBuf>, home: &Path, fallback: &str) -> PathBuf {
+    known.unwrap_or_else(|| home.join(fallback)).join("vn-personal")
 }
 
 /// Find the repository or distribution folder.
@@ -158,9 +178,23 @@ mod tests {
         let paths = Paths::resolve(None, None);
         assert!(paths.config_file.ends_with(Path::new("vn").join("config.toml")));
         assert_eq!(paths.sessions_dir, paths.data_dir.join("sessions"));
+        // The two folders a person asks for are theirs, inside the known folder the
+        // operating system names, and never the folder the executable happens to sit in.
         assert!(
-            paths.output_dir.ends_with("output"),
-            "the PDFs go to output/ beside the executable"
+            paths.output_dir.ends_with(Path::new("vn-personal")),
+            "the PDFs go to Documents/vn-personal"
+        );
+        assert!(
+            paths.downloads_dir.ends_with(Path::new("vn-personal")),
+            "the downloads go to Downloads/vn-personal"
+        );
+        assert_ne!(paths.output_dir, paths.downloads_dir);
+        let beside_the_exe = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf));
+        assert!(
+            beside_the_exe.as_deref() != paths.output_dir.parent(),
+            "nothing is written beside the executable"
         );
     }
 

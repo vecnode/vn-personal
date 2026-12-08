@@ -204,7 +204,7 @@ impl State {
         let _ = self.events.send(Event::Library(Load::Ready(library)));
         let downloads = downloads::scan(&self.paths);
         self.line(LogEntry::Info(format!(
-            "[DOWNLOADS] {} ficheiro(s) de mídia no Ambiente de Trabalho",
+            "[DOWNLOADS] {} ficheiro(s) de mídia em Transferências",
             downloads.files.len()
         )));
         let _ = self.events.send(Event::Downloads(Load::Ready(downloads)));
@@ -460,15 +460,15 @@ impl State {
         }
     }
 
-    /// Download the media a link points at into the Desktop.
+    /// Download the media a link points at into Downloads/vn-personal.
     fn download_media(&mut self, url: &str) {
-        let desktop = self.paths.desktop.clone();
+        let folder = self.paths.downloads_dir.clone();
         let events = self.events.clone();
         let url = url.to_owned();
         let label = "Descarregar".to_owned();
         let _ = events.send(Event::DownloadStarted);
         self.spawn_job(label, move |cancel, report| {
-            let result = media::download(&url, &desktop, cancel, &mut |received, total| {
+            let result = media::download(&url, &folder, cancel, &mut |received, total| {
                 let _ = events.send(Event::DownloadProgress { received, total });
             });
             match result {
@@ -495,10 +495,10 @@ impl State {
 
     /// Convert a Markdown file or folder to PDF.
     ///
-    /// The output is the Desktop unless the person named a folder. Before any of the work
-    /// starts, the folder is asked to take one small file: a Desktop this process may not
-    /// write (a lowered-integrity window, a protected folder, a read-only drive) refuses
-    /// the output folder for the same reason, and the person is asked where to put the
+    /// The output is `Documents/vn-personal` unless the person named a folder. Before any
+    /// of the work starts, the folder is asked to take one small file: a folder this
+    /// process may not write (a lowered-integrity window, a protected folder, a read-only
+    /// drive) refuses the output, and the person is asked where to put the
     /// PDFs instead of reading an error after a conversion that never began.
     fn convert_markdown(&mut self, inputs: &[String], options: ConvertOptions, output: Option<String>) {
         let root = output

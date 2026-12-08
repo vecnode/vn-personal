@@ -123,8 +123,8 @@ fn result(ui: &mut Ui, world: &World) {
             widgets::footnote(
                 ui,
                 "O Markdown é convertido nesta janela: sem pandoc, sem TeX e sem contentor. \
-                 Os PDFs ficam em output/, ao lado do executável; se o Windows recusar essa \
-                 pasta, a janela pergunta onde os guardar.",
+                 Os PDFs ficam em Documentos\\vn-personal, na pasta da pessoa; se o Windows \
+                 recusar essa pasta, a janela pergunta onde os guardar.",
             );
         }
         Load::Loading => {
@@ -331,7 +331,7 @@ fn pdf_card(window: &mut Window, ui: &mut Ui) {
         widgets::field(
             ui,
             "Saída",
-            "output/ ao lado do executável",
+            "Documentos\\vn-personal",
             &mut window.docproc_output_dir,
         );
     });
