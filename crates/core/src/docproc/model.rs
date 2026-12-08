@@ -110,6 +110,20 @@ pub enum Block {
         /// The date, when the front matter had one.
         date: Option<String>,
     },
+    /// The title block a reading template puts above the first page's prose.
+    ///
+    /// It is the cover's opposite: no page of its own, no band, no page break — the title,
+    /// the subtitle, the author and the date, ruled off from the text that follows.
+    Title {
+        /// The document's title.
+        title: String,
+        /// The subtitle, when the front matter had one.
+        subtitle: Option<String>,
+        /// The author, when the front matter named one.
+        author: Option<String>,
+        /// The date, when the front matter had one.
+        date: Option<String>,
+    },
     /// The contents page, filled in by the layout once it knows where the headings landed.
     Contents {
         /// One entry per heading: its title, and the page it landed on.
@@ -252,13 +266,22 @@ impl<'a> Reader<'a, '_> {
                         break;
                     }
                 }
+                // A tight list item's content arrives with no `Paragraph` around it, so an
+                // inline run at block level is a paragraph of its own. Reading it through
+                // the inline reader is what keeps `code`, `strong` and links inside a tight
+                // list, instead of one paragraph per text event and the styled runs lost.
+                Event::Start(tag) if is_inline_tag(&tag) => {
+                    blocks.push(self.tight_paragraph(Event::Start(tag)));
+                }
                 Event::Start(tag) => blocks.push(self.block(tag, depth)?),
                 Event::Rule => blocks.push(Block::Rule),
                 Event::Html(html) => blocks.push(Block::Html(html.to_string())),
-                Event::Text(text) => blocks.push(Block::Paragraph(vec![Inline::Text {
-                    text: text.to_string(),
-                    style: Style::default(),
-                }])),
+                Event::Text(_)
+                | Event::Code(_)
+                | Event::SoftBreak
+                | Event::HardBreak
+                | Event::FootnoteReference(_)
+                | Event::InlineHtml(_) => blocks.push(self.tight_paragraph(event)),
                 _ => {}
             }
         }
@@ -275,7 +298,7 @@ impl<'a> Reader<'a, '_> {
                 // An image alone in its paragraph is a block: that is how a figure is
                 // written, and the layout scales it to the measure instead of setting it
                 // in the middle of a line.
-                let spans = self.inlines(depth)?;
+                let spans = self.inlines();
                 match spans.as_slice() {
                     [
                         Inline::Image {
@@ -296,7 +319,7 @@ impl<'a> Reader<'a, '_> {
             Tag::Heading { level, .. } => Block::Heading {
                 level: level_of(level),
                 number: None,
-                spans: self.inlines(depth)?,
+                spans: self.inlines(),
             },
             Tag::BlockQuote(_) => {
                 let blocks = self.blocks(depth + 1, |end| matches!(end, TagEnd::BlockQuote(_)))?;
@@ -358,8 +381,8 @@ impl<'a> Reader<'a, '_> {
                 let mut rows = Vec::new();
                 while let Some(event) = self.events.next() {
                     match event {
-                        Event::Start(Tag::TableHead) => head = self.row(depth)?,
-                        Event::Start(Tag::TableRow) => rows.push(self.row(depth)?),
+                        Event::Start(Tag::TableHead) => head = self.row()?,
+                        Event::Start(Tag::TableRow) => rows.push(self.row()?),
                         Event::End(TagEnd::Table) => break,
                         _ => {}
                     }
@@ -395,11 +418,11 @@ impl<'a> Reader<'a, '_> {
     }
 
     /// One table row, as its cells' inline content.
-    fn row(&mut self, depth: usize) -> Result<Vec<Vec<Inline>>, ModelError> {
+    fn row(&mut self) -> Result<Vec<Vec<Inline>>, ModelError> {
         let mut cells = Vec::new();
         while let Some(event) = self.events.next() {
             match event {
-                Event::Start(Tag::TableCell) => cells.push(self.inlines(depth)?),
+                Event::Start(Tag::TableCell) => cells.push(self.inlines()),
                 Event::End(TagEnd::TableRow | TagEnd::TableHead) => break,
                 _ => {}
             }
@@ -407,65 +430,96 @@ impl<'a> Reader<'a, '_> {
         Ok(cells)
     }
 
+    /// The inline content of a tight list item, which has no `Paragraph` of its own.
+    ///
+    /// Every consecutive inline event is one paragraph: pulldown gives a tight item's text
+    /// and its nested list as one stream, and the block-level reader takes over again at the
+    /// next block tag.
+    fn tight_paragraph(&mut self, first: Event<'a>) -> Block {
+        let mut spans = Vec::new();
+        let mut style = Style::default();
+        let mut link: Option<(String, Vec<Inline>)> = None;
+        let mut image: Option<(String, String)> = None;
+        self.inline(first, &mut spans, &mut style, &mut link, &mut image);
+        while self.events.peek().is_some_and(is_inline_event) {
+            let Some(event) = self.events.next() else { break };
+            self.inline(event, &mut spans, &mut style, &mut link, &mut image);
+        }
+        Block::Paragraph(spans)
+    }
+
     /// Inline content, until the enclosing block ends.
     ///
     /// An inline run stops at any block-level end tag: the paragraph, heading or table cell
     /// that owns it is the only thing that can end it.
-    fn inlines(&mut self, _depth: usize) -> Result<Vec<Inline>, ModelError> {
+    fn inlines(&mut self) -> Vec<Inline> {
         let mut spans: Vec<Inline> = Vec::new();
         let mut style = Style::default();
         let mut link: Option<(String, Vec<Inline>)> = None;
         let mut image: Option<(String, String)> = None;
         while let Some(event) = self.events.next() {
-            match event {
-                Event::End(end) => match end {
-                    TagEnd::Strong => style.strong = false,
-                    TagEnd::Emphasis => style.emphasis = false,
-                    TagEnd::Strikethrough => style.strike = false,
-                    TagEnd::Link => {
-                        if let Some((url, inner)) = link.take() {
-                            push(&mut spans, Inline::Link { url, spans: inner });
-                        }
-                    }
-                    TagEnd::Image => {
-                        if let Some((url, alt)) = image.take() {
-                            push(&mut spans, self.image(url, alt));
-                        }
-                    }
-                    _ => return Ok(spans),
-                },
-                Event::Start(Tag::Strong) => style.strong = true,
-                Event::Start(Tag::Emphasis) => style.emphasis = true,
-                Event::Start(Tag::Strikethrough) => style.strike = true,
-                Event::Start(Tag::Link { dest_url, .. }) => {
-                    link = Some((dest_url.to_string(), Vec::new()));
-                }
-                Event::Start(Tag::Image { dest_url, .. }) => {
-                    image = Some((dest_url.to_string(), String::new()));
-                }
-                Event::Text(text) => {
-                    if let Some((_, alt)) = image.as_mut() {
-                        alt.push_str(&text);
-                    } else {
-                        push_text(target(&mut spans, &mut link), &text, style);
-                    }
-                }
-                Event::Code(code) => {
-                    let style = Style { code: true, ..style };
-                    push_text(target(&mut spans, &mut link), &code, style);
-                }
-                Event::SoftBreak => push_text(target(&mut spans, &mut link), " ", style),
-                Event::HardBreak => push(&mut spans, Inline::Break),
-                Event::FootnoteReference(label) => {
-                    push(&mut spans, Inline::Note(label.to_string()));
-                }
-                Event::InlineHtml(html) => {
-                    push_text(target(&mut spans, &mut link), &html, style);
-                }
-                _ => {}
+            if self.inline(event, &mut spans, &mut style, &mut link, &mut image) == InlineFlow::End {
+                break;
             }
         }
-        Ok(spans)
+        spans
+    }
+
+    /// One inline event, or the block end that closes the run.
+    fn inline(
+        &mut self,
+        event: Event<'a>,
+        spans: &mut Vec<Inline>,
+        style: &mut Style,
+        link: &mut Option<(String, Vec<Inline>)>,
+        image: &mut Option<(String, String)>,
+    ) -> InlineFlow {
+        match event {
+            Event::End(end) => match end {
+                TagEnd::Strong => style.strong = false,
+                TagEnd::Emphasis => style.emphasis = false,
+                TagEnd::Strikethrough => style.strike = false,
+                TagEnd::Link => {
+                    if let Some((url, inner)) = link.take() {
+                        push(spans, Inline::Link { url, spans: inner });
+                    }
+                }
+                TagEnd::Image => {
+                    if let Some((url, alt)) = image.take() {
+                        push(spans, self.image(url, alt));
+                    }
+                }
+                _ => return InlineFlow::End,
+            },
+            Event::Start(Tag::Strong) => style.strong = true,
+            Event::Start(Tag::Emphasis) => style.emphasis = true,
+            Event::Start(Tag::Strikethrough) => style.strike = true,
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                *link = Some((dest_url.to_string(), Vec::new()));
+            }
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                *image = Some((dest_url.to_string(), String::new()));
+            }
+            Event::Text(text) => {
+                if let Some((_, alt)) = image.as_mut() {
+                    alt.push_str(&text);
+                } else {
+                    push_text(target(spans, link), &text, *style);
+                }
+            }
+            Event::Code(code) => {
+                let style = Style { code: true, ..*style };
+                push_text(target(spans, link), &code, style);
+            }
+            Event::SoftBreak => push_text(target(spans, link), " ", *style),
+            Event::HardBreak => push(spans, Inline::Break),
+            Event::FootnoteReference(label) => {
+                push(spans, Inline::Note(label.to_string()));
+            }
+            Event::InlineHtml(html) => push_text(target(spans, link), &html, *style),
+            _ => {}
+        }
+        InlineFlow::Continue
     }
 
     /// An image inline, with the size the caller measured, if it measured one.
@@ -477,6 +531,43 @@ impl<'a> Reader<'a, '_> {
             width_px,
             height_px,
         }
+    }
+}
+
+/// Whether an inline event ended its run or the run goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InlineFlow {
+    /// The event belonged to the inline content.
+    Continue,
+    /// The event was a block end and the run is over.
+    End,
+}
+
+/// Whether a tag opens inline content rather than a block.
+fn is_inline_tag(tag: &Tag<'_>) -> bool {
+    matches!(
+        tag,
+        Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. }
+    )
+}
+
+/// Whether an event is inline content that arrived with no `Paragraph` around it.
+fn is_inline_event(event: &Event<'_>) -> bool {
+    match event {
+        Event::Text(_)
+        | Event::Code(_)
+        | Event::SoftBreak
+        | Event::HardBreak
+        | Event::FootnoteReference(_)
+        | Event::InlineHtml(_) => true,
+        Event::Start(tag) => is_inline_tag(tag),
+        // The end of an inline tag belongs to the run: a tight item's paragraph does not
+        // stop at the `**` that closes its first sentence.
+        Event::End(end) => matches!(
+            end,
+            TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image
+        ),
+        _ => false,
     }
 }
 
@@ -669,6 +760,35 @@ mod tests {
         };
         assert_eq!(items.first().map(|item| item.task), Some(Some(true)));
         assert_eq!(items.get(1).map(|item| item.task), Some(Some(false)));
+    }
+
+    #[test]
+    fn a_tight_list_item_keeps_its_styled_runs() {
+        // A tight item arrives with no `Paragraph` around its content, so an inline run at
+        // block level has to be read as one paragraph: one per event would put every styled
+        // run on its own line, and a code run would vanish.
+        let document = parse("- **um** `dois` e três\n");
+        let [Block::List { items, .. }] = document.blocks.as_slice() else {
+            panic!("one list");
+        };
+        let blocks = &items[0].blocks;
+        assert_eq!(blocks.len(), 1, "one paragraph: {blocks:?}");
+        let Block::Paragraph(spans) = &blocks[0] else {
+            panic!("a paragraph");
+        };
+        assert_eq!(text_of(spans), "um dois e três");
+        assert!(
+            spans
+                .iter()
+                .any(|span| matches!(span, Inline::Text { style, .. } if style.code)),
+            "the code run is gone: {spans:?}"
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|span| matches!(span, Inline::Text { style, .. } if style.strong)),
+            "the strong run is gone: {spans:?}"
+        );
     }
 
     #[test]
