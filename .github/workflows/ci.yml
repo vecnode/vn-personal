@@ -37,6 +37,12 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: '0'
+  # sccache is the second cache: `rust-cache` restores the target directory, but a lockfile
+  # change gives it a new key and it starts cold. sccache keys each compilation unit, so a
+  # dependency the change did not touch is still a hit. The action is added to every job
+  # that compiles; without it `RUSTC_WRAPPER` would name a missing binary.
+  RUSTC_WRAPPER: sccache
+  SCCACHE_GHA_ENABLED: 'true'
 
 jobs:
   check:
@@ -59,6 +65,9 @@ jobs:
         with:
           shared-key: vn-personal-ci
           cache-on-failure: true
+
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       # The same command a contributor runs: formatting, the four audits, clippy with
       # warnings denied and the whole test suite. On a runner `xtask` adds `--profile ci`,
@@ -96,6 +105,9 @@ jobs:
           shared-key: vn-personal-cross
           key: ${{ matrix.target }}
           cache-on-failure: true
+
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Clippy for ${{ matrix.target }}
         run: cargo clippy --workspace --all-targets --locked --profile ci --target ${{ matrix.target }} -- -D warnings

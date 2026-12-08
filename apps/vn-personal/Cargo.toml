@@ -21,7 +21,7 @@ vnp-core = { workspace = true }
 vnp-host = { workspace = true }
 vnp-ui = { workspace = true }
 vn-core = { workspace = true }
-vn-platform = { workspace = true }
+vn-platform = { workspace = true, default-features = false }
 vn-ui = { workspace = true }
 vn-shell = { workspace = true }
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11"] }

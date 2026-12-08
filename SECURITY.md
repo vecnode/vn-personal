@@ -39,9 +39,9 @@ claim. It describes the code in this repository, not a future release.
 `.rs` file under `crates/`, `apps/` and `xtask/` for `unsafe {`, `unsafe fn` and
 `unsafe impl`, so the lint cannot be undone by an attribute.
 
-OS access goes through safe wrappers: `sysinfo` for the machine, `command-group` for
-process groups and job objects, `fs4` for the window's advisory lock, `eframe`/`egui` for
-the window. There is no hand-written FFI.
+OS access goes through safe wrappers: `vn-sys` (over `sysinfo`) for the machine,
+`command-group` for process groups and job objects, `fs4` for the window's advisory lock,
+`eframe`/`egui` for the window. There is no hand-written FFI.
 
 ## No C dependency
 

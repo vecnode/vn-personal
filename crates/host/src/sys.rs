@@ -1,21 +1,17 @@
 //! One snapshot of the machine: `vn_sys`'s, in the shape this application's page draws.
 //!
-//! `vn_sys::snapshot` is the suite's single reading of the host — the operating system, the
-//! architecture, the name, the processors and the memory, taken once. What is left here is
-//! the page's own shape ([`SysFacts`]) and the two facts the foundation does not carry:
-//! the kernel version and the disk totals. System facts and a disk list are separate
-//! questions, and only this application's page asks the second one.
+//! `vn_sys` is the suite's single reading of the host — the operating system, the
+//! architecture, the name, the processors and the memory, taken once, plus the disk and
+//! kernel questions a page asks on demand. What is left here is the page's own shape
+//! ([`SysFacts`]), so the foundation holds the facts and this module holds the page.
 
-use sysinfo::{Disks, System};
 use vnp_core::state::SysFacts;
 
 /// Read the host's facts.
 #[must_use]
 pub fn facts() -> SysFacts {
     let facts = vn_sys::snapshot();
-    let disks = Disks::new_with_refreshed_list();
-    let disk_total = disks.iter().map(|disk| disk.total_space()).sum();
-    let disk_available = disks.iter().map(|disk| disk.available_space()).sum();
+    let disks = vn_sys::disks();
     let os = match &facts.os_version {
         Some(version) if !version.is_empty() => format!("{} {version}", facts.os),
         _ => facts.os.clone(),
@@ -23,12 +19,12 @@ pub fn facts() -> SysFacts {
     SysFacts {
         host: facts.hostname.unwrap_or_else(|| "unknown".to_owned()),
         os: os.trim().to_owned(),
-        kernel: System::kernel_version().unwrap_or_else(|| "unknown".to_owned()),
+        kernel: vn_sys::kernel_version().unwrap_or_else(|| "unknown".to_owned()),
         cpu_cores: facts.cpus,
         ram_total: facts.memory_total,
         ram_used: facts.memory_used,
-        disk_total,
-        disk_available,
+        disk_total: disks.total,
+        disk_available: disks.available,
     }
 }
 

@@ -14,7 +14,7 @@ workspace = true
 [dependencies]
 vnp-core = { workspace = true }
 vn-core = { workspace = true }
-vn-platform = { workspace = true }
+vn-platform = { workspace = true, default-features = false }
 vn-sys = { workspace = true }
 vn-pdf = { workspace = true }
 hayro = { workspace = true }
@@ -28,7 +28,6 @@ url = { workspace = true }
 harfrust = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
-sysinfo = { workspace = true }
 directories = { workspace = true }
 
 [dev-dependencies]

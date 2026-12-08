@@ -255,7 +255,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `objc2-foundation` | 0.3.2 | MIT |
 | `objc2-io-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-metal` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| `objc2-open-directory` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-quartz-core` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-ui-kit` | 0.2.2 | MIT |
 | `objc2-ui-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
@@ -397,7 +396,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `tracing-core` | 0.1.36 | MIT |
 | `tree_magic_mini` | 3.2.2 | MIT |
 | `type-map` | 0.5.1 | MIT/Apache-2.0 |
-| `typed-path` | 0.12.4 | MIT OR Apache-2.0 |
 | `typenum` | 1.20.1 | MIT OR Apache-2.0 |
 | `uds_windows` | 1.2.1 | MIT |
 | `unicase` | 2.10.0 | MIT OR Apache-2.0 |
@@ -507,7 +505,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `zerotrie` | 0.2.5 | Unicode-3.0 |
 | `zerovec` | 0.11.9 | Unicode-3.0 |
 | `zerovec-derive` | 0.11.7 | Unicode-3.0 |
-| `zip` | 8.6.0 | MIT |
 | `zlib-rs` | 0.6.8 | Zlib |
 | `zmij` | 1.0.23 | MIT |
 | `zune-core` | 0.5.3 | MIT OR Apache-2.0 OR Zlib |
