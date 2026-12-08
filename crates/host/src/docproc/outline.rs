@@ -7,7 +7,7 @@
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 use vnp_core::docproc::Flow;
 
-use super::html::markdown_options;
+use super::markdown_options;
 
 /// The fields a leading `---` block may carry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,14 +46,6 @@ pub struct Heading {
 pub struct Outline {
     /// The headings, in document order.
     pub headings: Vec<Heading>,
-}
-
-impl Outline {
-    /// Whether the document has no headings.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.headings.is_empty()
-    }
 }
 
 /// Split a leading YAML front matter block from the Markdown body.

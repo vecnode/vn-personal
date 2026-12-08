@@ -64,12 +64,18 @@ cargo build --release                  # build the window -> target/release/vn-p
 cargo xtask ci                         # exactly what CI runs
 cargo xtask fmt-fix                    # apply formatting
 cargo xtask lint                       # clippy over the workspace, warnings denied
-cargo xtask test                       # unit, binary and integration tests
+cargo xtask test                       # unit and integration tests
 cargo xtask audit                      # unsafe, layer, dependency and logo audits
+
+cargo xtask-pdf pdf-render a.pdf out/  # rasterise a document with hayro (docs/PDF-ENGINE.md)
+cargo xtask-pdf pdf-diff a.pdf b.pdf   # compare two documents, per page
 ```
 
 The window is the only member that runs, so `cargo run` opens it. `cargo xtask ci` runs
-`cargo fmt --check`, `clippy -D warnings`, the tests, and four audits:
+`cargo fmt --check`, the four audits, `clippy -D warnings` and the tests — the audits first,
+so a policy slip fails in a second rather than after a dependency compile. `--locked` is
+part of every compile, so a manifest edited without the lock file is a failure and not a
+silent new resolution:
 
 1. **unsafe** — no `unsafe {`, `unsafe fn` or `unsafe impl` in `crates/` or `apps/`.
 2. **layers** — `core` and `ui` contain no `std::fs`, `std::process`, `std::net`,
@@ -78,8 +84,20 @@ The window is the only member that runs, so `cargo run` opens it. `cargo xtask c
    are refused, while `rustls` is allowed only with the pure-Rust RustCrypto provider.
 4. **logo** — every file in `assets/logo/` matches its digest in `MANIFEST.toml`.
 
-CI runs once per change, on the pull request to `main`; `dev` and other branches run
-nothing. See `.github/workflows/ci.yml`.
+The commands are the same on both sides. On a runner `xtask` adds `--profile ci` — chosen by
+the `CI` variable, which every GitHub runner sets — and that profile builds the dependency
+graph with no optimisation and no dependency debuginfo. Neither is read by a check or a
+test, and together they were most of a cold run's wall clock. A contributor keeps the dev
+profile, so `cargo xtask ci` still writes `target/debug` and keeps the state the editor and
+`cargo run` use. The `ci` profile is also why a runner's target directory is smaller than a
+developer's.
+
+CI runs once per change: on the pull request to `main`, **and again on the push that lands
+it**. The second run is not a second opinion — `main` moves to the commit the pull request
+already tested — it is what gives the default branch a warm build cache, which a tag run can
+restore and a pull request's cache cannot. The `#[cfg]` check of the other two platforms
+runs as a separate job on Linux, one job per target. `dev` and other branches run nothing.
+See `.github/workflows/ci.yml`.
 
 ## Golden rules
 
@@ -100,7 +118,7 @@ times out, or a full disk must produce an outcome a person can act on — never 
 - A page with no data says so. Zeros that look like figures are a bug.
 - "This PDF uses a feature the reader does not implement" is a state with a next action,
   not an empty page.
-- The Zotero writer is not in 0.1.6; the page says that rather than offering a button that
+- The Zotero writer is not in 0.1.7; the page says that rather than offering a button that
   does nothing.
 - If a documented promise stops being true, the documentation changes in the same commit.
 
@@ -154,16 +172,20 @@ job.
 
 - **Reader:** `vn-pdf` enforces its budgets while reading; `hayro` draws one page at a
   time. The path is resolved against `library/`; anything that leaves it is refused.
-- **Converter:** `pulldown-cmark` to HTML, `printpdf` to pages, a sibling temporary file
-  and a rename. Two page templates are data in `vnp-core` (`Fólio` and `Relatório`): the
-  reading document runs one column with a title block, the working one adds a cover, a
-  paginated contents page and numbered sections. The bundled fonts are the only fonts it
-  needs. The header, the footer page number and the clickable links are added after the
-  layout, from the words the engine placed: a link whose label names two different
-  addresses stays plain rather than guessing. The template and the person's overrides are
-  stored under `[doc]`, so a launch opens on the choices the last conversion used. Several
-  Markdown files are one book: they are read in the order the page lists them, with one
-  cover, one contents page and a page-number counter that runs across all of them.
+- **Converter:** `pulldown-cmark` to a typed document, the engine's layout to pages, the
+  engine's writer to bytes, a sibling temporary file and a rename. Three layers: the model
+  and the layout are pure and live in `vnp-core`; the writer is the only part that owns
+  files and bytes, in `vnp-host::docproc::pdf`. Two page templates are data in `vnp-core`
+  (`Fólio` and `Relatório`): the reading document runs one column with a title block, the
+  working one adds a cover, a paginated contents page and numbered sections. The bundled
+  fonts are the only fonts it needs. The cover, the title block, the page numbers, the
+  bookmarks and the clickable links all come out of the layout, so nothing is extracted
+  from a finished page to find out where a heading or a label went. A link a reader cannot
+  follow (a relative page) is left plain; a bare email address becomes `mailto:`. The
+  template and the person's overrides are stored under `[doc]`, so a launch opens on the
+  choices the last conversion used. Several Markdown files are one book: they are read in
+  the order the page lists them, with one cover, one contents page and a page-number
+  counter that runs across all of them.
 - **Downloader:** resolve once, validate every address, connect to the validated one,
   revalidate redirects, cap the body, and write through a temporary file. Only `http` and
   `https`; no JavaScript, no DRM, no transcoding.
@@ -194,7 +216,7 @@ shows the outcome the job returned.
 | Concern | File | Why it is subtle |
 |---|---|---|
 | The reader | `crates/host/src/reader.rs` | The relative name is resolved against `library/`; `hayro` has no budget of its own, so the page size is capped before it allocates. |
-| The converter | `crates/host/src/docproc.rs` | The CSS the HTML layout engine accepts is a subset; a font family it cannot resolve silently falls back, so the bundled faces are passed by name. |
+| The converter | `crates/host/src/docproc.rs` | The layout's widow and orphan rule moves a whole paragraph rather than leave a line alone, so a page break is decided before the words are drawn; the contents page is built from the body's own layout, and a table's header repeats on every page it crosses. |
 | The downloader | `crates/host/src/media.rs` | The host is resolved once and every address is checked; a redirect is a new host and is checked again. HLS segments are concatenated, not remuxed. |
 | The runner | `crates/host/src/runner.rs` | A cancel must kill the group, not the child; the reader threads must end, and the outcome must be `Cancelled`, not `Failed`. |
 | Port scan | `crates/host/src/net.rs` | A subnet sweep keeps to the common ports; a single host gets all 65,535, and the threads are bounded so a cancel stops the next connect. |

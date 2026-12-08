@@ -2,12 +2,15 @@
 //!
 //! The conversion itself is machine work and lives in `vnp-host`; this module is what a
 //! page hands over and what the worker hands back. The page templates are here too: a
-//! template is a [`Spec`] of margins, type scale, palette, flow rules and furniture, which
-//! the host turns into the stylesheet and the page furniture of the PDF.
+//! template is a [`Spec`] of margins, type scale, palette and flow rules, which the host
+//! turns into the layout's frame, scale and palette.
 
 mod template;
 
-pub use template::{Field, Flow, Frame, Furniture, Palette, Spec, Template, Typeface, hex_rgb};
+pub mod layout;
+pub mod model;
+
+pub use template::{Flow, Frame, Palette, Spec, Template, Typeface, hex_rgb};
 
 use serde::{Deserialize, Serialize};
 
@@ -54,9 +57,9 @@ pub enum LinkColour {
 }
 
 impl LinkColour {
-    /// The CSS colour.
+    /// The colour, as `#RRGGBB`, for the page the layout prints.
     #[must_use]
-    pub fn css(self) -> &'static str {
+    pub fn hex(self) -> &'static str {
         match self {
             Self::Blue => "#1f6feb",
             Self::Black => "#1f1f1a",
@@ -229,37 +232,6 @@ mod tests {
             "the body size follows the template"
         );
         assert!(report.flow.contents, "the flow follows the template");
-    }
-
-    #[test]
-    fn a_stylesheet_carries_the_templates_palette_and_flow() {
-        for template in Template::ALL {
-            let options = ConvertOptions::for_template(template);
-            let css = template.spec().stylesheet(&options);
-            let spec = template.spec();
-            assert!(css.contains(spec.palette.ink), "{template:?} names its ink");
-            assert!(css.contains(spec.palette.accent), "{template:?} names its accent");
-            assert!(css.contains("\"Inter\""), "{template:?} asks for Inter");
-            assert!(
-                css.contains(&format!("{}.", options.font_size)),
-                "{template:?} carries the body size"
-            );
-        }
-    }
-
-    #[test]
-    fn the_report_stylesheet_breaks_sections_and_the_reading_one_does_not() {
-        let report = Template::Report
-            .spec()
-            .stylesheet(&ConvertOptions::for_template(Template::Report));
-        assert!(report.contains("h1.section"), "the report breaks sections");
-        let folio = Template::Folio
-            .spec()
-            .stylesheet(&ConvertOptions::for_template(Template::Folio));
-        assert!(
-            !folio.contains("break-before: always"),
-            "the reading template runs its sections on"
-        );
     }
 
     #[test]

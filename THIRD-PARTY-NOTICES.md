@@ -3,7 +3,7 @@
 Every crate the Cargo registry provides to the build, across every target the graph covers,
 with the licence it keeps. The suite's own crates — `vn-*` from
 [vecnode/vn-core](https://github.com/vecnode/vn-core) and this workspace's `vnp-*` — are
-AGPL-3.0-only and named in `NOTICE`; they are not repeated here. This is the 0.1.6 snapshot:
+AGPL-3.0-only and named in `NOTICE`; they are not repeated here. This is the 0.1.7 snapshot:
 `cargo metadata --locked` gives the versions and the licences, and
 `cargo tree --workspace --edges normal,build --target all` gives the crates the build actually
 reaches, so an optional provider that is never compiled (the C-backed `ring`, for example) is
@@ -25,19 +25,17 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `aes` | 0.9.4 | MIT OR Apache-2.0 |
 | `aes-gcm` | 0.11.1 | Apache-2.0 OR MIT |
 | `ahash` | 0.8.12 | MIT OR Apache-2.0 |
-| `aliasable` | 0.1.3 | MIT |
-| `allocator-api2` | 0.2.21 | MIT OR Apache-2.0 |
 | `alloc-no-stdlib` | 2.0.4 | BSD-3-Clause |
 | `alloc-stdlib` | 0.2.4 | BSD-3-Clause |
-| `allsorts-azul` | 0.17.4 | Apache-2.0 |
-| `android_system_properties` | 0.1.6 | MIT OR Apache-2.0 |
+| `allocator-api2` | 0.2.21 | MIT OR Apache-2.0 |
 | `android-activity` | 0.6.1 | MIT OR Apache-2.0 |
 | `android-properties` | 0.2.2 | MIT |
+| `android_system_properties` | 0.1.6 | MIT OR Apache-2.0 |
 | `anyhow` | 1.0.104 | MIT OR Apache-2.0 |
 | `arboard` | 3.7.0 | MIT OR Apache-2.0 |
 | `arrayvec` | 0.7.8 | MIT OR Apache-2.0 |
-| `ash` | 0.38.0+1.3.281 | MIT OR Apache-2.0 |
 | `as-raw-xcb-connection` | 1.0.1 | MIT OR Apache-2.0 |
+| `ash` | 0.38.0+1.3.281 | MIT OR Apache-2.0 |
 | `async-broadcast` | 0.7.2 | MIT OR Apache-2.0 |
 | `async-channel` | 2.5.0 | Apache-2.0 OR MIT |
 | `async-executor` | 1.14.0 | Apache-2.0 OR MIT |
@@ -53,24 +51,16 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `atspi-common` | 0.13.0 | Apache-2.0 OR MIT |
 | `atspi-proxies` | 0.13.0 | Apache-2.0 OR MIT |
 | `autocfg` | 1.5.1 | Apache-2.0 OR MIT |
-| `azul-core` | 0.0.22 | MIT |
-| `azul-css` | 0.0.22 | MIT |
-| `azul-layout` | 0.0.22 | MIT |
-| `azul-simplecss` | 0.2.3 | MPL-2.0 |
 | `base16ct` | 1.0.0 | Apache-2.0 OR MIT |
-| `base64` | 0.22.1 | MIT OR Apache-2.0 |
-| `base64` | 0.23.1 | MIT OR Apache-2.0 |
 | `base64ct` | 1.8.3 | Apache-2.0 OR MIT |
-| `bincode` | 1.3.3 | MIT |
-| `bitflags` | 1.3.2 | MIT/Apache-2.0 |
-| `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
 | `bit-set` | 0.10.0 | Apache-2.0 OR MIT |
 | `bit-vec` | 0.9.1 | Apache-2.0 OR MIT |
+| `bitflags` | 1.3.2 | MIT/Apache-2.0 |
+| `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
+| `block-buffer` | 0.12.1 | MIT OR Apache-2.0 |
 | `block2` | 0.5.1 | MIT |
 | `block2` | 0.6.2 | MIT |
-| `block-buffer` | 0.12.1 | MIT OR Apache-2.0 |
 | `blocking` | 1.7.0 | Apache-2.0 OR MIT |
-| `block-padding` | 0.4.2 | MIT OR Apache-2.0 |
 | `brotli` | 8.0.4 | BSD-3-Clause AND MIT |
 | `brotli-decompressor` | 5.0.3 | BSD-3-Clause/MIT |
 | `bumpalo` | 3.20.3 | MIT OR Apache-2.0 |
@@ -82,10 +72,9 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `calloop` | 0.14.5 | MIT |
 | `calloop-wayland-source` | 0.3.0 | MIT |
 | `calloop-wayland-source` | 0.4.1 | MIT |
-| `cbc` | 0.2.1 | MIT OR Apache-2.0 |
 | `cc` | 1.10.0 | MIT OR Apache-2.0 |
-| `cfg_aliases` | 0.2.2 | MIT |
 | `cfg-if` | 1.0.5 | MIT OR Apache-2.0 |
+| `cfg_aliases` | 0.2.2 | MIT |
 | `chacha20` | 0.10.2 | MIT OR Apache-2.0 |
 | `chacha20poly1305` | 0.11.0 | Apache-2.0 OR MIT |
 | `chrono` | 0.4.45 | MIT OR Apache-2.0 |
@@ -98,7 +87,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `command-group` | 5.0.1 | Apache-2.0 OR MIT |
 | `concurrent-queue` | 2.5.0 | Apache-2.0 OR MIT |
 | `const-oid` | 0.10.3 | Apache-2.0 OR MIT |
-| `core_detect` | 1.0.0 | MIT/Apache-2.0 |
 | `core-foundation` | 0.9.4 | MIT OR Apache-2.0 |
 | `core-foundation-sys` | 0.8.7 | MIT OR Apache-2.0 |
 | `core-graphics` | 0.23.2 | MIT OR Apache-2.0 |
@@ -119,7 +107,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `curve25519-dalek` | 5.1.0 | BSD-3-Clause |
 | `curve25519-dalek-derive` | 0.1.1 | MIT/Apache-2.0 |
 | `der` | 0.8.3 | Apache-2.0 OR MIT |
-| `deranged` | 0.5.9 | MIT OR Apache-2.0 |
 | `derive_more` | 2.1.1 | MIT |
 | `derive_more-impl` | 2.1.1 | MIT |
 | `digest` | 0.11.3 | MIT OR Apache-2.0 |
@@ -133,7 +120,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `dpi` | 0.1.2 | Apache-2.0 AND MIT |
 | `dtoa` | 1.0.11 | MIT OR Apache-2.0 |
 | `dtoa-short` | 0.3.5 | MPL-2.0 |
-| `ecb` | 0.2.1 | MIT OR Apache-2.0 |
 | `ecdsa` | 0.17.0 | Apache-2.0 OR MIT |
 | `ecolor` | 0.37.0 | MIT OR Apache-2.0 |
 | `ed25519` | 3.0.0 | Apache-2.0 OR MIT |
@@ -141,18 +127,17 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `eframe` | 0.37.0 | MIT OR Apache-2.0 |
 | `ego-tree` | 0.11.1 | ISC |
 | `egui` | 0.37.0 | MIT OR Apache-2.0 |
-| `egui_extras` | 0.37.0 | MIT OR Apache-2.0 |
 | `egui-wgpu` | 0.37.0 | MIT OR Apache-2.0 |
 | `egui-winit` | 0.37.0 | MIT OR Apache-2.0 |
+| `egui_extras` | 0.37.0 | MIT OR Apache-2.0 |
 | `either` | 1.19.0 | MIT OR Apache-2.0 |
 | `elliptic-curve` | 0.14.3 | Apache-2.0 OR MIT |
 | `emath` | 0.37.0 | MIT OR Apache-2.0 |
-| `encoding_rs` | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | `endi` | 1.1.1 | MIT |
-| `enumflags2` | 0.7.12 | MIT OR Apache-2.0 |
-| `enumflags2_derive` | 0.7.12 | MIT OR Apache-2.0 |
 | `enum-map` | 3.1.0 | MIT OR Apache-2.0 |
 | `enum-map-derive` | 1.0.1 | MIT OR Apache-2.0 |
+| `enumflags2` | 0.7.12 | MIT OR Apache-2.0 |
+| `enumflags2_derive` | 0.7.12 | MIT OR Apache-2.0 |
 | `epaint` | 0.37.0 | MIT OR Apache-2.0 |
 | `epaint_default_fonts` | 0.37.0 | (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0 |
 | `equivalent` | 1.0.3 | Apache-2.0 OR MIT |
@@ -180,7 +165,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `foreign-types-shared` | 0.3.1 | MIT/Apache-2.0 |
 | `form_urlencoded` | 1.2.3 | MIT OR Apache-2.0 |
 | `fs4` | 0.13.1 | MIT OR Apache-2.0 |
-| `fst` | 0.4.7 | Unlicense/MIT |
 | `futures-core` | 0.3.34 | MIT OR Apache-2.0 |
 | `futures-io` | 0.3.34 | MIT OR Apache-2.0 |
 | `futures-lite` | 2.6.1 | Apache-2.0 OR MIT |
@@ -193,12 +177,9 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `getrandom` | 0.4.3 | MIT OR Apache-2.0 |
 | `ghash` | 0.6.0 | Apache-2.0 OR MIT |
 | `gl_generator` | 0.14.0 | Apache-2.0 |
-| `gl-context-loader` | 0.1.10 | Apache-2.0/MIT |
 | `glow` | 0.17.0 | MIT OR Apache-2.0 OR Zlib |
 | `glutin_wgl_sys` | 0.6.1 | Apache-2.0 |
-| `glyph-names` | 0.2.0 | BSD-3-Clause |
 | `gpu-allocator` | 0.28.0 | MIT OR Apache-2.0 |
-| `grid` | 1.0.1 | MIT |
 | `group` | 0.14.0 | MIT/Apache-2.0 |
 | `guillotiere` | 0.7.0 | MIT/Apache-2.0 |
 | `half` | 2.7.1 | MIT OR Apache-2.0 |
@@ -215,15 +196,12 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `hayro-jpeg2000` | 0.5.0 | Apache-2.0 OR MIT |
 | `hayro-postscript` | 0.2.0 | Apache-2.0 OR MIT |
 | `hayro-syntax` | 0.9.0 | Apache-2.0 OR MIT |
-| `heck` | 0.4.1 | MIT OR Apache-2.0 |
 | `hermit-abi` | 0.5.3 | MIT OR Apache-2.0 |
 | `hex` | 0.4.3 | MIT OR Apache-2.0 |
 | `hkdf` | 0.13.0 | MIT OR Apache-2.0 |
 | `hmac` | 0.13.0 | MIT OR Apache-2.0 |
 | `html5ever` | 0.40.1 | MIT OR Apache-2.0 |
 | `hybrid-array` | 0.4.15 | MIT OR Apache-2.0 |
-| `hyphenation` | 0.8.4 | Apache-2.0/MIT |
-| `hyphenation_commons` | 0.8.4 | Apache-2.0/MIT |
 | `icu_collections` | 2.4.0 | Unicode-3.0 |
 | `icu_locale_core` | 2.4.0 | Unicode-3.0 |
 | `icu_normalizer` | 2.4.0 | Unicode-3.0 |
@@ -245,8 +223,8 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `jni-sys-macros` | 0.4.1 | MIT OR Apache-2.0 |
 | `jobserver` | 0.1.35 | MIT OR Apache-2.0 |
 | `js-sys` | 0.3.107 | MIT OR Apache-2.0 |
-| `khronos_api` | 3.1.0 | Apache-2.0 |
 | `khronos-egl` | 6.0.0 | MIT/Apache-2.0 |
+| `khronos_api` | 3.1.0 | Apache-2.0 |
 | `kurbo` | 0.13.1 | Apache-2.0 OR MIT |
 | `libc` | 0.2.191 | MIT OR Apache-2.0 |
 | `libloading` | 0.8.9 | ISC |
@@ -259,20 +237,15 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `litrs` | 1.0.1 | MIT OR Apache-2.0 |
 | `lock_api` | 0.4.14 | MIT OR Apache-2.0 |
 | `log` | 0.4.35 | MIT OR Apache-2.0 |
-| `lopdf` | 0.47.0 | MIT |
-| `lru` | 0.18.5 | MIT |
 | `m3u8-rs` | 6.0.1 | MIT |
 | `markup5ever` | 0.40.0 | MIT OR Apache-2.0 |
-| `md-5` | 0.11.0 | MIT OR Apache-2.0 |
 | `memchr` | 2.8.3 | Unlicense OR MIT |
 | `memmap2` | 0.9.12 | MIT OR Apache-2.0 |
 | `memoffset` | 0.9.1 | MIT |
 | `minimal-lexical` | 0.2.1 | MIT/Apache-2.0 |
 | `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
-| `mmapio` | 0.9.1 | MIT/Apache-2.0 |
 | `moxcms` | 0.8.1 | BSD-3-Clause OR Apache-2.0 |
-| `multiversion_no_op` | 1.0.0 | Apache-2.0 OR MIT |
 | `naga` | 30.0.1 | MIT OR Apache-2.0 |
 | `naga-types` | 30.0.1 | MIT OR Apache-2.0 |
 | `ndk` | 0.9.0 | MIT OR Apache-2.0 |
@@ -284,10 +257,10 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `nom` | 7.1.3 | MIT |
 | `nom` | 8.0.0 | MIT |
 | `ntapi` | 0.4.3 | Apache-2.0 OR MIT |
+| `num-traits` | 0.2.19 | MIT OR Apache-2.0 |
 | `num_enum` | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
 | `num_enum_derive` | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
-| `num-conv` | 0.2.2 | MIT OR Apache-2.0 |
-| `num-traits` | 0.2.19 | MIT OR Apache-2.0 |
+| `objc-sys` | 0.3.5 | MIT |
 | `objc2` | 0.5.3 | MIT |
 | `objc2` | 0.6.5 | MIT |
 | `objc2-app-kit` | 0.2.2 | MIT |
@@ -303,23 +276,18 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `objc2-quartz-core` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | `objc2-ui-kit` | 0.2.2 | MIT |
 | `objc2-ui-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| `objc-sys` | 0.3.5 | MIT |
 | `once_cell` | 1.21.4 | MIT OR Apache-2.0 |
 | `option-ext` | 0.2.0 | MPL-2.0 |
 | `orbclient` | 0.3.55 | MIT |
 | `ordered-float` | 5.5.1 | MIT |
 | `ordered-stream` | 0.2.0 | MIT OR Apache-2.0 |
 | `os_pipe` | 1.2.3 | MIT |
-| `ouroboros` | 0.18.5 | MIT OR Apache-2.0 |
-| `ouroboros_macro` | 0.18.5 | MIT OR Apache-2.0 |
 | `p256` | 0.14.0 | Apache-2.0 OR MIT |
 | `p384` | 0.14.0 | Apache-2.0 OR MIT |
 | `parking` | 2.2.1 | Apache-2.0 OR MIT |
 | `parking_lot` | 0.12.5 | MIT OR Apache-2.0 |
 | `parking_lot_core` | 0.9.12 | MIT OR Apache-2.0 |
 | `paste` | 1.0.15 | MIT OR Apache-2.0 |
-| `pathfinder_geometry` | 0.5.1 | MIT/Apache-2.0 |
-| `pathfinder_simd` | 0.5.7 | MIT OR Apache-2.0 |
 | `pem-rfc7468` | 1.0.0 | Apache-2.0 OR MIT |
 | `peniko` | 0.6.1 | Apache-2.0 OR MIT |
 | `percent-encoding` | 2.3.2 | MIT OR Apache-2.0 |
@@ -343,7 +311,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `pkg-config` | 0.3.34 | MIT OR Apache-2.0 |
 | `plain` | 0.2.3 | MIT/Apache-2.0 |
 | `png` | 0.18.1 | MIT OR Apache-2.0 |
-| `pocket-resources` | 0.3.2 | MIT |
 | `polling` | 3.11.0 | Apache-2.0 OR MIT |
 | `pollster` | 1.0.1 | Apache-2.0/MIT |
 | `poly1305` | 0.9.1 | Apache-2.0 OR MIT |
@@ -352,15 +319,12 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `portable-atomic` | 1.15.0 | Apache-2.0 OR MIT |
 | `portable-atomic-util` | 0.2.8 | Apache-2.0 OR MIT |
 | `potential_utf` | 0.1.6 | Unicode-3.0 |
-| `powerfmt` | 0.2.1 | MIT OR Apache-2.0 |
 | `precomputed-hash` | 0.1.1 | MIT |
 | `presser` | 0.3.1 | MIT OR Apache-2.0 |
 | `primefield` | 0.14.0 | Apache-2.0 OR MIT |
 | `primeorder` | 0.14.0 | Apache-2.0 OR MIT |
-| `printpdf` | 0.13.1 | MIT AND BSD-3-Clause |
-| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 |
-| `proc-macro2-diagnostics` | 0.10.1 | MIT/Apache-2.0 |
 | `proc-macro-crate` | 3.5.0 | MIT OR Apache-2.0 |
+| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 |
 | `profiling` | 1.0.18 | MIT OR Apache-2.0 |
 | `pulldown-cmark` | 0.13.6 | MIT |
 | `pulldown-cmark-escape` | 0.11.0 | MIT |
@@ -368,10 +332,10 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `quick-error` | 2.0.1 | MIT/Apache-2.0 |
 | `quick-xml` | 0.41.0 | MIT |
 | `quote` | 1.0.47 | MIT OR Apache-2.0 |
-| `rand` | 0.10.4 | MIT OR Apache-2.0 |
+| `r-efi` | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
+| `r-efi` | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
 | `rand_core` | 0.10.1 | MIT OR Apache-2.0 |
 | `range-alloc` | 0.1.5 | MIT OR Apache-2.0 |
-| `rangemap` | 1.9.0 | MIT/Apache-2.0 |
 | `raw-window-handle` | 0.6.2 | MIT OR Apache-2.0 OR Zlib |
 | `raw-window-metal` | 1.1.0 | MIT OR Apache-2.0 |
 | `read-fonts` | 0.41.0 | MIT OR Apache-2.0 |
@@ -380,17 +344,12 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `redox_syscall` | 0.5.18 | MIT |
 | `redox_syscall` | 0.9.5 | MIT |
 | `redox_users` | 0.5.3 | MIT |
-| `r-efi` | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
-| `r-efi` | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
-| `regex-lite` | 0.1.9 | MIT OR Apache-2.0 |
 | `renderdoc-sys` | 1.1.0 | MIT OR Apache-2.0 |
 | `rfc6979` | 0.6.0 | Apache-2.0 OR MIT |
-| `roxmltree` | 0.21.2 | MIT OR Apache-2.0 |
 | `rsa` | 0.10.0 | MIT OR Apache-2.0 |
-| `rustc_version` | 0.4.1 | MIT OR Apache-2.0 |
 | `rustc-hash` | 1.1.0 | Apache-2.0/MIT |
 | `rustc-hash` | 2.1.3 | Apache-2.0 OR MIT |
-| `rust-fontconfig` | 5.3.0 | MIT |
+| `rustc_version` | 0.4.1 | MIT OR Apache-2.0 |
 | `rustix` | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `rustls` | 0.23.48 | Apache-2.0 OR ISC OR MIT |
@@ -418,8 +377,8 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `shlex` | 2.0.1 | MIT OR Apache-2.0 |
 | `signal-hook-registry` | 1.4.8 | MIT OR Apache-2.0 |
 | `signature` | 3.0.0 | Apache-2.0 OR MIT |
-| `simd_cesu8` | 1.2.0 | Apache-2.0 OR MIT |
 | `simd-adler32` | 0.3.10 | MIT |
+| `simd_cesu8` | 1.2.0 | Apache-2.0 OR MIT |
 | `simdutf8` | 0.1.5 | MIT OR Apache-2.0 |
 | `siphasher` | 1.0.4 | MIT OR Apache-2.0 |
 | `skrifa` | 0.44.0 | MIT OR Apache-2.0 |
@@ -437,13 +396,11 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `static_assertions` | 1.1.0 | MIT OR Apache-2.0 |
 | `string_cache` | 0.11.0 | MIT OR Apache-2.0 |
 | `string_cache_codegen` | 0.11.2 | MIT OR Apache-2.0 |
-| `stringprep` | 0.1.5 | MIT/Apache-2.0 |
 | `subtle` | 2.6.1 | BSD-3-Clause |
 | `syn` | 2.0.119 | MIT OR Apache-2.0 |
 | `syn` | 3.0.9 | MIT OR Apache-2.0 |
 | `synstructure` | 0.14.0 | MIT |
 | `sysinfo` | 0.39.6 | MIT |
-| `taffy` | 0.10.1 | MIT |
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 |
 | `tendril` | 0.5.1 | MIT OR Apache-2.0 |
 | `thiserror` | 1.0.69 | MIT OR Apache-2.0 |
@@ -451,10 +408,7 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `thiserror-impl` | 1.0.69 | MIT OR Apache-2.0 |
 | `thiserror-impl` | 2.0.21 | MIT OR Apache-2.0 |
 | `tiff` | 0.11.3 | MIT |
-| `time` | 0.3.55 | MIT OR Apache-2.0 |
-| `time-core` | 0.1.9 | MIT OR Apache-2.0 |
 | `tinystr` | 0.8.5 | Unicode-3.0 |
-| `tinyvec` | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
 | `tokio` | 1.54.1 | MIT |
 | `toml` | 0.8.23 | MIT OR Apache-2.0 |
 | `toml_datetime` | 0.6.11 | MIT OR Apache-2.0 |
@@ -467,26 +421,21 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `tracing-attributes` | 0.1.31 | MIT |
 | `tracing-core` | 0.1.36 | MIT |
 | `tree_magic_mini` | 3.2.2 | MIT |
-| `typed-path` | 0.12.4 | MIT OR Apache-2.0 |
 | `type-map` | 0.5.1 | MIT/Apache-2.0 |
+| `typed-path` | 0.12.4 | MIT OR Apache-2.0 |
 | `typenum` | 1.20.1 | MIT OR Apache-2.0 |
-| `ucd-trie` | 0.1.8 | MIT OR Apache-2.0 |
 | `uds_windows` | 1.2.1 | MIT |
 | `unicase` | 2.10.0 | MIT OR Apache-2.0 |
-| `unicode-bidi` | 0.3.18 | MIT OR Apache-2.0 |
-| `unicode-canonical-combining-class` | 1.0.0 | Apache-2.0 |
 | `unicode-general-category` | 1.1.0 | Apache-2.0 |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| `unicode-joining-type` | 1.0.0 | Apache-2.0 |
-| `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | `unicode-properties` | 0.1.4 | MIT/Apache-2.0 |
 | `unicode-segmentation` | 1.13.3 | MIT OR Apache-2.0 |
 | `unicode-width` | 0.2.3 | MIT OR Apache-2.0 |
 | `universal-hash` | 0.6.1 | MIT OR Apache-2.0 |
 | `untrusted` | 0.9.0 | ISC |
 | `url` | 2.5.9 | MIT OR Apache-2.0 |
-| `utf_types` | 1.0.0 | Apache-2.0 OR MIT |
 | `utf8_iter` | 1.1.0 | Apache-2.0 OR MIT |
+| `utf_types` | 1.0.0 | Apache-2.0 OR MIT |
 | `uuid` | 1.29.0 | Apache-2.0 OR MIT |
 | `vello_common` | 0.2.0 | Apache-2.0 OR MIT |
 | `vello_common` | 0.3.0 | Apache-2.0 OR MIT |
@@ -511,12 +460,11 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `wayland-protocols-wlr` | 0.3.12 | MIT |
 | `wayland-scanner` | 0.31.11 | MIT |
 | `wayland-sys` | 0.31.11 | MIT |
-| `web_atoms` | 0.3.0 | MIT OR Apache-2.0 |
-| `webpki-roots` | 1.0.12 | CDLA-Permissive-2.0 |
 | `web-sys` | 0.3.107 | MIT OR Apache-2.0 |
 | `web-time` | 1.1.0 | MIT OR Apache-2.0 |
+| `web_atoms` | 0.3.0 | MIT OR Apache-2.0 |
+| `webpki-roots` | 1.0.12 | CDLA-Permissive-2.0 |
 | `weezl` | 0.1.12 | MIT OR Apache-2.0 |
-| `weezl` | 0.2.1 | MIT OR Apache-2.0 |
 | `wgpu` | 30.0.1 | MIT OR Apache-2.0 |
 | `wgpu-core` | 30.0.1 | MIT OR Apache-2.0 |
 | `wgpu-core-deps-apple` | 30.0.1 | MIT OR Apache-2.0 |
@@ -531,14 +479,6 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `winapi-util` | 0.1.11 | Unlicense OR MIT |
 | `winapi-x86_64-pc-windows-gnu` | 0.4.0 | MIT/Apache-2.0 |
 | `windows` | 0.62.2 | MIT OR Apache-2.0 |
-| `windows_aarch64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 |
-| `windows_aarch64_msvc` | 0.52.6 | MIT OR Apache-2.0 |
-| `windows_i686_gnu` | 0.52.6 | MIT OR Apache-2.0 |
-| `windows_i686_gnullvm` | 0.52.6 | MIT OR Apache-2.0 |
-| `windows_i686_msvc` | 0.52.6 | MIT OR Apache-2.0 |
-| `windows_x86_64_gnu` | 0.52.6 | MIT OR Apache-2.0 |
-| `windows_x86_64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 |
-| `windows_x86_64_msvc` | 0.52.6 | MIT OR Apache-2.0 |
 | `windows-collections` | 0.3.2 | MIT OR Apache-2.0 |
 | `windows-core` | 0.62.2 | MIT OR Apache-2.0 |
 | `windows-future` | 0.3.2 | MIT OR Apache-2.0 |
@@ -553,6 +493,14 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 |
 | `windows-targets` | 0.52.6 | MIT OR Apache-2.0 |
 | `windows-threading` | 0.2.1 | MIT OR Apache-2.0 |
+| `windows_aarch64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 |
+| `windows_aarch64_msvc` | 0.52.6 | MIT OR Apache-2.0 |
+| `windows_i686_gnu` | 0.52.6 | MIT OR Apache-2.0 |
+| `windows_i686_gnullvm` | 0.52.6 | MIT OR Apache-2.0 |
+| `windows_i686_msvc` | 0.52.6 | MIT OR Apache-2.0 |
+| `windows_x86_64_gnu` | 0.52.6 | MIT OR Apache-2.0 |
+| `windows_x86_64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 |
+| `windows_x86_64_msvc` | 0.52.6 | MIT OR Apache-2.0 |
 | `winit` | 0.30.13 | Apache-2.0 |
 | `winnow` | 0.7.15 | MIT |
 | `winnow` | 1.0.4 | MIT |
@@ -567,18 +515,15 @@ absent. The build gate keeps the tree inside the licence policy in `AGENTS.md`.
 | `xcursor` | 0.3.11 | MIT |
 | `xkbcommon-dl` | 0.4.2 | MIT |
 | `xkeysym` | 0.2.1 | MIT OR Apache-2.0 OR Zlib |
-| `xmlparser` | 0.13.6 | MIT/Apache-2.0 |
 | `xml-rs` | 0.8.29 | MIT |
-| `xmlwriter` | 0.1.0 | MIT |
-| `yansi` | 1.0.1 | MIT OR Apache-2.0 |
 | `yoke` | 0.8.4 | Unicode-3.0 |
 | `yoke-derive` | 0.8.4 | Unicode-3.0 |
 | `zbus` | 5.19.0 | MIT |
+| `zbus-lockstep` | 0.5.2 | MIT |
+| `zbus-lockstep-macros` | 0.5.2 | MIT |
 | `zbus_macros` | 5.19.0 | MIT |
 | `zbus_names` | 4.3.5 | MIT |
 | `zbus_xml` | 5.2.1 | MIT |
-| `zbus-lockstep` | 0.5.2 | MIT |
-| `zbus-lockstep-macros` | 0.5.2 | MIT |
 | `zcheapstr` | 1.2.0 | MIT |
 | `zerocopy` | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | `zerocopy-derive` | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
