@@ -20,7 +20,6 @@ vn-pdf = { workspace = true }
 hayro = { workspace = true }
 image = { workspace = true }
 pulldown-cmark = { workspace = true }
-printpdf = { workspace = true }
 rustls = { workspace = true }
 rustls-rustcrypto = { workspace = true }
 webpki-roots = { workspace = true }

@@ -70,6 +70,14 @@ pub struct Scale {
     pub h3: f32,
     /// The monospace size.
     pub mono: f32,
+    /// The title of a reading document, above its first page's prose.
+    pub title: f32,
+    /// A subtitle, under the title.
+    pub subtitle: f32,
+    /// A byline, under the subtitle.
+    pub byline: f32,
+    /// The small capital line above the title.
+    pub eyebrow: f32,
     /// The space after a paragraph.
     pub paragraph: f32,
     /// The space before a heading.
@@ -91,6 +99,10 @@ impl Default for Scale {
             h2: 10.5 * 1.3,
             h3: 10.5 * 1.1,
             mono: 10.5 * 0.9,
+            title: 10.5 * 2.4,
+            subtitle: 10.5 * 1.18,
+            byline: 10.5 * 0.82,
+            eyebrow: 10.5 * 0.72,
             paragraph: 8.0,
             heading_before: 12.0,
             heading_after: 5.0,
@@ -107,8 +119,10 @@ pub struct Palette {
     pub ink: Colour,
     /// Notes, captions and quotes.
     pub muted: Colour,
-    /// The accent: section numbers and link text.
+    /// The accent: section numbers and note labels.
     pub accent: Colour,
+    /// Link text.
+    pub link: Colour,
     /// Hairlines and table rules.
     pub rule: Colour,
     /// The background behind code.
@@ -123,6 +137,7 @@ impl Default for Palette {
             ink: Colour::new(0.09, 0.11, 0.10),
             muted: Colour::new(0.35, 0.40, 0.38),
             accent: Colour::new(0.18, 0.44, 0.37),
+            link: Colour::new(0.18, 0.44, 0.37),
             rule: Colour::new(0.80, 0.82, 0.81),
             code: Colour::new(0.95, 0.96, 0.95),
             header: Colour::new(0.94, 0.96, 0.95),
@@ -267,12 +282,15 @@ impl Layout {
 
 impl Layout {
     /// The contents rows: every heading's title and the page it starts on, counted from
-    /// one, in reading order.
+    /// one, in reading order, no deeper than `depth`.
     #[must_use]
-    pub fn contents(&self) -> Vec<(String, usize)> {
+    pub fn contents(&self, depth: u8) -> Vec<(String, usize)> {
         let mut rows = Vec::new();
         for (index, page) in self.pages.iter().enumerate() {
             for heading in &page.headings {
+                if heading.level > depth {
+                    continue;
+                }
                 let mut title = heading.title.clone();
                 if title.chars().count() > 96 {
                     title = title.chars().take(95).collect::<String>() + "…";
@@ -445,6 +463,12 @@ impl Engine<'_> {
                 author,
                 date,
             } => self.cover(title, subtitle.as_deref(), author.as_deref(), date.as_deref()),
+            Block::Title {
+                title,
+                subtitle,
+                author,
+                date,
+            } => self.title_block(title, subtitle.as_deref(), author.as_deref(), date.as_deref()),
         }
     }
 
@@ -518,7 +542,13 @@ impl Engine<'_> {
                 x,
                 y: baseline,
                 text: word.text.clone(),
-                colour: if word.style.code { self.palette.ink } else { colour },
+                colour: if word.link.is_some() {
+                    self.palette.link
+                } else if word.style.code {
+                    self.palette.ink
+                } else {
+                    colour
+                },
             });
             match &word.link {
                 Some(url) => {
@@ -632,6 +662,11 @@ impl Engine<'_> {
             } else {
                 "•".to_owned()
             };
+            // The marker shares the item's first line, so the room for that line has to be
+            // taken before the marker is drawn: a marker alone at the bottom of a page is a
+            // bullet with nothing after it. Two lines, because the widow rule will move a
+            // paragraph that has only one line of room rather than orphan it.
+            self.require(self.scale.leading * 2.0);
             let baseline = self.y + self.scale.leading;
             self.page.runs.push(Placed {
                 face: Face::Regular,
@@ -939,6 +974,118 @@ impl Engine<'_> {
         });
         self.next_page();
     }
+
+    /// The reading template's title block: the front matter above the first page's prose.
+    ///
+    /// Unlike the cover it takes no page of its own and leaves no band: the date, the title,
+    /// the subtitle and the author, a hairline, and the text that follows on the same page.
+    fn title_block(&mut self, title: &str, subtitle: Option<&str>, author: Option<&str>, date: Option<&str>) {
+        if !self.at_top() {
+            self.next_page();
+        }
+        let measure = self.measure();
+        let mut y = self.y;
+        if let Some(date) = date.map(str::trim).filter(|value| !value.is_empty()) {
+            y = self.place_text(
+                y,
+                &date.to_uppercase(),
+                Face::Regular,
+                self.scale.eyebrow,
+                self.scale.eyebrow * 1.25,
+                self.palette.accent,
+                measure,
+            );
+            y += 9.0;
+        }
+        y = self.place_text(
+            y,
+            title,
+            Face::Semibold,
+            self.scale.title,
+            self.scale.title * 1.1,
+            self.palette.ink,
+            measure,
+        );
+        y += 5.0;
+        if let Some(subtitle) = subtitle.map(str::trim).filter(|value| !value.is_empty()) {
+            y = self.place_text(
+                y,
+                subtitle,
+                Face::Regular,
+                self.scale.subtitle,
+                self.scale.subtitle * 1.2,
+                self.palette.muted,
+                measure,
+            );
+            y += 7.0;
+        }
+        if let Some(author) = author.map(str::trim).filter(|value| !value.is_empty()) {
+            y = self.place_text(
+                y,
+                author,
+                Face::Regular,
+                self.scale.byline,
+                self.scale.byline * 1.2,
+                self.palette.muted,
+                measure,
+            );
+        }
+        self.y = y + 13.0;
+        self.page.rules.push(Hairline {
+            from: self.frame.margin,
+            to: self.frame.margin + measure,
+            y: self.y,
+            thickness: 0.8,
+            colour: self.palette.rule,
+        });
+        self.y += 0.8 + 24.0;
+    }
+
+    /// Place one styled block of text from `top`, and return the y it ends at.
+    fn place_text(
+        &mut self,
+        top: f32,
+        text: &str,
+        face: Face,
+        size: f32,
+        leading: f32,
+        colour: Colour,
+        measure: f32,
+    ) -> f32 {
+        let spans = [Inline::Text {
+            text: text.to_owned(),
+            style: Style {
+                strong: face == Face::Semibold,
+                ..Style::default()
+            },
+        }];
+        let lines = super::break_paragraph(
+            &spans,
+            &Paragraph {
+                size,
+                leading,
+                measure,
+                justify: false,
+            },
+            self.metrics,
+        );
+        let mut y = top;
+        for line in &lines {
+            y += leading;
+            for word in &line.words {
+                self.page.runs.push(Placed {
+                    face,
+                    size,
+                    x: self.frame.margin + word.x,
+                    y,
+                    text: word.text.clone(),
+                    colour,
+                });
+            }
+        }
+        y
+    }
+
     /// The contents page: one row per heading, the number flush right.
     fn contents(&mut self, rows: &[(String, Option<usize>)], indent: f32) {
         let size = self.scale.body;
@@ -1153,6 +1300,10 @@ mod tests {
             h2: 13.0,
             h3: 11.0,
             mono: 9.0,
+            title: 24.0,
+            subtitle: 12.0,
+            byline: 8.5,
+            eyebrow: 7.5,
             paragraph: 6.0,
             heading_before: 6.0,
             heading_after: 4.0,
@@ -1229,6 +1380,84 @@ mod tests {
         );
     }
     #[test]
+    fn a_list_marker_never_stays_behind_alone() {
+        // Five lines of filler leave 20 pt, less than the two lines a three-line item needs:
+        // the marker and the item's first lines have to move together.
+        let filler = "aaaaa ".repeat(10);
+        let item = Item {
+            task: None,
+            blocks: vec![paragraph("aaaaa aaaaa aaaaa aaaaa aaaaa aaaaa")],
+        };
+        let pages = laid(&[
+            paragraph(filler.trim()),
+            Block::List {
+                ordered: true,
+                start: 1,
+                items: vec![item],
+            },
+        ])
+        .pages;
+        let markers: Vec<usize> = pages
+            .iter()
+            .enumerate()
+            .filter(|(_, page)| page.runs.iter().any(|run| run.text == "1."))
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(markers, [1], "the marker is on the page its item starts on");
+        assert!(
+            pages[1].runs.iter().any(|run| run.text == "aaaaa"),
+            "the item's first line is on the same page as its marker"
+        );
+    }
+
+    #[test]
+    fn the_title_block_sets_the_front_matter_above_the_prose() {
+        // A page tall enough for the block and a line of prose: the block is not a cover and
+        // must not push the text to a page of its own.
+        let tall = Frame {
+            width: 200.0,
+            height: 400.0,
+            margin: 10.0,
+        };
+        let pages = layout(
+            &[
+                Block::Title {
+                    title: "Um título".to_owned(),
+                    subtitle: Some("um subtítulo".to_owned()),
+                    author: Some("Ana".to_owned()),
+                    date: Some("2026".to_owned()),
+                },
+                paragraph("o texto"),
+            ],
+            &tall,
+            &scale(),
+            &Palette::default(),
+            &Mock,
+        )
+        .pages;
+        assert_eq!(pages.len(), 1, "the title block takes no page of its own");
+        let texts: Vec<&str> = pages[0].runs.iter().map(|run| run.text.as_str()).collect();
+        assert!(texts.contains(&"Um"), "{texts:?}");
+        assert!(texts.contains(&"título"), "{texts:?}");
+        assert!(texts.contains(&"subtítulo"), "{texts:?}");
+        assert!(texts.contains(&"Ana"), "{texts:?}");
+        assert!(
+            texts.contains(&"2026"),
+            "the date is set above the title: {texts:?}"
+        );
+        let rule = pages[0]
+            .rules
+            .iter()
+            .find(|rule| (rule.thickness - 0.8).abs() < 0.01);
+        assert!(rule.is_some(), "the title block is ruled off from the prose");
+        let prose = pages[0].runs.iter().find(|run| run.text == "o").map(|run| run.y);
+        assert!(
+            prose.is_some_and(|y| y > rule.map_or(0.0, |rule| rule.y)),
+            "the prose starts below the rule"
+        );
+    }
+
+    #[test]
     fn a_markdown_document_lays_out_end_to_end() {
         let markdown = "# Um\n\nUm parágrafo com **forte** e um [link](https://example.com).\n\n\
                         - um\n- dois\n\n> uma citação\n\n```rust\nlet x = 1;\n```\n\n\
@@ -1290,7 +1519,7 @@ mod tests {
             Block::PageBreak,
             heading(2, "Dois"),
         ]);
-        let rows = document.contents();
+        let rows = document.contents(6);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0], ("Um".to_owned(), 1));
         assert_eq!(rows[1], ("Dois".to_owned(), 2));

@@ -220,8 +220,9 @@ pub fn render(
         }
         let mut annots = String::new();
         for link in &page.links {
-            let id = annotation(&mut pdf, link, frame);
-            annots.push_str(&format!("{id} 0 R "));
+            if let Some(id) = annotation(&mut pdf, link, frame) {
+                annots.push_str(&format!("{id} 0 R "));
+            }
         }
         let annots = if annots.is_empty() {
             String::new()
@@ -351,15 +352,16 @@ fn content(page: &Page, frame: &Frame, images: &BTreeMap<&str, Id>, fonts: &Face
     out
 }
 
-/// One link, as an annotation.
-fn annotation(pdf: &mut Pdf, link: &Link, frame: &Frame) -> Id {
+/// One link, as an annotation, when the address is one a reader can open.
+fn annotation(pdf: &mut Pdf, link: &Link, frame: &Frame) -> Option<Id> {
+    let address = clickable(&link.url)?;
     let rect = Rect {
         x: link.rect.x,
         y: frame.height - link.rect.y - link.rect.height,
         width: link.rect.width,
         height: link.rect.height,
     };
-    pdf.add(
+    Some(pdf.add(
         format!(
             "<< /Type /Annot /Subtype /Link /Rect [{} {} {} {}] /Border [0 0 0] \
              /A << /S /URI /URI {} >> >>",
@@ -367,10 +369,32 @@ fn annotation(pdf: &mut Pdf, link: &Link, frame: &Frame) -> Id {
             number(rect.y),
             number(rect.x + rect.width),
             number(rect.y + rect.height),
-            text(&link.url),
+            text(&address),
         ),
         None,
-    )
+    ))
+}
+
+/// The address a clickable link should open, when the destination can open one.
+///
+/// An absolute `http`, `https` or `mailto` address is taken as it is; a bare address such
+/// as `l.pintoarandas@arts.ac.uk` — which is how a CV writes an email — becomes `mailto:`,
+/// because that is what a reader means by clicking it. A relative page has no address to
+/// open and stays plain text: a link the reader cannot follow is worse than no link.
+fn clickable(destination: &str) -> Option<String> {
+    let destination = destination.trim();
+    if destination.starts_with("http://")
+        || destination.starts_with("https://")
+        || destination.starts_with("mailto:")
+    {
+        return Some(destination.to_owned());
+    }
+    let (local, domain) = destination.split_once('@')?;
+    let looks_like_email = !local.is_empty()
+        && domain.contains('.')
+        && !destination.contains('/')
+        && !destination.chars().any(char::is_whitespace);
+    looks_like_email.then(|| format!("mailto:{destination}"))
 }
 
 /// The outline: one bookmark per heading, flat, in reading order.
@@ -633,6 +657,22 @@ mod tests {
         // The content stream is compressed, so the draw operator is proved by the pixels
         // rather than by a string: an 8x8 image scaled to the measure inks most of a page.
         assert!(ink(&bytes) > 1_000, "the image did not draw");
+    }
+
+    #[test]
+    fn only_an_address_a_reader_can_open_becomes_an_annotation() {
+        assert_eq!(
+            clickable("https://example.com/").as_deref(),
+            Some("https://example.com/")
+        );
+        assert_eq!(clickable("mailto:a@b.test").as_deref(), Some("mailto:a@b.test"));
+        assert_eq!(
+            clickable("l.pintoarandas@arts.ac.uk").as_deref(),
+            Some("mailto:l.pintoarandas@arts.ac.uk"),
+            "a bare email address is what a CV means by a click"
+        );
+        assert_eq!(clickable("#award"), None, "a relative page has no address");
+        assert_eq!(clickable("not an address"), None);
     }
 
     #[test]

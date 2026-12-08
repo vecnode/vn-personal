@@ -1,6 +1,6 @@
 # Security
 
-**Last updated:** December 2026 · version 0.1.6
+**Last updated:** December 2026 · version 0.1.7
 
 This is the promise vn-personal makes to the person running it, and the things it does not
 claim. It describes the code in this repository, not a future release.
@@ -50,8 +50,9 @@ on every supported target and fails if a C binding (`libsqlite3-sys`, `openssl-s
 `ring`, `aws-lc-sys`, …) is compiled. The one deliberate absence is the Zotero SQLite
 reader: it is a pure-Rust reader in the plan, not a `rusqlite` dependency.
 
-The document engine is pure Rust: `vn-pdf` reads text, `hayro` rasterises pages, and
-`printpdf` lays out the HTML the converter produces. The TLS stack is `rustls` with
+The document engine is pure Rust: `vn-pdf` reads text, `hayro` rasterises pages, and the
+workspace's own layout (`vnp-core`) and writer (`vnp-host`) produce the PDF from a typed
+document — no HTML, no CSS and no system font. The TLS stack is `rustls` with
 `rustls-rustcrypto`, the provider maintained by RustCrypto; the C-backed `ring` and
 `aws-lc-rs` providers are not compiled into the binary.
 
@@ -89,8 +90,9 @@ The typefaces (Inter, JetBrains Mono) are data files under the SIL OFL 1.1; see
   file, object, inflated-byte, page and text budgets while reading. `hayro` draws one page
   at a time in the worker; the UI uploads the pixels and drops them with the page. The path
   is resolved against `library/` and anything that leaves it is refused.
-- **Converter.** `pulldown-cmark` parses the Markdown, `printpdf` lays it out, and the PDF
-  is written through a sibling temporary file and a rename. No shell, no TeX, no pandoc.
+- **Converter.** `pulldown-cmark` parses the Markdown into a typed document, the layout in
+  `vnp-core` places it and the writer in `vnp-host` produces the PDF, through a sibling
+  temporary file and a rename. No shell, no TeX, no pandoc, no HTML and no system font.
 - **Downloader.** The extraction is Rust: `scraper` finds a media element, `m3u8-rs` reads
   an HLS playlist, and the bytes go to a temporary file that is renamed when complete. A
   page that needs JavaScript, a signature or DRM is reported, not guessed.

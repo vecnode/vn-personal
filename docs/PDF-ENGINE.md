@@ -1,19 +1,19 @@
 # PDF-ENGINE
 
 The document engine: a typed model, a layout pass and a PDF writer, all in safe Rust with
-no unbounded work. It replaces the part of `printpdf` that lays HTML out, and eventually
-`printpdf` itself.
+no unbounded work. It replaced the part of `printpdf` that laid HTML out, and then
+`printpdf` itself: 0.1.7 deleted the HTML path, the CSS and the dependency.
 
 This file is the contract. A phase is done when its exit criterion in
 [Phases](#phases) is met, on all three platforms, with `cargo xtask ci` green.
 
-## What this replaces
+## What this replaced
 
-Today `crates/host/src/docproc.rs` builds an HTML string, hands it to
-`printpdf::PdfDocument::from_html_with_cache`, and then asks the finished PDF two
+Until 0.1.7 `crates/host/src/docproc.rs` built an HTML string, handed it to
+`printpdf::PdfDocument::from_html_with_cache`, and then asked the finished PDF two
 questions it should never have had to ask:
 
-| today | why it exists |
+| then | why it existed |
 |---|---|
 | `PdfDocument::from_html_with_cache` | azul-layout runs HTML + CSS, including a system font scan |
 | `document.extract_text_boxes()` in `locate()` | to find which page each heading landed on, for the contents page |
@@ -22,9 +22,9 @@ questions it should never have had to ask:
 | `rows_per_page()` | a hard-coded guess at the contents' height |
 | `printpdf::html::build_font_pool` | scans every font installed on the machine |
 
-Every one of those is a consequence of the layout engine not saying where it put things.
-Our engine says. `locate`, `add_links`, the draft pass, `rows_per_page` and the font pool
-are all deleted, not replaced.
+Every one of those was a consequence of the layout engine not saying where it put things.
+Our engine says. `locate`, `add_links`, the draft pass, `rows_per_page`, the font pool,
+`html.rs`, `furniture.rs` and the CSS are deleted, not replaced.
 
 **Not in scope:** the renderer. `wgpu` stays exactly as it is; nothing in this document
 touches `eframe`, `egui-wgpu` or the window. The reader (`hayro`), the downloader and every
@@ -32,8 +32,8 @@ other page are untouched.
 
 ## Why
 
-Measured on the CI profile, from `cargo build --profile ci --timings` (the whole window
-build is 113 s):
+Measured on the CI profile, from `cargo build --profile ci --timings` before the cutover
+(the whole window build was 113 s):
 
 | crate | compile |
 |---|---|
@@ -45,10 +45,11 @@ build is 113 s):
 | rust-fontconfig | 7.1 s |
 | **PDF stack** | **97.7 s of 113 s** |
 
-Removing `printpdf` from the workspace takes the graph from 381 crates to 323 (measured).
-Dropping only its `html` feature takes it to 362, because `allsorts-azul` and `lopdf` are
-non-optional in `printpdf` and stay. That is why this is a replacement and not a feature
-flag.
+Removing `printpdf` from the workspace took the graph from 381 crates to **321** (measured
+with `cargo tree --workspace --edges normal,build`, whose name count is what the 381 was).
+Dropping only its `html` feature would have taken it to 362, because `allsorts-azul` and
+`lopdf` were non-optional in `printpdf` and would have stayed. That is why this was a
+replacement and not a feature flag.
 
 ## The shape
 
@@ -69,10 +70,10 @@ Three layers, one rule each:
 3. **`vnp-host::docproc::pdf`** — the writer. The only layer that owns bytes, files and
    the font files.
 
-The CSS strings in `crates/core/src/docproc/template.rs` go away with the HTML: the
-`Spec` (margins, type scale, palette, flow rules) stays as data, and it drives a typed
-`Style` instead of a stylesheet. There is no CSS parser, no cascade and no selector
-matching, because the document is not written by strangers: we build it.
+The CSS strings that lived in `crates/core/src/docproc/template.rs` went with the HTML: the
+`Spec` (margin, type scale, palette, flow rules) stays as data, and it drives the layout's
+frame, scale and palette instead of a stylesheet. There is no CSS parser, no cascade and no
+selector matching, because the document is not written by strangers: we build it.
 
 ## The model
 
@@ -237,14 +238,16 @@ start a second one.
 1. **Geometry, without a font.** Layout tests run against the mock `Metrics` and assert
    positions and page numbers. This is where line breaking, justification, pagination and
    widow control are proved.
-2. **The corpus.** `docs/*.md` plus one stress document (long headings, a table that spans
-   pages, nested lists, a code block wider than the measure, an image, footnotes, a URL
-   with no break opportunity). Every page of it is diffed against the current printpdf
-   output.
+2. **The corpus.** `docs/*.md` plus `crates/host/tests/fixtures/stress.md` (long headings, a
+   table that spans pages, nested lists, a code block wider than the measure, an image,
+   footnotes, a URL with no break opportunity). `cargo test -p vnp-host --test corpus --
+   --ignored` converts it, with `VNP_CORPUS_OUT` naming the folder. The baseline of the old
+   path was written the same way before the cutover, so the two can be diffed.
 3. **The visual diff.** `cargo xtask-pdf pdf-diff a.pdf b.pdf` rasterises both with
    `hayro` (already a dependency, already the app's own renderer) and reports, per page,
-   the percentage of pixels outside a tolerance. The acceptance threshold is 0.5 % for
-   body pages. It is a number, not an opinion.
+   the percentage of pixels outside a tolerance. The threshold was set at 0.5 % for body
+   pages; the cutover did not meet it, and [the record](#the-cutover-record) says by how
+   much and why. It is a number, not an opinion.
 4. **The structure.** `pdfinfo` in development, and `pdf-diff` in CI, prove the file parses.
    The text layer is checked by extracting through the `ToUnicode` map and comparing the
    words with the Markdown.
@@ -256,22 +259,22 @@ start a second one.
 | phase | work | exit criterion | days |
 |---|---|---|---|
 | 0 | **Harness + spike.** `cargo xtask-pdf pdf-diff a.pdf b.pdf` renders both with hayro and reports differing pixels. `pdf-render` writes PNGs. A hand-written two-page PDF with three faces, an image, a link and a bookmark, in `xtask/src/pdf/`. | the spike opens in Chrome, Acrobat and hayro; `pdfinfo` reads it; the diff harness reports a number — **done, commit `8a37e2a`** | 2–3 |
-| 1 | **Model + Markdown mapping.** Typed `Document` from `pulldown-cmark`; `Style` from `Spec`. Built beside `html.rs`, which stays the working path. | every construct `html.rs` emits has a model test: headings, lists, tables, code, quotes, images, footnotes, task lists, links — **done, 18 tests** | 3–4 |
-| 2 | **Metrics + line breaking.** The TrueType tables move from `xtask/src/pdf/font.rs` to `vnp-host::docproc::font`; `Metrics` behind the trait, mock in tests. Greedy breaking and justification. | paragraph geometry within 0.5 pt of the current output — **done, measured 0.00 pt**: ours and `printpdf`'s `shape_line` agree exactly on every line and word at 9, 10.5 and 12 pt | 4–6 |
+| 1 | **Model + Markdown mapping.** Typed `Document` from `pulldown-cmark`; `Style` from `Spec`. Built beside `html.rs`, which stays the working path. | every construct `html.rs` emitted has a model test: headings, lists, tables, code, quotes, images, footnotes, task lists, links — **done, 18 tests** (plus a 20th for the tight-list runs the cutover exposed) | 3–4 |
+| 2 | **Metrics + line breaking.** The TrueType tables move from `xtask/src/pdf/font.rs` to `vnp-host::docproc::font`; `Metrics` behind the trait, mock in tests. Greedy breaking and justification. | paragraph geometry within 0.5 pt of the current output — **done, measured 0.00 pt**: ours and `printpdf`'s `shape_line` agreed exactly on every line and word at 9, 10.5 and 12 pt, until the parity test was deleted with `printpdf` | 4–6 |
 | 3 | **Blocks + pagination.** Margins, borders, backgrounds, lists, tables with a repeating header, `pre`, quotes, widows and orphans. | the contents page's page count is exact; no heading or first line is orphaned — **done**: twelve block tests, a 12-row contents taking exactly 4 pages (2 + 4 + 4 + 2), and a heading that moves off a page with one line left for it | 6–10 |
-| 4 | **PDF writer, and hyphenation against the corpus baseline.** Fonts, images, links, metadata, outline — moved from `xtask/src/pdf/` into `crates/host/src/docproc/pdf/`, and the spike's copies deleted. | text is selectable and searchable ✅ (pdftotext reads the accented prose back); bookmarks and a ToUnicode map ✅; the diff against the old output **is still to run** — it needs a baseline the old path produces, which is Phase 5's switch; hyphenation is still absent | 6–8 |
-| 5 | **Furniture, cover, contents in the engine.** A cover block, the page numbers at the foot, and the rows the contents page prints. | the cover sets title, subtitle, author and date; the furniture numbers the pages it is given; the contents rows are the headings with their pages — **done, 3 tests**; the switch that deletes `locate`, `add_links` and `rows_per_page` moved to the cutover, where the old path goes | 2–3 |
-| 6 | **Cutover.** Switch `docproc::convert` to the engine and delete `locate`, `add_links`, `rows_per_page`, `html.rs`, `furniture.rs` and the CSS strings; then remove `printpdf`; update `THIRD-PARTY-NOTICES.md`, `ARCHITECTURE.md`, `AGENTS.md` and the CI note. | `cargo xtask ci` green; 381 → ~323 crates; cold build ~35–40 s | 1–2 |
+| 4 | **PDF writer, and hyphenation against the corpus baseline.** Fonts, images, links, metadata, outline — moved from `xtask/src/pdf/` into `crates/host/src/docproc/pdf/`, and the spike's copies deleted. | text is selectable and searchable ✅ (pdftotext reads the accented prose back); bookmarks and a ToUnicode map ✅; the diff against the old output ✅ — [the record](#the-cutover-record) is 6.38 % on the worst page, and page counts differ; hyphenation is still absent | 6–8 |
+| 5 | **Furniture, cover, contents in the engine.** A cover block, the reading template's title block, the page numbers at the foot, and the rows the contents page prints. | the cover sets title, subtitle, author and date; the title block sets the front matter above the first page's prose; the furniture numbers the pages it is given; the contents rows are the headings with their pages — **done, 6 tests** | 2–3 |
+| 6 | **Cutover.** Switch `docproc::convert` to the engine and delete `locate`, `add_links`, `rows_per_page`, `html.rs`, `furniture.rs` and the CSS strings; then remove `printpdf`; update `THIRD-PARTY-NOTICES.md`, `ARCHITECTURE.md`, `AGENTS.md` and the CI note. | `cargo xtask ci` green; 381 → **321** crates; cold build **90 s measured** here against the 35–40 s estimate — **done in 0.1.7** | 1–2 |
 
 Total: 24–36 development days.
 
-**Phases 1–5 are additive.** The window keeps converting documents at every commit on
-`dev`, so the old path stays live until the cutover: `html.rs`, the CSS and `printpdf` are
+**Phases 1–5 were additive.** The window kept converting documents at every commit on
+`dev`, so the old path stayed live until the cutover: `html.rs`, the CSS and `printpdf` were
 deleted at Phase 6, not before. A phase that only adds code is a phase that cannot leave
-`main` unable to convert. The one exception is the font tables, which move in Phase 2 and
-leave a copy in `xtask` for the spike until Phase 4 deletes it.
+`main` unable to convert. The one exception is the font tables, which moved in Phase 2 and
+left a copy in `xtask` for the spike until Phase 4 deleted it.
 
-Phase 0 lived in `xtask` because it was a spike; Phase 4 moves the writer into `vnp-host`,
+Phase 0 lived in `xtask` because it was a spike; Phase 4 moved the writer into `vnp-host`,
 where it belongs. The diff harness stays in `xtask` for good.
 
 ### Where the harness lives, and why it is a feature
@@ -290,26 +293,77 @@ cargo xtask-pdf pdf-diff a.pdf b.pdf   # the harness, alias in .cargo/config.tom
 
 | risk | decision |
 |---|---|
-| hyphenation changes line breaks and page counts | `hyphenation` is already in the tree (via azul today); keep en/pt patterns and re-baseline the screenshots once |
-| kerning and ligatures are lost | settled: the metrics shape with `harfrust` (already compiled through `epaint`), so the widths match the engine being replaced to 0.00 pt. A string that cannot be shaped falls back to its advance widths |
-| tables are the hardest CSS feature here | v1 repeats the header and never splits a row; a row taller than the page is a refusal with a sentence |
-| a document with no subsetting is ~2–3 MB | acceptable for v1; `subsetter` later if it matters |
-| the look changes | the hayro diff is the gate, and `printpdf` stays behind a `legacy` feature for one release so a regression can be bisected |
+| hyphenation changes line breaks and page counts | hyphenation is still absent: a word wider than the measure overflows rather than being cut where the language would not cut it. Adding it later re-baselines the corpus |
+| kerning and ligatures are lost | settled: the metrics shape with `harfrust` (already compiled through `epaint`), and they agreed with the engine being replaced to 0.00 pt. A string that cannot be shaped falls back to its advance widths |
+| tables are the hardest CSS feature here | v1 repeats the header and never splits a row; a row taller than the page is a refusal with a sentence. Equal columns mean a long unbreakable cell can overflow into its neighbour |
+| a document with no subsetting is large | measured: the corpus PDFs are 0.46–0.75 MB each for one to 38 pages, because the three faces are embedded whole. Acceptable for v1; `subsetter` later if it matters |
+| the look changes | measured in [the record](#the-cutover-record) rather than assumed. A rollback is the previous tag: `printpdf` was deleted, not left behind a feature |
 | the CSS was editable | the `Spec` stays editable as data; the CSS strings were never the contract, the rendering was |
 
 ## Cutover and rollback
 
-Printpdf stays compiled behind an off-by-default `legacy` feature from Phase 4 until the
-release after the cutover. If the diff regresses in the field, the person's document is
-still convertible by rebuilding with that feature, and the bug has a fixture to reproduce
+0.1.7 is the cutover. `html.rs`, `furniture.rs`, the HTML layout, `locate`, `add_links`,
+`rows_per_page`, the font pool and the CSS strings are deleted, and `printpdf` — with
+`lopdf`, azul and allsorts — is out of the graph. The plan's "printpdf stays behind a
+`legacy` feature for one release" clause was dropped because the same plan's exit criterion
+is to remove `printpdf`: leaving it compiled would have kept the 60 crates it brought.
+
+A regression is therefore bisected against git, not against a feature: `main` at `v0.1.6`
+is the old converter, and the corpus harness reproduces both sides of the diff.
+
+## The cutover record
+
+Measured on 2026-12-08, on Windows, dev profile for the harness and `--profile ci` for the
+build. Both sides convert the same `docs/`: the engine's output is in `target/tmp/new`, and
+the old path's is in `target/old-tree/target/tmp/baseline2`, a worktree at the last
+pre-cutover commit, so the documentation edits in this commit are not counted as rendering
+differences. Neither folder is committed;
+`cargo test -p vnp-host --test corpus -- --ignored` remakes the engine's side.
+
+| file | old pages | engine pages |
+|---|---|---|
+| ARCHITECTURE | 4 | 5 |
+| PDF-ENGINE | 12 | 13 |
+| PORT-NOTES | 4 | 5 |
+| PORT-PLAN | 33 | 38 |
+| README | 1 | 1 |
+| SUMMARY | 1 | 1 |
+| UI | 3 | 4 |
+| stress | 4 | 5 |
+| stress-report | 6 | 7 |
+
+`pdf-diff` refuses a pair whose page counts differ, so only README and SUMMARY can be
+compared at all:
+
+| file | worst page |
+|---|---|
+| README | **6.38 %** |
+| SUMMARY | **0.69 %** |
+
+**The engine is not a pixel-for-pixel replacement, and the 0.5 % threshold is not met.**
+The differences are understood and are not silent:
+
+- **Pagination is stricter.** A paragraph that cannot put two lines at the foot of a page
+  moves as a whole, as Phase 3 designed; the old CSS engine left a line behind. That is
+  most of the page-count difference, and it grows with the length of the document.
+- **The page furniture is the number alone.** The footer prints `3`, not `3 / 4`, and the
+  header line that repeated the document's title is not drawn. The layout has no running
+  elements yet. That is most of README's 6.38 %.
+- **Equal table columns.** A long unbreakable cell (a path, a URL) can run into the next
+  column, where the old auto layout widened the column.
+- **Hyphenation is absent**, so a very long word overflows instead of being broken.
+
+What *is* faithful: the text layer (accented prose extracts with `pdftotext`), the
+bookmarks, the link annotations, the titles and authors, the contents rows (now checked
+against the footer they name), and the corpus's structure. `cargo xtask ci` is green,
+the graph is 321 crates, and the corpus harness is the fixture a future fix reproduces
 against.
 
 ## Appendix: the harness
 
 ```bash
-# the spike, and a rendering of it
-cargo xtask-pdf pdf-spike                     # -> target/spike/spike.pdf
-cargo xtask-pdf pdf-render target/spike/spike.pdf target/spike/png
+# a rendering of a document
+cargo xtask-pdf pdf-render a.pdf out/
 
 # a visual diff between two documents
 cargo xtask-pdf pdf-diff before.pdf after.pdf --max-percent 0.5
@@ -318,24 +372,3 @@ cargo xtask-pdf pdf-diff before.pdf after.pdf --max-percent 0.5
 `pdf-diff` exits non-zero when any page is over the threshold, so it is a check and not a
 report. `pdf-render` writes one PNG per page and prints the ink coverage, which is how a
 blank page is told from a white one.
-## Remaining: the second half of Phase 6
-
-`docproc::convert_markdown` is the engine end to end and is proved by a test. What is left is
-one commit, in this order, because the converter cannot be between the two states:
-
-1. **Baseline first.** With the old path still live, write the corpus (`docs/*.md` plus one
-   stress document) through `convert` into `target/tmp/baseline/`. Once the old path is
-   deleted those files cannot be made again.
-2. **Switch.** `render_document` calls `render_parts(parts, output, options)` and nothing
-   else; the `fonts` and `pool` parameters go, and with them `font_files`, `font_map` and
-   `build_font_pool`.
-3. **Delete** `html.rs`, `furniture.rs`, `layout()` (the HTML one), `locate`, `add_links`,
-   `trim_word`, `page_options`, and the CSS strings in `template.rs`.
-4. **Drop `printpdf`** from `crates/host/Cargo.toml` and the workspace table; `image` stays.
-   The graph goes from 381 crates to about 323.
-5. **Compare.** `cargo xtask-pdf pdf-diff target/tmp/baseline/x.pdf target/tmp/new/x.pdf`
-   for every corpus file, and record the worst page. This is the number the whole project
-   exists to make small; nothing before it can claim the engine is faithful.
-6. **Say it.** `THIRD-PARTY-NOTICES.md` loses printpdf, lopdf, azul and allsorts;
-   `ARCHITECTURE.md` describes the three layers; `AGENTS.md`'s converter paragraph stops
-   naming HTML and printpdf; the table above gets its Phase 6 row.

@@ -5,8 +5,8 @@
 //! or an embed needs are read — `head`, `hhea`, `maxp`, `hmtx`, `OS/2` and `cmap` — and a
 //! table that is missing or short is an error, never a panic.
 //!
-//! This is the application's copy. The harness keeps its own until Phase 4 moves the writer
-//! here; at that point this file grows the embedding half and `xtask/src/pdf/font.rs` goes.
+//! The same bytes do both jobs: the layout asks this module for an advance width, and the
+//! writer embeds the whole file as a `FontFile2`.
 
 use vnp_core::docproc::layout::{Face, Metrics};
 
@@ -364,62 +364,5 @@ mod tests {
         let regular = faces.first().expect("a first face");
         assert!(regular.measure("avendia", 10.0) > regular.measure("lll", 10.0));
         assert!(regular.measure("avendia", 20.0) > regular.measure("avendia", 10.0));
-    }
-}
-
-#[cfg(test)]
-mod parity {
-    use super::*;
-
-    /// The three sentences the corpus is made of: prose, accents and a wide line.
-    const LINES: [&str; 3] = [
-        "Um conversor de Markdown para PDF, sem contentor, sem TeX e sem rede.",
-        "O documento é composto nesta máquina, a partir das mesmas três famílias.",
-        "ação, coração, ã, ç, é, ü — o mapa ToUnicode cobre cada um deles.",
-    ];
-
-    /// Our advance widths against the engine we are replacing, per word and per line.
-    #[test]
-    fn our_metrics_agree_with_the_engine_we_are_replacing() {
-        let faces = Faces::bundled().expect("the three faces");
-        let bytes: &[u8] = include_bytes!("../../../../assets/fonts/Inter-Regular.ttf");
-        let mut warnings = Vec::new();
-        let parsed =
-            printpdf::ParsedFont::from_bytes(bytes, 0, &mut warnings).expect("printpdf parses Inter");
-
-        let mut worst_word = 0.0_f32;
-        let mut worst_line = 0.0_f32;
-        for size in [9.0_f32, 10.5, 12.0] {
-            for line in LINES {
-                let ours = faces.advance(Face::Regular, size, line);
-                let theirs = printpdf::shape_line(&parsed, line, printpdf::Pt(size))
-                    .expect("the line shapes")
-                    .width
-                    .0;
-                let delta = (ours - theirs).abs();
-                worst_line = worst_line.max(delta);
-                println!(
-                    "{size} pt: ours {ours:.2}, printpdf {theirs:.2}, delta {delta:.2} pt ({:.2}%)",
-                    delta * 100.0 / theirs.max(0.01)
-                );
-                for word in line.split_whitespace() {
-                    let ours = faces.advance(Face::Regular, size, word);
-                    let theirs = printpdf::shape_line(&parsed, word, printpdf::Pt(size))
-                        .expect("the word shapes")
-                        .width
-                        .0;
-                    worst_word = worst_word.max((ours - theirs).abs());
-                }
-            }
-        }
-        println!("worst word {worst_word:.3} pt, worst line {worst_line:.3} pt");
-        assert!(
-            worst_word <= 0.01,
-            "a word measured {worst_word:.3} pt away from printpdf"
-        );
-        assert!(
-            worst_line <= 0.01,
-            "a line measured {worst_line:.3} pt away from printpdf"
-        );
     }
 }
