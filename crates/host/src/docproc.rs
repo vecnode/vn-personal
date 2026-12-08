@@ -26,6 +26,10 @@ use printpdf::{
 };
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use vn_core::output::LogEntry;
+use vnp_core::docproc::Spec;
+use vnp_core::docproc::hex_rgb;
+use vnp_core::docproc::layout::{Colour, Frame, Metrics, Palette, Scale, furnish, layout as lay_out};
+use vnp_core::docproc::model::{self, Block};
 use vnp_core::docproc::{ConvertOptions, ConvertReport, ConvertedFile, Paper};
 
 use crate::paths::Paths;
@@ -296,6 +300,211 @@ fn prepare(
     })
 }
 
+/// Convert one Markdown file with the engine, and say how many pages it wrote.
+///
+/// The cutover's seam: `prepare` still reads the front matter, the images and the
+/// headings, and everything after that is the model, the layout and the writer — no HTML,
+/// no stylesheet and no text extracted from a finished page to find out where a heading
+/// went.
+///
+/// # Errors
+///
+/// The file cannot be read, the Markdown nests too deep, or the document cannot be written.
+pub fn convert_markdown(source: &Path, output: &Path, options: &ConvertOptions) -> anyhow::Result<usize> {
+    let mut silent = |_entry: LogEntry| {};
+    let part = prepare(source, options, true, &mut silent)?;
+    render_parts(vec![part], output, options)
+}
+
+/// Lay the prepared documents out with the engine and write the PDF.
+fn render_parts(parts: Vec<Prepared>, output: &Path, options: &ConvertOptions) -> anyhow::Result<usize> {
+    let spec = options.template.spec();
+    let frame = frame_of(options);
+    let scale = scale_of(options, &spec);
+    let palette = palette_of(&spec);
+    let fonts = Faces::bundled()?;
+    let metrics: &dyn Metrics = &fonts;
+
+    let mut outline = Outline::default();
+    for part in &parts {
+        outline.headings.extend(part.headings.iter().cloned());
+    }
+    outline::number(&mut outline.headings, &options.flow);
+    let meta = parts
+        .iter()
+        .find(|part| !part.meta.is_empty())
+        .map(|part| part.meta.clone())
+        .unwrap_or_default();
+    let fallback = parts
+        .first()
+        .map_or_else(|| "Documento".to_owned(), |part| part.fallback.clone());
+
+    let mut body: Vec<Block> = Vec::new();
+    let mut images: BTreeMap<String, pdf::Image> = BTreeMap::new();
+    let mut numbered = 0_usize;
+    for (index, part) in parts.into_iter().enumerate() {
+        if index > 0 {
+            body.push(Block::PageBreak);
+        }
+        let mut document = model::from_markdown(&part.body, &part.images.dimensions)
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+        numbered = number_headings(&mut document.blocks, &outline.headings, numbered);
+        for (name, bytes) in &part.images.bytes {
+            if let Base64OrRaw::Raw(bytes) = bytes
+                && let Some(image) = decode_image(bytes)
+            {
+                images.insert(name.clone(), image);
+            }
+        }
+        body.extend(document.blocks);
+    }
+
+    let cover = options.flow.cover.then(|| Block::Cover {
+        title: meta
+            .title
+            .clone()
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| fallback.clone()),
+        subtitle: meta.subtitle.clone(),
+        author: meta.author.clone(),
+        date: meta.date.clone(),
+    });
+    let mut front: Vec<Block> = cover.into_iter().collect();
+    let wants_contents = options.flow.contents && !outline.is_empty();
+    if wants_contents || !front.is_empty() {
+        front.push(Block::Contents { rows: Vec::new() });
+    }
+    // One pass to learn where the headings land with the contents in place, then the
+    // finished document with the numbers the first pass found.
+    let mut draft = front.clone();
+    draft.extend(body.iter().cloned());
+    let first = lay_out(&draft, &frame, &scale, &palette, metrics);
+    let rows = first.contents();
+    if let Some(contents) = front.last_mut() {
+        *contents = Block::Contents {
+            rows: rows
+                .into_iter()
+                .map(|(title, page)| (title, Some(page)))
+                .collect(),
+        };
+    }
+    let mut document = front;
+    if document.len() > 1 {
+        document.push(Block::PageBreak);
+    }
+    document.extend(body.iter().cloned());
+    let mut laid = lay_out(&document, &frame, &scale, &palette, metrics);
+    let body_pages = lay_out(&body, &frame, &scale, &palette, metrics).len();
+    let first_body = laid.len().saturating_sub(body_pages);
+    furnish(
+        &mut laid,
+        &frame,
+        &scale,
+        &palette,
+        metrics,
+        first_body,
+        options.flow.body_starts_at_one,
+    );
+    if !options.clickable_links {
+        for page in &mut laid.pages {
+            page.links.clear();
+        }
+    }
+    let metadata = pdf::Metadata {
+        title: meta
+            .title
+            .clone()
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| fallback.clone()),
+        author: meta.author.clone().unwrap_or_default(),
+    };
+    let bytes = pdf::render(&laid, &frame, &fonts, &images, &metadata);
+    if !bytes.starts_with(b"%PDF") {
+        bail!("the writer produced no PDF for {}", output.display());
+    }
+    write_atomic(output, &bytes)?;
+    Ok(laid.len())
+}
+
+/// Put the outline's numbers on the model's headings, in document order.
+fn number_headings(blocks: &mut [Block], headings: &[Heading], mut next: usize) -> usize {
+    for block in blocks {
+        match block {
+            Block::Heading { number, .. } => {
+                if let Some(heading) = headings.get(next) {
+                    *number = (!heading.number.is_empty()).then(|| heading.number.clone());
+                    next += 1;
+                }
+            }
+            Block::Quote(inner) => next = number_headings(inner, headings, next),
+            Block::List { items, .. } => {
+                for item in items {
+                    next = number_headings(&mut item.blocks, headings, next);
+                }
+            }
+            Block::Footnote { blocks, .. } => next = number_headings(blocks, headings, next),
+            _ => {}
+        }
+    }
+    next
+}
+
+/// The page, in points.
+fn frame_of(options: &ConvertOptions) -> Frame {
+    let (width, height) = options.paper.millimetres();
+    let per_millimetre = 72.0 / 25.4;
+    Frame {
+        width: width * per_millimetre,
+        height: height * per_millimetre,
+        margin: f32::from(options.margin_mm) * per_millimetre,
+    }
+}
+
+/// The type scale, from the template and the person's overrides.
+fn scale_of(options: &ConvertOptions, spec: &Spec) -> Scale {
+    let body = f32::from(options.font_size);
+    Scale {
+        body,
+        leading: body * f32::from(options.leading_percent) / 100.0,
+        h1: body * spec.typeface.h1,
+        h2: body * spec.typeface.h2,
+        h3: body * spec.typeface.h3,
+        mono: body * spec.typeface.mono,
+        paragraph: spec.typeface.para_pt,
+        heading_before: spec.typeface.h2_before,
+        heading_after: 5.0,
+        justify: spec.flow.justified,
+        section_break: spec.flow.section_break,
+    }
+}
+
+/// The palette, from the template's colours.
+fn palette_of(spec: &Spec) -> Palette {
+    let colour = |hex: &str| {
+        hex_rgb(hex).map_or(Palette::default().ink, |(red, green, blue)| {
+            Colour::new(red, green, blue)
+        })
+    };
+    Palette {
+        ink: colour(spec.palette.ink),
+        muted: colour(spec.palette.muted),
+        accent: colour(spec.palette.accent),
+        rule: colour(spec.palette.rule),
+        code: colour(spec.palette.code),
+        header: colour(spec.palette.tint),
+    }
+}
+
+/// Decode an image into the RGB the writer embeds.
+fn decode_image(bytes: &[u8]) -> Option<pdf::Image> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgb8();
+    let (width, height) = image.dimensions();
+    Some(pdf::Image {
+        width,
+        height,
+        rgb: image.into_raw(),
+    })
+}
 /// Convert one Markdown file.
 fn convert_one(
     source: &Path,
@@ -918,6 +1127,27 @@ pub fn paper_from_label(label: &str) -> Paper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_engine_converts_a_markdown_file_end_to_end() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/cutover");
+        std::fs::create_dir_all(&root).expect("a folder");
+        let source = root.join("sample.md");
+        std::fs::write(
+            &source,
+            "# Um\n\nTexto com ação e coração.\n\n## Dois\n\nMais texto.\n",
+        )
+        .expect("written");
+        let output = root.join("sample.pdf");
+        let pages = super::convert_markdown(&source, &output, &ConvertOptions::default())
+            .expect("the engine converts");
+        assert!(pages >= 1, "{pages} pages");
+        let bytes = std::fs::read(&output).expect("a PDF");
+        assert!(bytes.starts_with(b"%PDF"), "no header");
+        let pdf = hayro::hayro_syntax::Pdf::new(bytes).expect("hayro parses it");
+        let pages = pdf.pages();
+        assert!(!pages.is_empty(), "no page");
+    }
     use vnp_core::docproc::Template;
 
     fn a_folder() -> tempfile::TempDir {
