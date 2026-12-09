@@ -5,6 +5,7 @@
 
 mod apps;
 mod home;
+pub(crate) mod ollama;
 mod processar;
 mod support;
 mod tools;
@@ -23,7 +24,7 @@ pub fn show(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
         Page::Documents => apps::documents(window, ui, world),
         Page::Downloads => apps::downloads(window, ui, world),
         Page::Process => apps::process(window, ui, world),
-        Page::Ai => tools::ai(window, ui, world),
+        Page::Ai => ollama::ai(window, ui, world),
         Page::Bibliography => tools::bibliography(window, ui, world),
         Page::Network => tools::network(window, ui, world),
         Page::System => tools::system(window, ui, world),

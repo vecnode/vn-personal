@@ -17,6 +17,7 @@ name = "vn-personal"
 path = "src/main.rs"
 
 [dependencies]
+vnp-chat = { workspace = true }
 vnp-core = { workspace = true }
 vnp-host = { workspace = true }
 vnp-ui = { workspace = true }

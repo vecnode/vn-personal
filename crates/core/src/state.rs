@@ -141,6 +141,10 @@ pub enum ChatRole {
 pub struct ChatTurn {
     /// Who wrote it.
     pub role: ChatRole,
+    /// The model that answered, when the turn has one.
+    pub model: Option<String>,
+    /// The model's reasoning, when it reported one.
+    pub thinking: Option<String>,
     /// The text.
     pub text: String,
     /// Tool activity that belongs to this turn.

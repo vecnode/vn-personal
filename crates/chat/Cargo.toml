@@ -1,0 +1,15 @@
+[package]
+name = "vnp-chat"
+description = "vn-personal's conversation: the turns, the turn being written and what it cost — pure, no I/O"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+vnp-core = { workspace = true }

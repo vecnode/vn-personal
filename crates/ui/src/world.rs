@@ -7,8 +7,8 @@ use vn_core::output::LogEntry;
 use vnp_core::docproc::ConvertReport;
 use vnp_core::settings::AppConfig;
 use vnp_core::state::{
-    AiStatus, BibState, ChatTurn, DownloadsState, GitReport, JobRow, LibraryState, Load, Notice,
-    ReaderDocument, RenderedPage, SysFacts,
+    AiStatus, BibState, DownloadsState, GitReport, JobRow, LibraryState, Load, Notice, ReaderDocument,
+    RenderedPage, SysFacts,
 };
 
 use crate::action::Page;
@@ -33,14 +33,17 @@ pub struct PathsView {
 }
 
 /// The assistant's view.
+///
+/// The conversation itself lives in [`vnp_chat::Chat`], not here: the page draws it, the
+/// worker feeds it, and a test can drive it without either.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AiView {
     /// The endpoint's state.
     pub status: AiStatus,
     /// The model the next turn uses.
     pub selected: Option<String>,
-    /// The conversation so far.
-    pub turns: Vec<ChatTurn>,
+    /// The conversation: the finished turns, the turn being written, and the counts.
+    pub chat: vnp_chat::Chat,
     /// Whether a turn is in flight.
     pub busy: bool,
     /// The model being downloaded, when one is.

@@ -4611,6 +4611,7 @@ dependencies = [
  "vn-shell",
  "vn-sys",
  "vn-ui",
+ "vnp-chat",
  "vnp-core",
  "vnp-host",
  "vnp-ui",
@@ -4667,6 +4668,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "vnp-chat"
+version = "0.1.8"
+dependencies = [
+ "vnp-core",
+]
+
+[[package]]
 name = "vnp-core"
 version = "0.1.8"
 dependencies = [
@@ -4712,6 +4720,7 @@ dependencies = [
  "vn-shell",
  "vn-sys",
  "vn-ui",
+ "vnp-chat",
  "vnp-core",
 ]
 

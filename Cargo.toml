@@ -35,6 +35,7 @@ semicolon_if_nothing_returned = "warn"
 
 [workspace.dependencies]
 vnp-core = { path = "crates/core" }
+vnp-chat = { path = "crates/chat" }
 vnp-host = { path = "crates/host" }
 vnp-ui = { path = "crates/ui" }
 

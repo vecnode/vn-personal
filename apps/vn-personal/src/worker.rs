@@ -78,8 +78,18 @@ pub enum Event {
     AiSelected(Option<String>),
     /// A model is downloading.
     AiPulling(Option<String>),
-    /// One chat turn arrived.
+    /// One chat turn arrived, complete.
     ChatAppend(ChatTurn),
+    /// A turn has started, from the model named.
+    ChatStart(String),
+    /// A piece of the model's answer, as it is written.
+    ChatContent(String),
+    /// A piece of the model's reasoning, as it is written.
+    ChatThinking(String),
+    /// A tool the model called, as it asked for it.
+    ChatTool(String),
+    /// What the finished turn cost, in tokens.
+    ChatStats(u32),
     /// The conversation was cleared.
     ChatClear,
     /// A turn is in flight.
@@ -147,9 +157,8 @@ struct State {
     events: mpsc::Sender<Event>,
     cancels: Arc<Mutex<HashMap<JobId, Arc<AtomicBool>>>>,
     next_job: AtomicU64,
-    chat: Vec<(String, String)>,
     chat_turns: Vec<ChatTurn>,
-    selected_model: Option<String>,
+    chat_stop: Option<ollama::Stop>,
     net_cancel: Option<Arc<AtomicBool>>,
     net_lines: Vec<String>,
     reader_rel: Option<String>,
@@ -164,9 +173,8 @@ fn run(paths: paths::Paths, config: AppConfig, actions: mpsc::Receiver<Action>, 
         events: events.clone(),
         cancels: Arc::new(Mutex::new(HashMap::new())),
         next_job: AtomicU64::new(1),
-        chat: Vec::new(),
         chat_turns: Vec::new(),
-        selected_model: None,
+        chat_stop: None,
         net_cancel: None,
         net_lines: Vec::new(),
         reader_rel: None,
@@ -304,13 +312,16 @@ impl State {
             }
             Action::AiRefresh => self.refresh_ai(),
             Action::AiSelectModel(model) => {
-                self.selected_model = Some(model.clone());
                 let _ = self.events.send(Event::AiSelected(Some(model)));
             }
             Action::AiPull(model) => self.pull_model(model),
-            Action::AiChat(message) => self.chat(message),
+            Action::AiChat { model, message } => self.chat(model, message),
+            Action::AiStop => {
+                if let Some(stop) = self.chat_stop.clone() {
+                    stop.stop();
+                }
+            }
             Action::AiReset => {
-                self.chat.clear();
                 self.chat_turns.clear();
                 let _ = self.events.send(Event::ChatClear);
             }
@@ -663,25 +674,38 @@ impl State {
         });
     }
 
-    fn chat(&mut self, message: String) {
-        let model = self
-            .selected_model
-            .clone()
-            .unwrap_or_else(|| self.config.ollama.model.clone());
-        self.chat.push(("user".to_owned(), message.clone()));
+    fn chat(&mut self, model: String, message: String) {
         let user_turn = ChatTurn {
             role: ChatRole::User,
+            model: None,
+            thinking: None,
             text: message.clone(),
             tools: Vec::new(),
             at: store::now_iso(),
         };
         self.chat_turns.push(user_turn.clone());
         let _ = self.events.send(Event::ChatAppend(user_turn));
+        let _ = self.events.send(Event::ChatStart(model.clone()));
         let _ = self.events.send(Event::ChatBusy(true));
 
         let events = self.events.clone();
         let config = self.config.clone();
-        let history = self.chat.clone();
+        let stop = ollama::Stop::new();
+        self.chat_stop = Some(stop.clone());
+        // The history the model sees is the conversation the page draws, answers included:
+        // two stores would drift the first time a turn failed.
+        let history: Vec<(String, String)> = self
+            .chat_turns
+            .iter()
+            .map(|turn| {
+                let role = match turn.role {
+                    ChatRole::Assistant => "assistant",
+                    ChatRole::System => "system",
+                    ChatRole::User => "user",
+                };
+                (role.to_owned(), turn.text.clone())
+            })
+            .collect();
         thread::spawn(move || {
             let client = match ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote) {
                 Ok(client) => client,
@@ -692,24 +716,69 @@ impl State {
                 }
             };
             let system = config.prompts.system.as_deref();
-            let reply = client.chat(
+            let mut answer = String::new();
+            let mut thinking = String::new();
+            let mut tools: Vec<String> = Vec::new();
+            let result = client.chat_stream(
                 &model,
                 system,
                 &history[..history.len().saturating_sub(1)],
                 &message,
+                &stop,
+                &mut |delta| match delta {
+                    ollama::ChatDelta::Content(piece) => {
+                        answer.push_str(&piece);
+                        let _ = events.send(Event::ChatContent(piece));
+                    }
+                    ollama::ChatDelta::Thinking(piece) => {
+                        thinking.push_str(&piece);
+                        let _ = events.send(Event::ChatThinking(piece));
+                    }
+                    ollama::ChatDelta::Tool(line) => {
+                        tools.push(line.clone());
+                        let _ = events.send(Event::ChatTool(line));
+                    }
+                },
             );
+            let stats = result.as_ref().copied().unwrap_or_default();
+            let tokens = stats.prompt_tokens.saturating_add(stats.reply_tokens);
+            // Some models write the whole answer into the reasoning channel and leave
+            // `content` empty; an answer that turned out to be empty is shown as the text,
+            // because a turn nobody can read is not a turn.
+            let mut text = answer;
+            let mut reasoning = (!thinking.trim().is_empty()).then_some(thinking);
+            if text.trim().is_empty()
+                && let Some(reasoning) = reasoning.take()
+            {
+                text = reasoning;
+            }
+            // A reply that stopped halfway is still what the person watched arrive, so it
+            // becomes a turn rather than a sentence in a corner; the notice says it is short.
+            let partial = !text.trim().is_empty() || !tools.is_empty();
+            if result.is_ok() || partial {
+                let _ = events.send(Event::ChatAppend(ChatTurn {
+                    role: ChatRole::Assistant,
+                    model: Some(model),
+                    thinking: reasoning,
+                    text,
+                    tools,
+                    at: store::now_iso(),
+                }));
+            }
+            let _ = events.send(Event::ChatStats(tokens));
             let _ = events.send(Event::ChatBusy(false));
-            match reply {
-                Ok(reply) => {
-                    let _ = events.send(Event::ChatAppend(ChatTurn {
-                        role: ChatRole::Assistant,
-                        text: reply,
-                        tools: Vec::new(),
-                        at: store::now_iso(),
-                    }));
-                }
-                Err(error) => {
-                    let _ = events.send(Event::Notice(error.to_string(), Tone::Danger));
+            if let Err(error) = result {
+                // Stop is something the person asked for, not a fault: it says so in the
+                // corner and keeps what had already arrived.
+                if error.downcast_ref::<ollama::Cancelled>().is_some() {
+                    let _ = events.send(Event::Notice("Resposta interrompida.".to_owned(), Tone::Slate));
+                } else {
+                    let sentence = if partial {
+                        format!("A resposta ficou a meio: {error}")
+                    } else {
+                        error.to_string()
+                    };
+                    let _ = events.send(Event::Notice(sentence, Tone::Danger));
                 }
             }
         });

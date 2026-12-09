@@ -138,9 +138,35 @@ impl App {
             }
             Event::AiSelected(model) => self.world.ai.selected = model,
             Event::AiPulling(model) => self.world.ai.pulling = model,
-            Event::ChatAppend(turn) => self.world.ai.turns.push(turn),
-            Event::ChatClear => self.world.ai.turns.clear(),
-            Event::ChatBusy(busy) => self.world.ai.busy = busy,
+            Event::ChatStart(model) => {
+                self.world.ai.chat.apply(vnp_chat::Delta::Started(model));
+            }
+            Event::ChatContent(piece) => {
+                self.world.ai.chat.apply(vnp_chat::Delta::Content(piece));
+            }
+            Event::ChatThinking(piece) => {
+                self.world.ai.chat.apply(vnp_chat::Delta::Thinking(piece));
+            }
+            Event::ChatTool(tool) => {
+                self.world.ai.chat.apply(vnp_chat::Delta::Tool(tool));
+            }
+            Event::ChatStats(tokens) => {
+                self.world.ai.chat.apply(vnp_chat::Delta::Tokens(tokens));
+            }
+            Event::ChatAppend(turn) => {
+                self.world.ai.chat.apply(vnp_chat::Delta::Finished(turn));
+            }
+            Event::ChatClear => {
+                self.world.ai.chat.apply(vnp_chat::Delta::Cleared);
+            }
+            Event::ChatBusy(busy) => {
+                self.world.ai.busy = busy;
+                if !busy {
+                    // A turn that died before it could be appended must not leave a
+                    // half-written answer on the page for ever.
+                    self.world.ai.chat.apply(vnp_chat::Delta::Aborted);
+                }
+            }
             Event::JobStarted(row) => {
                 self.window
                     .log(record(Level::Info, format!("job started: {}", row.label)));
@@ -247,7 +273,11 @@ impl eframe::App for App {
             || self.world.net.running
             || self.world.ai.busy
             || self.world.ai.pulling.is_some();
-        let interval = if busy || self.started.elapsed() < Duration::from_secs(3) {
+        // A streamed answer is drawn from a channel, so the frame has to come back for the
+        // next piece; thirty times a second reads as writing rather than as chunks.
+        let interval = if self.world.ai.chat.is_writing() {
+            Duration::from_millis(33)
+        } else if busy || self.started.elapsed() < Duration::from_secs(3) {
             Duration::from_millis(120)
         } else {
             Duration::from_millis(800)

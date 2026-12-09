@@ -51,6 +51,10 @@ pub struct Window {
     pub library_filter: String,
     /// The chat composer.
     pub chat_input: String,
+    /// Whether the Ollama panel is open on a window too narrow to show it inline.
+    pub ollama_open: bool,
+    /// The composer's height as measured last frame, so the transcript leaves room for it.
+    pub ai_composer: f32,
     /// The model-download field.
     pub pull_input: String,
     /// The network target field.
@@ -166,6 +170,8 @@ impl Window {
             output_filter: String::new(),
             library_filter: String::new(),
             chat_input: String::new(),
+            ollama_open: false,
+            ai_composer: 0.0,
             pull_input: String::new(),
             net_target: String::new(),
             net_raw: false,
@@ -355,6 +361,9 @@ impl Window {
         let header_page = Page::from_slug(chrome.screen_slug()).unwrap_or(self.page);
         let output_filter = RefCell::new(std::mem::take(&mut self.output_filter));
         let library_filter = RefCell::new(std::mem::take(&mut self.library_filter));
+        // The header and the page both decide about the Ollama panel, and only one of them
+        // can borrow the window: the header writes a cell and the page adopts it below.
+        let ollama_open = std::cell::Cell::new(self.ollama_open);
 
         let counts: Vec<Option<usize>> = Page::ALL
             .iter()
@@ -384,6 +393,25 @@ impl Window {
                         .margin(egui::Margin::symmetric(9, 5)),
                 );
             }
+            Page::Ai => {
+                // The panel is inline when there is room for it; on a narrow window this is
+                // its only door, so the header carries it.
+                let content = ui.ctx().content_rect().width()
+                    - look::BRAND.geometry.sidebar_width
+                    - 2.0 * look::BRAND.geometry.content_margin;
+                if !pages::ollama::panel_inline(content)
+                    && widgets::button_with(
+                        ui,
+                        widgets::ButtonKind::Secondary,
+                        Some(crate::icons::Icon::Sliders),
+                        "Ollama",
+                        true,
+                    )
+                    .clicked()
+                {
+                    ollama_open.set(!ollama_open.get());
+                }
+            }
             _ => {}
         };
 
@@ -398,6 +426,7 @@ impl Window {
             };
             let mut page = |ui: &mut egui::Ui, screen: Page| {
                 self.page = screen;
+                self.ollama_open = ollama_open.get();
                 self.output_filter = output_filter.borrow().clone();
                 self.library_filter = library_filter.borrow().clone();
                 if screen == Page::Log {
@@ -512,6 +541,203 @@ mod tests {
             text = text_of(&output.shapes);
         }
         (shapes, text)
+    }
+
+    /// The same frame at a window size a page's own layout depends on.
+    fn frame_sized(page: Page, world: &World, size: [f32; 2]) -> (usize, String) {
+        let context = egui::Context::default();
+        let mut window = Window::new(&context, world, Logs::new(None));
+        window.set_page(page);
+        let mut shapes = 0;
+        let mut text = String::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(size[0], size[1]),
+                )),
+                ..Default::default()
+            };
+            let mut output = context.run_ui(input, |ui| {
+                let _ = window.show(ui, world);
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes.len();
+            text = text_of(&output.shapes);
+        }
+        (shapes, text)
+    }
+
+    /// A world whose endpoint answered with one tool-capable model.
+    fn a_ready_world() -> World {
+        use vnp_core::state::{AiStatus, ModelInfo};
+        let mut world = World::default();
+        world.ai.status = AiStatus::Ready {
+            host: "http://127.0.0.1:11434".to_owned(),
+            models: vec![ModelInfo {
+                name: "glm-4.7-flash:latest".to_owned(),
+                tools: true,
+            }],
+        };
+        world.settings.ollama.host = "http://127.0.0.1:11434".to_owned();
+        world
+    }
+
+    #[test]
+    fn the_ai_page_draws_the_conversation_and_its_tools() {
+        // The page is a conversation: the person's question, the model's answer with the
+        // tool it called and when, and the composer under both. The model's name has to
+        // come from the turn itself, not from whatever is selected now.
+        use vnp_core::state::{ChatRole, ChatTurn};
+        let mut world = a_ready_world();
+        world.ai.selected = Some("glm-4.7-flash:latest".to_owned());
+        world.ai.chat.apply(vnp_chat::Delta::Tokens(1234));
+        world.ai.chat.push(ChatTurn {
+            role: ChatRole::User,
+            model: None,
+            thinking: None,
+            text: "O que está a correr?".to_owned(),
+            tools: Vec::new(),
+            at: "2026-12-09T17:21:00Z".to_owned(),
+        });
+        world.ai.chat.push(ChatTurn {
+            role: ChatRole::Assistant,
+            model: Some("gpt-oss:20b".to_owned()),
+            thinking: Some("Vejo os processos acima de 500 MB.".to_owned()),
+            text: "Três processos acima de 500 MB.".to_owned(),
+            tools: vec!["sistema.processos · 14 processos".to_owned()],
+            at: "2026-12-09T17:21:40Z".to_owned(),
+        });
+        let (_, text) = frame_sized(Page::Ai, &world, [1400.0, 900.0]);
+        for expected in [
+            "O que está a correr?",
+            "Três processos acima de 500 MB.",
+            "sistema.processos · 14 processos",
+            "gpt-oss:20b",
+            "17:21",
+            "com ferramentas",
+            "Pergunta o que está a correr",
+            "Só os modelos com ferramentas",
+            "1 turno · 1 234 tokens",
+        ] {
+            assert!(
+                text.contains(expected),
+                "the conversation did not draw {expected:?}:\n{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_ai_page_folds_its_panel_into_the_header_on_a_narrow_window() {
+        // Under the threshold the panel would leave the transcript unreadable, so it moves
+        // behind the header's button. The panel's own sentence is the tell.
+        let world = a_ready_world();
+        let (_, text) = frame_sized(Page::Ai, &world, [980.0, 760.0]);
+        assert!(
+            !text.contains("Só os modelos com ferramentas"),
+            "the panel drew inline on a narrow window:\n{text}"
+        );
+        assert!(
+            text.lines().any(|line| line.trim() == "Ollama"),
+            "the header did not offer the panel's door:\n{text}"
+        );
+        assert!(
+            text.contains("Pergunta o que está a correr"),
+            "the composer did not survive the fold:\n{text}"
+        );
+    }
+
+    #[test]
+    fn the_folded_panel_opens_as_a_window_with_the_same_facts() {
+        // The header's button is the only door to the panel on a narrow window; opening it
+        // has to show the endpoint, the models and the download field, not an empty shell.
+        let world = a_ready_world();
+        let context = egui::Context::default();
+        let mut window = Window::new(&context, &world, Logs::new(None));
+        window.set_page(Page::Ai);
+        window.ollama_open = true;
+        let mut text = String::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(980.0, 760.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = context.run_ui(input, |ui| {
+                let _ = window.show(ui, &world);
+            });
+            output.textures_delta.clear();
+            text = text_of(&output.shapes);
+        }
+        for expected in [
+            "Só os modelos com ferramentas",
+            "glm-4.7-flash:latest",
+            "Descarregar",
+            "127.0.0.1:11434",
+        ] {
+            assert!(
+                text.contains(expected),
+                "the panel window did not draw {expected:?}:\n{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_ai_page_writes_the_answer_as_it_arrives() {
+        // A streamed turn is drawn where the finished one will be: what the model is
+        // thinking, the tool it asked for, and the sentence so far.
+        let mut world = a_ready_world();
+        world.ai.selected = Some("glm-4.7-flash:latest".to_owned());
+        world.ai.busy = true;
+        world
+            .ai
+            .chat
+            .apply(vnp_chat::Delta::Started("glm-4.7-flash:latest".to_owned()));
+        world.ai.chat.apply(vnp_chat::Delta::Thinking(
+            "Vou verificar o que está a correr.".to_owned(),
+        ));
+        world
+            .ai
+            .chat
+            .apply(vnp_chat::Delta::Content("Encontrei três processos".to_owned()));
+        world.ai.chat.apply(vnp_chat::Delta::Tool(
+            "sistema.processos({\"todos\":true})".to_owned(),
+        ));
+        let (_, text) = frame_sized(Page::Ai, &world, [1400.0, 900.0]);
+        for expected in [
+            "a escrever",
+            "A PENSAR",
+            "Vou verificar o que está a correr.",
+            "sistema.processos({\"todos\":true})",
+            "Encontrei três processos",
+        ] {
+            assert!(
+                text.contains(expected),
+                "the stream did not draw {expected:?}:\n{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_ai_page_says_why_it_cannot_reach_ollama() {
+        use vnp_core::state::AiStatus;
+        let mut world = World::default();
+        world.ai.status = AiStatus::Off {
+            reason: "connection refused".to_owned(),
+        };
+        let (_, text) = frame_sized(Page::Ai, &world, [1400.0, 900.0]);
+        for expected in [
+            "O Ollama não está a responder",
+            "connection refused",
+            "Tentar outra vez",
+        ] {
+            assert!(
+                text.contains(expected),
+                "the page did not say {expected:?}:\n{text}"
+            );
+        }
     }
 
     /// Every string painted in a frame, one per line.

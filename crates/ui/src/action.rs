@@ -253,8 +253,15 @@ pub enum Action {
     AiSelectModel(String),
     /// Download a model.
     AiPull(String),
-    /// Send one chat turn.
-    AiChat(String),
+    /// Send one chat turn to the model the composer was showing.
+    AiChat {
+        /// The model the page named, so the runner cannot answer with another one.
+        model: String,
+        /// What the person wrote.
+        message: String,
+    },
+    /// Stop the turn being written, keeping what arrived.
+    AiStop,
     /// Forget the conversation.
     AiReset,
     /// Re-read the bibliography.

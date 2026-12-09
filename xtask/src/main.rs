@@ -185,10 +185,9 @@ fn audit_unsafe() -> Result<(), String> {
 fn audit_layers() -> Result<(), String> {
     let forbidden = ["std::fs", "std::process", "std::net", "std::thread"];
     let mut problems = Vec::new();
-    for file in rust_files()
-        .into_iter()
-        .filter(|file| file.starts_with("crates/core") || file.starts_with("crates/ui"))
-    {
+    for file in rust_files().into_iter().filter(|file| {
+        file.starts_with("crates/core") || file.starts_with("crates/chat") || file.starts_with("crates/ui")
+    }) {
         let text = std::fs::read_to_string(&file).map_err(|error| error.to_string())?;
         for needle in forbidden {
             if text.contains(needle) {

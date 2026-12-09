@@ -5,7 +5,6 @@
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-3fb950.svg)](LICENSE)
 [![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-dea584.svg?logo=rust&logoColor=white)](#build)
-[![Edition 2024](https://img.shields.io/badge/edition-2024-dea584.svg)](#build)
 [![egui 0.37](https://img.shields.io/badge/UI-egui%200.37-8b5cf6.svg)](https://github.com/emilk/egui)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-4c8dff.svg)](#install)
 [![Telemetry: none](https://img.shields.io/badge/telemetry-none-f26a21.svg)](#security--license)
