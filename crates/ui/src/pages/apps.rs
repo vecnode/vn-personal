@@ -555,6 +555,10 @@ fn download_form(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut 
                 }
             });
         }
+        ui.add_space(6.0);
+        if widgets::button(ui, "Info do descarregador").clicked() {
+            window.download_info = true;
+        }
     });
 }
 
@@ -676,31 +680,64 @@ fn destination(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut Ve
         widgets::caption(
             ui,
             "O nome vem do servidor; um nome já existente ganha um sufixo em vez de ser \
-             substituído. O ficheiro só aparece com o nome final quando o transferência \
+             substituído. O ficheiro só aparece com o nome final quando a transferência \
              termina.",
         );
     });
-    ui.add_space(12.0);
-    widgets::section(ui, "O que o descarregador não faz", None, None);
-    widgets::card(ui, |ui| {
-        for rule in [
-            "· Só http e https: nenhum file://, ftp:// ou data: chega a um socket.",
-            "· Só endereços públicos: um redireccionamento é um host novo e é verificado outra vez.",
-            "· Um tecto em cada corpo: 4 MiB por página ou lista, 256 MiB por segmento, 4 GiB no total.",
-            "· Escreve num ficheiro .part e só o renomeia quando a transferência termina.",
-            "· Sem JavaScript, sem assinaturas e sem DRM; um stream cifrado é recusado, não decifrado.",
-            "· Nada é executado: o downloader escreve bytes e não os abre.",
-            "· O inspector lê no máximo 12 pedidos, com um intervalo por pedido.",
-        ] {
-            widgets::caption(ui, rule);
-        }
-    });
-    ui.add_space(8.0);
-    widgets::footnote(
-        ui,
-        "A origem fica registada em downloads/.origins.json: um ficheiro chamado \
-         aula-07.m3u8.mp4 não diz de onde veio.",
+}
+
+/// The downloader's rules. They are reference material, so they live behind a button
+/// instead of taking the page's height.
+const DOWNLOADER_RULES: [&str; 7] = [
+    "· Só http e https: nenhum file://, ftp:// ou data: chega a um socket.",
+    "· Só endereços públicos: um redireccionamento é um host novo e é verificado outra vez.",
+    "· Um tecto em cada corpo: 4 MiB por página ou lista, 256 MiB por segmento, 4 GiB no total.",
+    "· Escreve num ficheiro .part e só o renomeia quando a transferência termina.",
+    "· Sem JavaScript, sem assinaturas e sem DRM; um stream cifrado é recusado, não decifrado.",
+    "· Nada é executado: o downloader escreve bytes e não os abre.",
+    "· O inspector lê no máximo 12 pedidos, com um intervalo por pedido.",
+];
+
+/// Where the origin column comes from.
+const ORIGINS_NOTE: &str = "A origem fica registada em downloads/.origins.json: um ficheiro \
+     chamado aula-07.m3u8.mp4 não diz de onde veio.";
+
+/// The downloader's rules, in a modal.
+fn downloader_info_modal(window: &mut Window, ctx: &egui::Context) {
+    if !window.download_info {
+        return;
+    }
+    let labels = vn_ui::labels::Labels {
+        close: "fechar",
+        ..vn_ui::labels::Labels::ENGLISH
+    };
+    let mut close = false;
+    let shown = vn_ui::modal::show_with(
+        ctx,
+        "downloader-info",
+        "O descarregador",
+        vn_ui::modal::Size::width(620.0),
+        &labels,
+        |ui| {
+            widgets::caption(
+                ui,
+                "O que a janela aceita e o que recusa ao analisar ou descarregar um link.",
+            );
+            ui.add_space(10.0);
+            for rule in DOWNLOADER_RULES {
+                widgets::caption(ui, rule);
+            }
+            ui.add_space(12.0);
+            widgets::footnote(ui, ORIGINS_NOTE);
+            ui.add_space(14.0);
+            if widgets::button(ui, "Fechar").clicked() {
+                close = true;
+            }
+        },
     );
+    if shown.closed || close {
+        window.download_info = false;
+    }
 }
 
 /// The files already downloaded, with where each came from.
@@ -802,6 +839,7 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
     ui.add_space(12.0);
     destination(window, ui, world, &mut actions);
     history(ui, world, &mut actions);
+    downloader_info_modal(window, ui.ctx());
     actions
 }
 
@@ -855,6 +893,32 @@ mod tests {
                 .unwrap_or_default()
                 .contains("photo.png")
         );
+    }
+
+    #[test]
+    fn the_downloader_info_modal_draws_and_stays_open() {
+        let context = egui::Context::default();
+        crate::fonts::install(&context);
+        let mut warm = context.run_pass(egui::RawInput::default(), |_| {});
+        warm.textures_delta.clear();
+        let world = World::default();
+        let mut window = Window::new(&context, &world, vn_shell::logs::Logs::new(None));
+        window.download_info = true;
+        let mut painted = false;
+        // An egui area is registered on one pass and painted on the next; two passes are
+        // what a frame loop does.
+        for _ in 0..2 {
+            let mut output = context.run_ui(egui::RawInput::default(), |ui| {
+                downloader_info_modal(&mut window, ui.ctx());
+            });
+            painted |= output
+                .shapes
+                .iter()
+                .any(|clipped| matches!(clipped.shape, egui::Shape::Text(_)));
+            output.textures_delta.clear();
+        }
+        assert!(painted, "the modal paints its rules");
+        assert!(window.download_info, "it closes only when asked");
     }
 
     #[test]

@@ -140,6 +140,8 @@ pub struct Window {
     pub download_variant: Option<usize>,
     /// Open the finished download with the system handler.
     pub download_open_after: bool,
+    /// Whether the downloader's rules are open in a modal.
+    pub download_info: bool,
 }
 
 impl Window {
@@ -209,6 +211,7 @@ impl Window {
             download_url: String::new(),
             download_variant: None,
             download_open_after: false,
+            download_info: false,
         }
     }
 

@@ -22,7 +22,7 @@ use anyhow::{Context, bail};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use url::Url;
-use vn_media::{Fetch, FetchError, MediaError};
+use vn_media::{Fetch, FetchError, MediaError, PageError};
 use vnp_core::state::MediaReport;
 
 /// The largest text answer that will be read into memory, such as GitHub's JSON.
@@ -154,8 +154,35 @@ pub fn get_text(url: &str, headers: &[(&str, &str)], cancel: &AtomicBool) -> any
 }
 
 /// A media error as the `anyhow` chain a job reports.
+///
+/// The page refusals are the engine's typed variants; the rest of the error is the
+/// transport's own sentence. They are translated here, at the boundary the window reads,
+/// because a person looking at a Portuguese page should not have to parse English to learn
+/// why a link did not open.
 fn anyhow_from_media(error: MediaError) -> anyhow::Error {
-    anyhow::anyhow!("{error}")
+    match &error {
+        MediaError::Page(page) => anyhow::anyhow!("{}", page_message(*page)),
+        _ => anyhow::anyhow!("{error}"),
+    }
+}
+
+/// Why a page did not yield a file, in the words the page shows.
+fn page_message(page: PageError) -> &'static str {
+    match page {
+        PageError::NoElement => "Esta página não indica nenhum ficheiro de vídeo ou áudio.",
+        PageError::ScriptPlayer => {
+            "Esta página constrói o leitor em JavaScript; não há um ficheiro para descarregar."
+        }
+        PageError::InlineOnly => {
+            "Esta página reproduz um ficheiro interno (blob), que não tem endereço para descarregar."
+        }
+        PageError::Drm => {
+            "Esta página protege o leitor com DRM — ou constrói-o em JavaScript, como o \
+             YouTube. A aplicação não contorna DRM nem executa o leitor."
+        }
+        PageError::NotFetchable => "Esta página indica um endereço que não é http nem https.",
+        PageError::NotText => "A página não é um documento legível.",
+    }
 }
 
 /// A transport error as the `anyhow` chain a job reports.
@@ -542,6 +569,24 @@ mod tests {
         .err()
         .expect("a refusal");
         assert!(matches!(error, FetchError::Blocked { .. }), "{error}");
+    }
+
+    #[test]
+    fn every_page_refusal_is_explained_in_the_pages_language() {
+        for page in [
+            PageError::NoElement,
+            PageError::ScriptPlayer,
+            PageError::InlineOnly,
+            PageError::Drm,
+            PageError::NotFetchable,
+            PageError::NotText,
+        ] {
+            assert!(!page_message(page).is_empty());
+        }
+        assert!(
+            page_message(PageError::Drm).contains("YouTube"),
+            "the DRM refusal names the case a person meets most"
+        );
     }
 
     #[test]
