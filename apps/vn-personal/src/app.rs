@@ -45,6 +45,7 @@ impl App {
             library: paths.library_dir.as_ref().map(|path| path.display().to_string()),
             desktop: paths.desktop.display().to_string(),
             output: paths.output_dir.display().to_string(),
+            downloads: paths.downloads_dir.display().to_string(),
         };
         world.version = env!("CARGO_PKG_VERSION").to_owned();
         world.today = vn_core::time::date_unix(store::now_unix());
@@ -121,6 +122,7 @@ impl App {
                 self.world.download.file = file;
                 self.world.download.error = error;
             }
+            Event::Probe(load) => self.world.probe = load,
             Event::Bib(state) => self.world.bib = state,
             Event::Ai(status) => {
                 if self.world.ai.selected.is_none()
@@ -132,12 +134,8 @@ impl App {
                         .or_else(|| models.first())
                         .map(|model| model.name.clone());
                 }
-                if matches!(status, vnp_core::state::AiStatus::Ready { .. }) {
-                    self.world.ai.starting = false;
-                }
                 self.world.ai.status = status;
             }
-            Event::AiStarting(starting) => self.world.ai.starting = starting,
             Event::AiSelected(model) => self.world.ai.selected = model,
             Event::AiPulling(model) => self.world.ai.pulling = model,
             Event::ChatAppend(turn) => self.world.ai.turns.push(turn),

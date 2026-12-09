@@ -91,7 +91,7 @@ impl Page {
             Self::Overview => "O que está a correr, o que abriu e o que precisa de atenção.",
             Self::Activity => "Tudo o que a aplicação fez, linha a linha.",
             Self::Documents => "Os PDFs na tua biblioteca, com os seus metadados.",
-            Self::Downloads => "O que o descarregador deixou no Ambiente de Trabalho.",
+            Self::Downloads => "O que o descarregador guardou em downloads/, ao lado do executável.",
             Self::Process => "Ficheiros Markdown transformados em PDF, dentro desta janela.",
             Self::Ai => "O Ollama local, os modelos e a conversa.",
             Self::Bibliography => "O Zotero e o ficheiro de referências do repositório.",
@@ -228,8 +228,17 @@ pub enum Action {
     },
     /// Close the folder prompt without converting.
     DismissConvertPrompt,
+    /// Inspect the media a link points at, without downloading it.
+    ProbeMedia(String),
     /// Download the media a link points at.
-    DownloadMedia(String),
+    DownloadMedia {
+        /// The link.
+        url: String,
+        /// Which HLS variant to take; `None` takes the highest bandwidth.
+        variant: Option<usize>,
+        /// Open the finished file with the system handler.
+        open_after: bool,
+    },
     /// Open a path with the OS handler.
     OpenPath(String),
     /// Reveal a path in the file manager.
@@ -240,8 +249,6 @@ pub enum Action {
     CopyText(String),
     /// Ask Ollama again.
     AiRefresh,
-    /// Start the local Ollama app or server.
-    StartOllama,
     /// Choose a model.
     AiSelectModel(String),
     /// Download a model.

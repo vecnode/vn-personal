@@ -91,10 +91,11 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                 Column::new("Título"),
                 Column::new("Autor").optional(),
                 Column::at("Ano", 64.0),
+                Column::at("Páginas", 76.0).right(),
                 Column::new("Etiquetas").optional(),
                 Column::at("Tamanho", 92.0).right(),
                 Column::new("Pasta").optional(),
-                Column::at("", 150.0),
+                Column::at("", 90.0),
             ];
             widgets::table(
                 ui,
@@ -105,6 +106,10 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                     cells.strong(&doc.title);
                     cells.muted(&doc.author);
                     cells.mono(&doc.year);
+                    match doc.pages {
+                        Some(pages) => cells.total(&pages.to_string()),
+                        None => cells.muted("—"),
+                    }
                     let tags = if doc.tags.is_empty() {
                         "—".to_owned()
                     } else {
@@ -120,12 +125,6 @@ pub fn documents(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                     cells.custom(|ui| {
                         if widgets::chip(ui, false, "ler").clicked() {
                             actions.push(Action::OpenDocument(doc.rel.clone()));
-                        }
-                        if widgets::chip(ui, false, "sistema").clicked()
-                            && let Some(folder) = &world.paths.library
-                        {
-                            let path = Path::new(folder).join(&doc.rel);
-                            actions.push(Action::OpenPath(path.display().to_string()));
                         }
                     });
                 },
@@ -491,13 +490,28 @@ fn download_form(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut 
         widgets::caption(
             ui,
             "Liga directamente à fonte: sem yt-dlp, sem ffmpeg e sem conversão. \
-             Páginas que exigem JavaScript, assinaturas ou DRM não são suportadas.",
+             «Analisar» lê o contentor antes de gastares o tráfego; «Descarregar» guarda o \
+             ficheiro em downloads/, ao lado do executável.",
         );
         ui.add_space(10.0);
+        let url = window.download_url.trim().to_owned();
+        let refused = matches!(
+            &world.probe,
+            Load::Ready(report) if report.refused
+        );
+        let probing = matches!(world.probe, Load::Loading);
         ui.horizontal(|ui| {
-            let ready = !window.download_url.trim().is_empty() && !world.download.running;
+            if widgets::button(ui, "Analisar").clicked() && !url.is_empty() && !probing {
+                window.download_variant = None;
+                actions.push(Action::ProbeMedia(url.clone()));
+            }
+            let ready = !url.is_empty() && !world.download.running && !refused;
             if widgets::primary_button_enabled(ui, "Descarregar", ready).clicked() {
-                actions.push(Action::DownloadMedia(window.download_url.trim().to_owned()));
+                actions.push(Action::DownloadMedia {
+                    url: url.clone(),
+                    variant: window.download_variant,
+                    open_after: window.download_open_after,
+                });
             }
             if world.download.running {
                 ui.spinner();
@@ -516,6 +530,18 @@ fn download_form(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut 
                 }
             }
         });
+        if refused {
+            ui.add_space(6.0);
+            widgets::caption(
+                ui,
+                "O inspector recusa este link (DRM ou segmentos por intervalos); \
+                 «Descarregar» fica desligado.",
+            );
+        }
+        if let Some(error) = &world.download.error {
+            ui.add_space(6.0);
+            widgets::caption(ui, error);
+        }
         if let Some(file) = &world.download.file {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -529,20 +555,161 @@ fn download_form(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut 
                 }
             });
         }
-        if let Some(error) = &world.download.error {
-            ui.add_space(6.0);
-            widgets::caption(ui, error);
-        }
     });
 }
 
-/// The Desktop downloads.
-pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
-    let mut actions = Vec::new();
+/// The inspector's card: what is in the link, before the bytes are spent.
+fn inspector(window: &mut Window, ui: &mut Ui, world: &World, _actions: &mut Vec<Action>) {
+    match &world.probe {
+        Load::Unknown => {
+            widgets::caption(
+                ui,
+                "Analisa o link para ver o contentor, os codecs, o tamanho e a duração — \
+                 um intervalo de cada vez, sem descarregar o ficheiro.",
+            );
+        }
+        Load::Loading => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                widgets::caption(ui, "A analisar o link…");
+            });
+        }
+        Load::Failed(reason) => {
+            widgets::accented_card(ui, Tone::Warn, |ui| {
+                ui.label(
+                    RichText::new("Não consegui analisar este link")
+                        .size(theme::BODY)
+                        .strong(),
+                );
+                widgets::caption(ui, reason);
+            });
+        }
+        Load::Ready(report) => {
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    widgets::micro_label(ui, "Inspeção", theme::palette(ui.ctx()).text_4);
+                    widgets::path(ui, &report.host);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if report.refused {
+                            widgets::pill(ui, "recusado", Tone::Danger);
+                        } else {
+                            widgets::pill(ui, "legível", Tone::Ok);
+                        }
+                        widgets::caption(ui, &report.container);
+                    });
+                });
+                ui.add_space(8.0);
+                fact(
+                    ui,
+                    "Tamanho",
+                    &report.size.map_or_else(|| "—".to_owned(), format_bytes),
+                );
+                fact(ui, "Duração", report.duration.as_deref().unwrap_or("—"));
+                if report.tracks.is_empty() {
+                    fact(ui, "Faixas", "—");
+                } else {
+                    for track in &report.tracks {
+                        fact(ui, "Faixa", track);
+                    }
+                }
+                if !report.variants.is_empty() {
+                    ui.add_space(8.0);
+                    widgets::micro_label(ui, "Variantes", theme::palette(ui.ctx()).text_4);
+                    ui.horizontal_wrapped(|ui| {
+                        if widgets::chip(ui, window.download_variant.is_none(), "melhor").clicked() {
+                            window.download_variant = None;
+                        }
+                        for (index, summary) in report.variants.iter().enumerate() {
+                            if widgets::chip(ui, window.download_variant == Some(index), summary).clicked() {
+                                window.download_variant = Some(index);
+                            }
+                        }
+                    });
+                }
+                if !report.warnings.is_empty() {
+                    ui.add_space(8.0);
+                    for warning in &report.warnings {
+                        widgets::caption(ui, &format!("· {warning}"));
+                    }
+                }
+            });
+        }
+    }
+}
+
+/// One label and its value, in the inspector's card.
+fn fact(ui: &mut Ui, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [90.0, 18.0],
+            egui::Label::new(
+                RichText::new(label)
+                    .size(theme::CAPTION)
+                    .color(theme::palette(ui.ctx()).text_4),
+            ),
+        );
+        ui.add(
+            egui::Label::new(RichText::new(value).size(theme::BODY))
+                .wrap()
+                .selectable(true),
+        );
+    });
+}
+
+/// Where the file goes, and what the downloader refuses.
+fn destination(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut Vec<Action>) {
+    widgets::card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                widgets::micro_label(ui, "Destino", theme::palette(ui.ctx()).text_4);
+                widgets::path(ui, &world.paths.downloads);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::button(ui, "Abrir pasta").clicked() {
+                    actions.push(Action::OpenPath(world.paths.downloads.clone()));
+                }
+                if widgets::switch(ui, window.download_open_after, "abrir no fim") {
+                    window.download_open_after = !window.download_open_after;
+                }
+            });
+        });
+        widgets::caption(
+            ui,
+            "O nome vem do servidor; um nome já existente ganha um sufixo em vez de ser \
+             substituído. O ficheiro só aparece com o nome final quando o transferência \
+             termina.",
+        );
+    });
+    ui.add_space(12.0);
+    widgets::section(ui, "O que o descarregador não faz", None, None);
+    widgets::card(ui, |ui| {
+        for rule in [
+            "· Só http e https: nenhum file://, ftp:// ou data: chega a um socket.",
+            "· Só endereços públicos: um redireccionamento é um host novo e é verificado outra vez.",
+            "· Um tecto em cada corpo: 4 MiB por página ou lista, 256 MiB por segmento, 4 GiB no total.",
+            "· Escreve num ficheiro .part e só o renomeia quando a transferência termina.",
+            "· Sem JavaScript, sem assinaturas e sem DRM; um stream cifrado é recusado, não decifrado.",
+            "· Nada é executado: o downloader escreve bytes e não os abre.",
+            "· O inspector lê no máximo 12 pedidos, com um intervalo por pedido.",
+        ] {
+            widgets::caption(ui, rule);
+        }
+    });
+    ui.add_space(8.0);
+    widgets::footnote(
+        ui,
+        "A origem fica registada em downloads/.origins.json: um ficheiro chamado \
+         aula-07.m3u8.mp4 não diz de onde veio.",
+    );
+}
+
+/// The files already downloaded, with where each came from.
+fn history(ui: &mut Ui, world: &World, actions: &mut Vec<Action>) {
+    ui.add_space(12.0);
+    widgets::section(ui, "Histórico", None, None);
     match &world.downloads {
         Load::Unknown | Load::Loading => {
-            widgets::caption(ui, "A ler as transferências…");
-            return actions;
+            widgets::caption(ui, "A ler a pasta…");
         }
         Load::Failed(reason) => {
             widgets::accented_card(ui, Tone::Danger, |ui| {
@@ -553,27 +720,23 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                 );
                 widgets::caption(ui, reason);
             });
-            return actions;
         }
         Load::Ready(downloads) => {
-            download_form(window, ui, world, &mut actions);
-            ui.add_space(12.0);
-            widgets::card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        widgets::micro_label(ui, "Pasta de saída", theme::palette(ui.ctx()).text_4);
-                        widgets::path(ui, downloads.folder.as_deref().unwrap_or("—"));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if let Some(folder) = &downloads.folder
-                            && widgets::button(ui, "Abrir pasta").clicked()
-                        {
-                            actions.push(Action::OpenPath(folder.clone()));
-                        }
-                    });
+            ui.horizontal(|ui| {
+                widgets::caption(ui, "Pasta");
+                widgets::path(ui, downloads.folder.as_deref().unwrap_or("—"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if let Some(folder) = &downloads.folder
+                        && widgets::button(ui, "Abrir pasta").clicked()
+                    {
+                        actions.push(Action::OpenPath(folder.clone()));
+                    }
+                    if widgets::button(ui, "Atualizar").clicked() {
+                        actions.push(Action::RefreshAll);
+                    }
                 });
             });
-            ui.add_space(12.0);
+            ui.add_space(8.0);
             if downloads.files.is_empty() {
                 widgets::empty(
                     ui,
@@ -581,10 +744,11 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                     "Cola um link acima. O ficheiro original fica em downloads/, ao lado do \
                      executável, sem conversão e sem serviços pelo meio.",
                 );
-                return actions;
+                return;
             }
             let columns = [
                 Column::new("Ficheiro"),
+                Column::at("Origem", 160.0),
                 Column::at("Tipo", 70.0),
                 Column::at("Tamanho", 100.0).right(),
                 Column::at("Modificado", 150.0).optional(),
@@ -597,6 +761,11 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                 |_| false,
                 |cells, file| {
                     cells.strong(&file.name);
+                    cells.muted(if file.source.is_empty() {
+                        "—"
+                    } else {
+                        &file.source
+                    });
                     cells.mono(&file.extension.to_uppercase());
                     cells.total(&format_bytes(file.size));
                     cells.date(&file.modified);
@@ -620,9 +789,19 @@ pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action>
                     });
                 },
             );
-            let _ = window;
         }
     }
+}
+
+/// The Desktop downloads.
+pub fn downloads(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
+    let mut actions = Vec::new();
+    download_form(window, ui, world, &mut actions);
+    ui.add_space(12.0);
+    inspector(window, ui, world, &mut actions);
+    ui.add_space(12.0);
+    destination(window, ui, world, &mut actions);
+    history(ui, world, &mut actions);
     actions
 }
 

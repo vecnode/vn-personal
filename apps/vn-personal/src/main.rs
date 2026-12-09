@@ -29,7 +29,22 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
-    let mut paths = Paths::resolve(None, None);
+    let configured = Paths::resolve(None, None);
+    // The platform's data folder first, then the distribution's own `data/` beside the
+    // executable, then temp. A machine can refuse both AppData and temp; the folder a
+    // portable copy was unpacked into is the one it still owns, and it is the last place
+    // that can keep a setting across a restart.
+    let mut paths = configured.with_writable_data_dir();
+    if paths.data_dir != configured.data_dir {
+        startup_log(
+            &paths,
+            &format!(
+                "data folder {} refused a write; using {}",
+                configured.data_dir.display(),
+                paths.data_dir.display()
+            ),
+        );
+    }
     let log_paths = paths.clone();
     startup_log(&log_paths, "launch");
     if std::env::args_os().any(|argument| argument.to_string_lossy() == "--diagnose") {
@@ -39,7 +54,7 @@ fn main() -> eframe::Result<()> {
     }
 
     let loaded = store::load_or_init(&paths);
-    let (mut config, mut config_error) = match loaded {
+    let (mut config, config_error) = match loaded {
         Ok(loaded) => {
             if let Some(note) = &loaded.note {
                 startup_log(&log_paths, &format!("configuration: {note}"));
@@ -78,31 +93,11 @@ fn main() -> eframe::Result<()> {
                 return Ok(());
             }
             Err(vnp_host::instance::LockError::Io(error)) => {
-                // A data folder the process may read but not write must not turn into a
-                // window that never appears: fall back to a session folder under the
-                // system temp, say so in the window, and keep running.
-                let fallback = std::env::temp_dir().join("vn-personal-data");
-                match InstanceGuard::acquire(&fallback) {
-                    Ok(guard) => {
-                        let note = format!(
-                            "A pasta de dados habitual não é gravável ({error}). \
-                             Esta sessão usa {}; as definições continuam em {}.",
-                            fallback.display(),
-                            paths.config_file.display()
-                        );
-                        paths = paths.with_data_dir(fallback);
-                        config_error = Some(note);
-                        startup_log(&paths, "data folder not writable; using the temp folder");
-                        Some(guard)
-                    }
-                    Err(fallback_error) => {
-                        config_error = Some(format!(
-                            "A pasta de dados habitual não é gravável ({error}) e a pasta \
-                             temporária também não ({fallback_error}). A janela abre sem gravar."
-                        ));
-                        None
-                    }
-                }
+                // The data folder passed the write probe before we got here, so this is a
+                // lock-file problem rather than "nowhere to save". The window opens; the
+                // activity log says what happened, and a second window is the caller's risk.
+                startup_log(&log_paths, &format!("instance lock not taken: {error}"));
+                None
             }
         }
     };

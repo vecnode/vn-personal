@@ -1,11 +1,11 @@
 # Transfers
 
-**Status: mockup, nothing implemented.** The page is
-[`mockups/transferencias.html`](mockups/transferencias.html)
+**Status: the inspector, the destination card, the refusal card and the origin column are
+implemented.** The page is [`mockups/transferencias.html`](mockups/transferencias.html)
 ([still](mockups/transferencias.png)); the plan is
 [`mockups/transferencias-plano.html`](mockups/transferencias-plano.html)
-([still](mockups/transferencias-plano.png)). This file is the specification to implement from and
-the record of what the downloader already guarantees.
+([still](mockups/transferencias-plano.png)). This file is the specification the page was
+built from and the record of what the downloader already guarantees.
 
 ## What the page gains
 

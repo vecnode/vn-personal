@@ -66,9 +66,9 @@ guarantees; the two that were not are the ones whose transport is part of the fe
 1. **The probe has no page yet.** `vnp_media::probe` and `vnp_host::media::probe` exist and
    are tested; [`TRANSFERS.md`](TRANSFERS.md) designs the card, and the `Action`, the worker
    case and the `World` field are still to be written.
-2. **The Transferências page is behind its mockup** in the same way: the inspector, the
-   probe and the open-feedback are designed, and only "opening a file answers with a notice"
-   is implemented.
+2. **The Transferências page has its first pass.** The inspector, the variant pick, the
+   destination card, the refusal card and the origin column are in; the mockup's denser
+   two-column arrangement and its empty-state copy are still to refine.
 3. **07 hyphenation is untouched.** Two tiers designed in
    `mockups/processar-restantes.html`: a manual soft hyphen (no data, shippable now) and
    automatic hyphenation (a pattern table per language — the one item that ships data).

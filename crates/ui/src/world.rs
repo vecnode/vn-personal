@@ -28,6 +28,8 @@ pub struct PathsView {
     pub desktop: String,
     /// `output/` beside the executable, where the converted PDFs go.
     pub output: String,
+    /// `downloads/` beside the executable, where the downloader writes.
+    pub downloads: String,
 }
 
 /// The assistant's view.
@@ -43,8 +45,6 @@ pub struct AiView {
     pub busy: bool,
     /// The model being downloaded, when one is.
     pub pulling: Option<String>,
-    /// Ollama was started and has not answered yet.
-    pub starting: bool,
 }
 
 /// The activity log.
@@ -177,6 +177,8 @@ pub struct World {
     pub docproc_prompt: Option<vnp_core::docproc::FolderPrompt>,
     /// The media downloader.
     pub download: DownloadView,
+    /// What the inspector found in the current link.
+    pub probe: Load<vnp_core::state::MediaReport>,
     /// The programs the dependency check found, when it has run.
     pub dependencies: Option<Vec<vnp_core::dependencies::Dependency>>,
     /// The peripherals the check found, when it has run.
@@ -216,6 +218,7 @@ impl Default for World {
             docproc: Load::Unknown,
             docproc_prompt: None,
             download: DownloadView::default(),
+            probe: Load::Unknown,
             dependencies: None,
             peripherals: None,
             settings: AppConfig::default(),

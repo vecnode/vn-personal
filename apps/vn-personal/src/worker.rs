@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
 
 use vn_core::output::LogEntry;
 use vn_doc::ConvertOptions;
@@ -16,7 +15,7 @@ use vnp_core::docproc::{ConvertReport, FolderPrompt};
 use vnp_core::settings::{AppConfig, DocConfig};
 use vnp_core::state::{
     AiStatus, BibState, ChatRole, ChatTurn, DownloadsState, GitReport, JobId, JobOutcome, JobRow,
-    LibraryState, Load, ReaderDocument, RenderedPage, SysFacts, Tone,
+    LibraryState, Load, MediaReport, ReaderDocument, RenderedPage, SysFacts, Tone,
 };
 
 use vnp_host::{
@@ -69,12 +68,12 @@ pub enum Event {
         /// Why it failed.
         error: Option<String>,
     },
+    /// The media inspector's answer.
+    Probe(Load<MediaReport>),
     /// The bibliography.
     Bib(BibState),
     /// Ollama.
     Ai(AiStatus),
-    /// Ollama is being started and has not answered yet.
-    AiStarting(bool),
     /// The chosen model.
     AiSelected(Option<String>),
     /// A model is downloading.
@@ -253,44 +252,6 @@ impl State {
         });
     }
 
-    /// Open the Ollama app and wait until it answers, so the page moves off "off" by
-    /// itself instead of needing a second click.
-    fn start_ollama(&self) {
-        let _ = self.events.send(Event::AiStarting(true));
-        match ollama::launch() {
-            Ok(message) => self.notice(message, Tone::Slate),
-            Err(error) => {
-                let _ = self.events.send(Event::AiStarting(false));
-                self.notice(error.to_string(), Tone::Danger);
-                return;
-            }
-        }
-        let events = self.events.clone();
-        let config = self.config.clone();
-        thread::spawn(move || {
-            let mut ready = false;
-            for _ in 0..45 {
-                thread::sleep(Duration::from_secs(2));
-                let status = ollama::Client::from_url(&config.ollama.host, config.ollama.allow_remote)
-                    .and_then(|client| client.status());
-                if matches!(status, Ok(AiStatus::Ready { .. })) {
-                    ready = true;
-                    break;
-                }
-            }
-            let _ = events.send(Event::AiStarting(false));
-            let _ = events.send(Event::Notice(
-                if ready {
-                    "O Ollama está a responder.".to_owned()
-                } else {
-                    "O Ollama ainda não respondeu. Abre a aplicação e confirma que arrancou.".to_owned()
-                },
-                if ready { Tone::Ok } else { Tone::Danger },
-            ));
-            fetch_ai(events, config);
-        });
-    }
-
     fn handle(&mut self, action: Action) {
         match action {
             Action::SetPage(page) => {
@@ -322,7 +283,12 @@ impl State {
             Action::DismissConvertPrompt => {
                 let _ = self.events.send(Event::DocProcPromptClear);
             }
-            Action::DownloadMedia(url) => self.download_media(&url),
+            Action::DownloadMedia {
+                url,
+                variant,
+                open_after,
+            } => self.download_media(&url, variant, open_after),
+            Action::ProbeMedia(url) => self.probe_media(&url),
             Action::OpenPath(path) => self.open_path(&path),
             Action::RevealPath(path) => {
                 if let Err(error) = browser::reveal(std::path::Path::new(&path)) {
@@ -337,7 +303,6 @@ impl State {
                 }
             }
             Action::AiRefresh => self.refresh_ai(),
-            Action::StartOllama => self.start_ollama(),
             Action::AiSelectModel(model) => {
                 self.selected_model = Some(model.clone());
                 let _ = self.events.send(Event::AiSelected(Some(model)));
@@ -464,26 +429,32 @@ impl State {
     }
 
     /// Download the media a link points at into `downloads/` beside the executable.
-    fn download_media(&mut self, url: &str) {
+    fn download_media(&mut self, url: &str, variant: Option<usize>, open_after: bool) {
         let folder = self.paths.downloads_dir.clone();
+        let paths = self.paths.clone();
         let events = self.events.clone();
         let url = url.to_owned();
         let label = "Descarregar".to_owned();
         let _ = events.send(Event::DownloadStarted);
         self.spawn_job(label, move |cancel, report| {
-            let result = media::download(&url, &folder, cancel, &mut |received, total| {
+            let result = media::download(&url, &folder, variant, cancel, &mut |received, total| {
                 let _ = events.send(Event::DownloadProgress { received, total });
             });
             match result {
                 Ok(path) => {
+                    downloads::remember_origin(&paths, &path, &url);
                     report(LogEntry::Info(format!(
                         "[DOWNLOADS] guardado em {}",
                         path.display()
                     )));
+                    if open_after {
+                        let _ = browser::open_path(&path);
+                    }
                     let _ = events.send(Event::DownloadFinished {
                         file: Some(path.display().to_string()),
                         error: None,
                     });
+                    let _ = events.send(Event::Downloads(Load::Ready(downloads::scan(&paths))));
                 }
                 Err(error) => {
                     report(LogEntry::Error(format!("[DOWNLOADS] {error}")));
@@ -491,6 +462,24 @@ impl State {
                         file: None,
                         error: Some(error.to_string()),
                     });
+                }
+            }
+        });
+    }
+
+    /// Inspect a link off the frame: the probe opens sockets and reads a container.
+    fn probe_media(&mut self, url: &str) {
+        let events = self.events.clone();
+        let url = url.to_owned();
+        let _ = events.send(Event::Probe(Load::Loading));
+        self.spawn_job("Analisar".to_owned(), move |cancel, report| {
+            match media::probe(&url, cancel) {
+                Ok(report) => {
+                    let _ = events.send(Event::Probe(Load::Ready(report)));
+                }
+                Err(error) => {
+                    report(LogEntry::Error(format!("[ANALISAR] {error}")));
+                    let _ = events.send(Event::Probe(Load::Failed(error.to_string())));
                 }
             }
         });
@@ -759,7 +748,6 @@ impl State {
             NativeTask::Dependencies => self.check_dependencies(),
             NativeTask::Peripherals => self.check_peripherals(),
             NativeTask::OllamaCheck => self.check_ollama(),
-            NativeTask::OllamaOpen => self.start_ollama(),
         }
     }
 

@@ -136,6 +136,10 @@ pub struct Window {
     docproc_pages: Option<(u64, Vec<vn_doc::layout::Page>)>,
     /// The link the downloader will fetch.
     pub download_url: String,
+    /// Which HLS variant the inspector's list has selected.
+    pub download_variant: Option<usize>,
+    /// Open the finished download with the system handler.
+    pub download_open_after: bool,
 }
 
 impl Window {
@@ -203,6 +207,8 @@ impl Window {
             docproc_preview_page: 0,
             docproc_pages: None,
             download_url: String::new(),
+            download_variant: None,
+            download_open_after: false,
         }
     }
 

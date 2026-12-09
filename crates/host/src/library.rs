@@ -7,6 +7,13 @@ use vnp_core::state::{LibraryDoc, LibraryState};
 
 use crate::paths::Paths;
 
+/// The largest PDF whose page count is read while scanning.
+///
+/// Counting a page needs the page tree, and a very large file would make every refresh read
+/// hundreds of megabytes to fill one column. Above this the table says `—`, which is honest;
+/// opening the document still shows the real count.
+const MAX_COUNT_BYTES: u64 = 16 * 1024 * 1024;
+
 /// Scan the library.
 #[must_use]
 pub fn scan(paths: &Paths) -> LibraryState {
@@ -79,6 +86,7 @@ fn walk(root: &Path, folder: &Path, portal: &Portal, docs: &mut Vec<LibraryDoc>,
         let (year, author, title) = derive_title(stem);
         let override_entry = portal.get(&relative);
         let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        let pages = count_pages(&path, size);
         let folder_name = relative
             .rsplit_once('/')
             .map_or_else(String::new, |(folder, _)| folder.to_owned());
@@ -97,10 +105,63 @@ fn walk(root: &Path, folder: &Path, portal: &Portal, docs: &mut Vec<LibraryDoc>,
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or(year),
             size,
+            pages,
             tags: override_entry
                 .map(|entry| norm_tags(entry.tags.iter().map(String::as_str)))
                 .unwrap_or_default(),
             folder: folder_name,
         });
+    }
+}
+
+/// How many pages a PDF has, without extracting its text.
+///
+/// `vn-pdf` walks the page tree and, with the text budget at zero, does not collect a word
+/// of it. A file that is too large, or that the reader refuses, has no count to show.
+fn count_pages(path: &Path, size: u64) -> Option<u32> {
+    if size == 0 || size > MAX_COUNT_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let limits = vn_pdf::Limits {
+        max_text_bytes: 0,
+        max_inflate_bytes: 32 * 1024 * 1024,
+        ..vn_pdf::Limits::default()
+    };
+    let document = vn_pdf::load(&bytes, &limits).ok()?;
+    u32::try_from(document.pages.len()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a_folder() -> tempfile::TempDir {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+        std::fs::create_dir_all(&root).expect("the workspace's temporary folder");
+        tempfile::Builder::new()
+            .prefix("vn-personal-pages-")
+            .tempdir_in(&root)
+            .expect("a temporary folder")
+    }
+
+    #[test]
+    fn a_generated_pdf_reports_how_many_pages_it_has() {
+        let folder = a_folder();
+        let source = folder.path().join("note.md");
+        std::fs::write(&source, "# Um\n\nUm parágrafo curto.\n").expect("the Markdown");
+        let output = folder.path().join("note.pdf");
+        crate::docproc::convert_markdown(&source, &output, &vn_doc::ConvertOptions::default())
+            .expect("a convertible document");
+        let size = std::fs::metadata(&output).expect("the PDF").len();
+        assert_eq!(count_pages(&output, size), Some(1));
+    }
+
+    #[test]
+    fn a_file_too_large_to_count_says_so_without_reading_it() {
+        let folder = a_folder();
+        let file = folder.path().join("big.pdf");
+        std::fs::write(&file, b"%PDF-1.7\n").expect("the file");
+        assert_eq!(count_pages(&file, MAX_COUNT_BYTES + 1), None);
     }
 }

@@ -18,14 +18,7 @@ pub fn ai(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
     let mut actions = Vec::new();
     match &world.ai.status {
         AiStatus::Unknown => {
-            if world.ai.starting {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    widgets::caption(ui, "A iniciar o Ollama…");
-                });
-            } else {
-                widgets::caption(ui, "A perguntar ao Ollama…");
-            }
+            widgets::caption(ui, "A perguntar ao Ollama…");
         }
         AiStatus::Off { reason } => {
             widgets::accented_card(ui, Tone::Warn, |ui| {
@@ -35,24 +28,14 @@ pub fn ai(window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                         .strong(),
                 );
                 widgets::caption(ui, reason);
+                widgets::caption(
+                    ui,
+                    "Abre a aplicação do Ollama no sistema e tenta outra vez; a janela não a \
+                     inicia por ti.",
+                );
                 ui.add_space(8.0);
-                if world.ai.starting {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        widgets::caption(
-                            ui,
-                            "A iniciar o Ollama… a primeira resposta pode demorar alguns segundos.",
-                        );
-                    });
-                } else {
-                    ui.horizontal(|ui| {
-                        if widgets::primary_button(ui, "Abrir Ollama").clicked() {
-                            actions.push(Action::StartOllama);
-                        }
-                        if widgets::button(ui, "Tentar outra vez").clicked() {
-                            actions.push(Action::AiRefresh);
-                        }
-                    });
+                if widgets::button(ui, "Tentar outra vez").clicked() {
+                    actions.push(Action::AiRefresh);
                 }
             });
         }
@@ -905,7 +888,6 @@ pub fn tasks(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
                         if let Some((text, tone)) = native_status(task.native, world) {
                             widgets::pill(ui, &text, tone);
                         }
-                        widgets::badge(ui, "nativo", Tone::Slate);
                     });
                 });
                 native_result(ui, task.native, world);
@@ -921,12 +903,12 @@ pub fn tasks(_window: &mut Window, ui: &mut Ui, world: &World) -> Vec<Action> {
 fn native_status(native: vnp_core::tasks::NativeTask, world: &World) -> Option<(String, Tone)> {
     use vnp_core::tasks::NativeTask;
     match native {
-        NativeTask::OllamaCheck | NativeTask::OllamaOpen => match &world.ai.status {
+        NativeTask::OllamaCheck => match &world.ai.status {
             AiStatus::Ready { models, .. } => {
                 Some((format!("ligado · {} modelo(s)", models.len()), Tone::Ok))
             }
-            AiStatus::Off { .. } => Some(("não responde".to_owned(), Tone::Danger)),
-            AiStatus::Unknown => None,
+            AiStatus::Off { .. } => Some(("desligado".to_owned(), Tone::Danger)),
+            AiStatus::Unknown => Some(("por verificar".to_owned(), Tone::Slate)),
         },
         NativeTask::Dependencies | NativeTask::Peripherals => None,
     }
@@ -979,7 +961,7 @@ fn native_result(ui: &mut Ui, native: vnp_core::tasks::NativeTask, world: &World
                 fact(ui, kind.label(), &names.join(" · "));
             }
         }
-        NativeTask::OllamaCheck | NativeTask::OllamaOpen => {}
+        NativeTask::OllamaCheck => {}
     }
 }
 
@@ -1097,8 +1079,8 @@ mod tests {
             reason: "off".to_owned(),
         };
         assert_eq!(
-            native_status(NativeTask::OllamaOpen, &world),
-            Some(("não responde".to_owned(), Tone::Danger))
+            native_status(NativeTask::OllamaCheck, &world),
+            Some(("desligado".to_owned(), Tone::Danger))
         );
     }
 }

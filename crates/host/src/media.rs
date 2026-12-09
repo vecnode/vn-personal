@@ -23,6 +23,7 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use url::Url;
 use vn_media::{Fetch, FetchError, MediaError};
+use vnp_core::state::MediaReport;
 
 /// The largest text answer that will be read into memory, such as GitHub's JSON.
 const MAX_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
@@ -79,32 +80,64 @@ impl Fetch for Http {
 pub fn download(
     url: &str,
     out_dir: &Path,
+    variant: Option<usize>,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> anyhow::Result<PathBuf> {
-    let downloaded = vn_media::download(
-        &Http,
-        url,
-        out_dir,
-        &vn_media::Settings::default(),
-        cancel,
-        progress,
-    )
-    .map_err(anyhow_from_media)?;
+    let settings = vn_media::Settings {
+        variant,
+        ..vn_media::Settings::default()
+    };
+    let downloaded =
+        vn_media::download(&Http, url, out_dir, &settings, cancel, progress).map_err(anyhow_from_media)?;
     Ok(downloaded.path)
 }
 
 /// Inspect a link without downloading it.
 ///
 /// The report is the media crate's; the transport rules are this module's, so a probe cannot
-/// reach an address the downloader would refuse.
+/// reach an address the downloader would refuse. The page's own shape is
+/// [`vnp_core::state::MediaReport`], mapped here so the interface never depends on the
+/// engine's types.
 ///
 /// # Errors
 ///
 /// The URL is not http(s), the host is not public, the page names no media, or the container
 /// cannot be read.
-pub fn probe(url: &str, cancel: &AtomicBool) -> anyhow::Result<vn_media::ProbeReport> {
-    vn_media::probe(&Http, url, cancel, &vn_media::ProbeSettings::default()).map_err(anyhow_from_media)
+pub fn probe(url: &str, cancel: &AtomicBool) -> anyhow::Result<MediaReport> {
+    let report = vn_media::probe(&Http, url, cancel, &vn_media::ProbeSettings::default())
+        .map_err(anyhow_from_media)?;
+    Ok(MediaReport {
+        host: report.url.host_str().map_or_else(
+            || report.url.as_str().to_owned(),
+            |host| {
+                report
+                    .url
+                    .port()
+                    .map_or_else(|| host.to_owned(), |port| format!("{host}:{port}"))
+            },
+        ),
+        container: report.container.clone().unwrap_or_else(|| "—".to_owned()),
+        size: report.size,
+        duration: report.duration.map(vn_media::probe::clock),
+        tracks: report
+            .tracks
+            .iter()
+            .map(|track| {
+                let mut line = format!("{} · {}", track.kind.label(), track.codec);
+                if let (Some(width), Some(height)) = (track.width, track.height) {
+                    line.push_str(&format!(" · {width}×{height}"));
+                }
+                if track.encrypted {
+                    line.push_str(" · cifrado");
+                }
+                line
+            })
+            .collect(),
+        variants: report.variants.iter().map(vn_media::Variant::summary).collect(),
+        warnings: report.warnings.iter().map(ToString::to_string).collect(),
+        refused: report.refuses_download(),
+    })
 }
 
 /// Fetch a small text answer, such as the GitHub API's JSON.

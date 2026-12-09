@@ -23,8 +23,6 @@ pub enum NativeTask {
     Peripherals,
     /// Ask the local Ollama whether it is answering.
     OllamaCheck,
-    /// Start the local Ollama.
-    OllamaOpen,
 }
 
 impl NativeTask {
@@ -34,8 +32,7 @@ impl NativeTask {
         match self {
             Self::Dependencies => "Na janela, sem script: consulta os programas que a aplicação usa.",
             Self::Peripherals => "Na janela, sem script: lê os dispositivos ligados.",
-            Self::OllamaCheck => "Na janela, sem script: pergunta ao Ollama local.",
-            Self::OllamaOpen => "Na janela, sem script: abre a aplicação do Ollama.",
+            Self::OllamaCheck => "Na janela, sem script: pergunta ao Ollama local se está a responder.",
         }
     }
 }
@@ -82,7 +79,6 @@ pub const TASKS: &[Task] = &[
         Hosts::Any,
         NativeTask::OllamaCheck,
     ),
-    native_task("Abrir o Ollama", "Ollama", Hosts::Any, NativeTask::OllamaOpen),
 ];
 
 #[cfg(test)]

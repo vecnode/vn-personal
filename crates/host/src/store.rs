@@ -124,23 +124,21 @@ pub fn folder_writable(folder: &Path) -> bool {
 
 /// Where the configuration goes when the configured folder refuses it.
 ///
-/// `%LOCALAPPDATA%\vn-personal` first, then the system temp folder: both are inside what
-/// the account owns, and the first is stable across runs. The last resort is beside the
-/// executable, because a policy that closes AppData to a process launched from a folder
-/// usually still lets it write *inside* that folder.
+/// The data folder first: it is the one the window already proved it can write, and on a
+/// machine that closes AppData it is the portable `data/` folder beside the executable.
+/// Then the system temp folder, then that same `data/` folder explicitly, so a policy that
+/// moves the data folder cannot leave the configuration behind.
 fn fallback_config(paths: &Paths) -> Option<PathBuf> {
-    let folders = [
-        paths.data_dir.with_file_name("vn-personal"),
-        std::env::temp_dir().join("vn-personal"),
-    ];
+    let folders = [paths.data_dir.clone(), std::env::temp_dir().join("vn-personal")];
     for folder in folders {
         let file = folder.join("config.toml");
         if file.parent().is_some_and(folder_writable) {
             return Some(file);
         }
     }
-    let beside = std::env::current_exe().ok()?.with_file_name("vn-personal.toml");
-    beside.parent().is_some_and(folder_writable).then_some(beside)
+    let beside = std::env::current_exe().ok()?.parent()?.join("data");
+    let file = beside.join("config.toml");
+    file.parent().is_some_and(folder_writable).then_some(file)
 }
 
 /// Replace a file atomically.

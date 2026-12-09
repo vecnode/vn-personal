@@ -189,6 +189,8 @@ pub struct LibraryDoc {
     pub year: String,
     /// The size in bytes.
     pub size: u64,
+    /// How many pages the PDF has, when it was small enough to count.
+    pub pages: Option<u32>,
     /// The tags.
     pub tags: Vec<String>,
     /// The folder relative to `library/`.
@@ -256,6 +258,8 @@ pub struct DownloadFile {
     pub modified: String,
     /// The extension, lowercase.
     pub extension: String,
+    /// The host the file came from, when the downloader recorded it.
+    pub source: String,
 }
 
 /// The Desktop downloads the downloader writes.
@@ -267,4 +271,28 @@ pub struct DownloadsState {
     pub folder: Option<String>,
     /// Why it could not be read.
     pub problem: Option<String>,
+}
+
+/// One link the inspector read, as the page shows it.
+///
+/// This is the application's own shape: the engine's report has an `f64` duration and a
+/// three-state kind, and the page only needs words a person reads.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MediaReport {
+    /// The address the bytes came from, after redirects.
+    pub host: String,
+    /// The container's name: `MP4 (isom)`, `HLS`, …
+    pub container: String,
+    /// The total size, only when the server said.
+    pub size: Option<u64>,
+    /// The duration as `1:05`, only when the container said.
+    pub duration: Option<String>,
+    /// One line per track: `vídeo · avc1 · 1920×1080`.
+    pub tracks: Vec<String>,
+    /// One line per HLS variant: `1920×1080 · 2.4 Mbps · avc1`.
+    pub variants: Vec<String>,
+    /// What the probe could not report, and why.
+    pub warnings: Vec<String>,
+    /// Whether the downloader would refuse this stream (DRM or byte ranges).
+    pub refused: bool,
 }

@@ -3,70 +3,17 @@
 //! The client is the suite's: [`vn_net::ollama`] owns the endpoints, the streaming pull and
 //! the model list, and its transport carries the same RustCrypto provider as the rest of
 //! this tree. What lives here is what is *this* application's — the host policy (loopback
-//! unless `ollama.allow_remote` says otherwise, plain `http` only), starting the desktop
-//! app, and the two shapes the pages draw: [`AiStatus`] and [`ModelInfo`].
-
-use std::path::PathBuf;
+//! unless `ollama.allow_remote` says otherwise, plain `http` only) and the two shapes the
+//! pages draw: [`AiStatus`] and [`ModelInfo`].
+//!
+//! Starting the desktop app is deliberately not here: the place a release build installs
+//! it, the user it runs as and the moment it is ready are three things this process cannot
+//! know, and a button that guesses left the page saying "a iniciar" for ever. The window
+//! checks whether it answers; opening it is the person's job.
 
 use vnp_core::state::{AiStatus, ModelInfo};
 
 use crate::paths::Paths;
-use crate::runner;
-
-/// Start the local Ollama.
-///
-/// The tray app (`ollama app.exe`) is what a person normally runs: it starts the server
-/// and stays in the notification area. The CLI is only the fallback, because `ollama`
-/// with no arguments prints its usage and exits.
-///
-/// # Errors
-///
-/// Ollama is not installed, or it could not be started.
-pub fn launch() -> anyhow::Result<String> {
-    for candidate in app_candidates() {
-        if candidate.exists() {
-            runner::spawn_detached(&candidate.display().to_string(), &[])?;
-            return Ok(
-                "O Ollama está a iniciar. A primeira resposta pode demorar alguns segundos.".to_owned(),
-            );
-        }
-    }
-    if runner::available("ollama") {
-        runner::spawn_detached("ollama", &["serve".to_owned()])?;
-        return Ok("O servidor do Ollama está a iniciar.".to_owned());
-    }
-    anyhow::bail!("Não encontrei o Ollama. Instala-o a partir de https://ollama.com/download.")
-}
-
-/// The folders the Ollama app installs into.
-fn app_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    #[cfg(target_os = "windows")]
-    {
-        for variable in ["LOCALAPPDATA", "ProgramFiles"] {
-            if let Ok(root) = std::env::var(variable) {
-                candidates.push(
-                    PathBuf::from(&root)
-                        .join("Programs")
-                        .join("Ollama")
-                        .join("ollama app.exe"),
-                );
-                candidates.push(PathBuf::from(&root).join("Ollama").join("ollama app.exe"));
-            }
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        candidates.push(PathBuf::from("/Applications/Ollama.app/Contents/MacOS/Ollama"));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(home) = std::env::var("HOME") {
-            candidates.push(PathBuf::from(home).join(".local").join("bin").join("ollama app"));
-        }
-    }
-    candidates
-}
 
 /// A configured session with Ollama.
 #[derive(Debug, Clone)]

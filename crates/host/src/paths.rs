@@ -97,6 +97,41 @@ impl Paths {
         }
     }
 
+    /// The same paths with a data folder this session can actually write.
+    ///
+    /// The platform resolves the usual data folder and falls back to the temporary folder
+    /// when it cannot write there. A machine can refuse both — a policy over AppData and a
+    /// temp folder that is not the process's — and then the window would open without
+    /// saving anything. The last candidate is `data/` **beside the executable**, which is
+    /// the folder a portable distribution owns: the same place `output/` and `downloads/`
+    /// already live. The first candidate that passes a real write test wins, and a folder
+    /// that cannot take one byte is never chosen.
+    #[must_use]
+    pub fn with_writable_data_dir(&self) -> Self {
+        let beside = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf));
+        let mut candidates = vec![
+            self.data_dir.clone(),
+            std::env::temp_dir().join("vn-personal-data"),
+        ];
+        if let Some(beside) = beside {
+            // Before temp: a policy that closes AppData usually still lets a portable copy
+            // write inside the folder it was unpacked into, and that folder survives a
+            // restart where temp may not.
+            candidates.insert(1, beside.join("data"));
+        }
+        for candidate in candidates {
+            if writable(&candidate) {
+                if candidate == self.data_dir {
+                    return self.clone();
+                }
+                return self.with_data_dir(candidate);
+            }
+        }
+        self.clone()
+    }
+
     /// The same paths with the data folder moved, keeping the configuration, repository,
     /// home, Desktop and output folder. Used when the configured data folder is not
     /// writable: the window still opens, with a notice, instead of exiting behind a hidden
@@ -113,6 +148,25 @@ impl Paths {
             platform,
             ..self.clone()
         }
+    }
+}
+
+/// Whether this process can create a file in `folder`.
+///
+/// `create_dir_all` first: the folder may not exist yet, and "there is no folder" is not the
+/// same answer as "the folder refuses a write". The probe file is named for the process so a
+/// second window cannot collide with it, and it is removed again.
+fn writable(folder: &Path) -> bool {
+    if std::fs::create_dir_all(folder).is_err() {
+        return false;
+    }
+    let probe = folder.join(format!(".vn-personal-write-{}", std::process::id()));
+    match std::fs::write(&probe, b"vn-personal") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
     }
 }
 
@@ -197,6 +251,16 @@ mod tests {
         assert_eq!(moved.log_dir, moved.data_dir.join("logs"));
         assert_eq!(moved.sessions_dir, moved.data_dir.join("sessions"));
         assert_eq!(moved.config_file, paths.config_file, "the config does not move");
+    }
+
+    #[test]
+    fn the_folder_this_session_uses_can_always_take_a_file() {
+        let paths = Paths::resolve(None, None).with_writable_data_dir();
+        assert!(
+            writable(&paths.data_dir),
+            "{} was chosen but cannot take a write",
+            paths.data_dir.display()
+        );
     }
 
     #[test]
