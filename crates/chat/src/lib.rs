@@ -14,6 +14,8 @@
 
 use vnp_core::state::{ChatRole, ChatTurn};
 
+pub mod markdown;
+
 /// One step of a conversation, as the runner reports it.
 ///
 /// A delta is what *happened*, not what should be drawn: the page decides how a tool call

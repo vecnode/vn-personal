@@ -13,3 +13,6 @@ workspace = true
 
 [dependencies]
 vnp-core = { workspace = true }
+# The model writes Markdown, and the page must draw blocks rather than backticks. Parsing is
+# pure: the same dependency the document converter already reads Markdown with.
+pulldown-cmark = { workspace = true }

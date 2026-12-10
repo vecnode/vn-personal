@@ -4671,6 +4671,7 @@ dependencies = [
 name = "vnp-chat"
 version = "0.1.8"
 dependencies = [
+ "pulldown-cmark",
  "vnp-core",
 ]
 

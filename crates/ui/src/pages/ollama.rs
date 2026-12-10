@@ -14,6 +14,12 @@
 //! call tools yet — [`vnp_core::state::ChatTurn::tools`] is filled by the worker when it
 //! does — so the rows appear only once there is something to show, and the page never
 //! invents one.
+//!
+//! An answer is Markdown, and it is drawn as blocks rather than as the bytes the model
+//! typed: [`crate::markdown`] owns the block-by-block paint, so a fenced command gets a
+//! code block with its language and a copy button instead of three backticks. The parse
+//! happens on every frame while a turn is writing, which is what lets an open fence appear
+//! as the code block it is becoming.
 
 use egui::text::LayoutJob;
 use egui::{
@@ -210,7 +216,6 @@ fn transcript(window: &mut Window, ui: &mut Ui, world: &World, actions: &mut Vec
 /// The turn being written: what the model is thinking, what it asked for, and what it has
 /// said so far.
 fn draw_stream(ui: &mut Ui, stream: &Stream, world: &World) {
-    let palette = theme::palette(ui.ctx());
     let model = if stream.model.is_empty() {
         world.active_model().unwrap_or("modelo")
     } else {
@@ -236,10 +241,13 @@ fn draw_stream(ui: &mut Ui, stream: &Stream, world: &World) {
     }
     if !stream.text.is_empty() {
         // A block cursor is what says "this sentence is still being written"; it is not
-        // part of the turn, which replaces this view when the stream ends.
+        // part of the turn, which replaces this view when the stream ends. The text is
+        // parsed as Markdown on every frame, so an open fence is drawn as the code block
+        // it is becoming rather than as three backticks and a wall of text.
         let mut text = stream.text.clone();
         text.push('▍');
-        ui.add(Label::new(prose(&text, palette.text)).wrap().selectable(true));
+        let blocks = vnp_chat::markdown::parse(&text);
+        crate::markdown::document(ui, &blocks);
     }
 }
 
@@ -440,11 +448,8 @@ fn assistant_turn(ui: &mut Ui, turn: &ChatTurn, world: &World, index: usize) {
         ui.add_space(4.0);
     }
     if !turn.text.is_empty() {
-        ui.add(
-            Label::new(prose(&turn.text, palette.text))
-                .wrap()
-                .selectable(true),
-        );
+        let blocks = vnp_chat::markdown::parse(&turn.text);
+        crate::markdown::document(ui, &blocks);
     }
     for line in &turn.tools {
         ui.add_space(8.0);

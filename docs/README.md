@@ -5,6 +5,8 @@ application came from.
 
 - [Architecture](ARCHITECTURE.md) — the layers, the job protocol, the invariants
 - [The interface](UI.md) — the verdigris palette, type, rail, pages and states
+- [The agent runtime](AGENT-RUNTIME.md) — why the model stops, rig and the low-level
+  libraries, and the loop this window would grow
 - [Port plan](PORT-PLAN.md) — where it came from and the order the work happened in
 
 The book can be rendered with mdBook on a developer machine:

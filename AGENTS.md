@@ -28,6 +28,7 @@ There is no account, no telemetry, no cloud and no JavaScript build step.
 Cargo.toml                 workspace; default-members = ["apps/vn-personal"]
 crates/
   core/                    vnp-core   pure: no I/O, no clock, no fs, no socket, no thread
+  chat/                    vnp-chat   pure: the turns, the stream being written, the cost
   host/                    vnp-host   the only crate that touches the machine
   ui/                      vnp-ui     egui: World in, Action out; no I/O
 apps/
@@ -242,4 +243,5 @@ file exists in `vn-core` and every `vn-*` application; `keep` is the only differ
 | Port scan | `crates/host/src/net.rs` + `vn-net::scan` | A subnet sweep keeps to the common ports; a single host gets all 65,535, and the workers are bounded so a cancel stops the next connect. |
 | Ollama | `crates/host/src/ollama.rs` + `vn-net::ollama` | The suite owns the endpoints, the streaming pull and the patient transport; this file owns the loopback-only policy, starting the desktop app, and the shape the page draws. |
 | The window | `crates/ui/src/app.rs` | Panels are built from the root `Ui`; a `with_layout` inside a scroll area can consume the page's height if it is not constrained. |
+| Markdown in the conversation | `crates/chat/src/markdown.rs` + `crates/ui/src/markdown.rs` | An unclosed fence is a code block running to the end of the input, which is what streaming needs; raw HTML is shown as source, never interpreted; inline runs are one `LayoutJob`, or a sentence stops wrapping as a sentence. |
 | The mark | `crates/ui/src/brand.rs` | The geometry is shared with three other applications; the icon is rasterised from it, not shipped as a bitmap. |
