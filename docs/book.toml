@@ -1,8 +1,0 @@
-[book]
-title = "vn-personal Docs"
-authors = ["vecnode"]
-description = "The architecture, the interface, the MCP contract and the port plan."
-src = "."
-
-[build]
-create-missing = false

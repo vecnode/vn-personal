@@ -1,7 +1,0 @@
-[alias]
-# `cargo xtask ci` is the repository's one gate. It is an alias rather than a script so it
-# works the same in PowerShell, bash and the CI runner.
-xtask = "run --package xtask --"
-# The PDF engine's harness, with the rasteriser compiled in. Kept separate so the gate above
-# never pays for `hayro`.
-xtask-pdf = "run --package xtask --features pdf --"
